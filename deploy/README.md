@@ -221,6 +221,7 @@ restart `api`:
 THOUGHT_ANTHROPIC_API_KEY=…   # LLM calls (Claude)
 THOUGHT_VOYAGE_API_KEY=…      # embeddings
 THOUGHT_GITHUB_TOKEN=…        # read pull requests of the analysed repos
+THOUGHT_GITHUB_OWNER_TOKENS=… # optional: a token per repository owner
 ```
 
 `THOUGHT_ADVISE_MIN_SIMILARITY` (default 0.35) sets how similar a prompt
@@ -233,8 +234,24 @@ in dash.voyageai.com (the free tokens still apply).
 The GitHub token only needs read access to pull requests (a fine-grained
 token with "Pull requests: read" on the analysed repos). Public repositories
 can be synced without one, at GitHub's anonymous rate limit (60 requests an
-hour: one per page of pull requests and one per changed pull request). Then
-sync a repo:
+hour: one per page of pull requests and one per changed pull request).
+
+A private repo of another account (a teammate's) returns 404 with your token.
+`THOUGHT_GITHUB_OWNER_TOKENS` gives a token per repository owner, as
+`owner=token` pairs separated by commas (`Joaco-gavernet=ghp_x,acme=ghp_y`).
+The owner is matched ignoring case; its token is used before
+`THOUGHT_GITHUB_TOKEN`, which still serves every other owner. Tokens are never
+logged. Load one from the clipboard without showing it (copy the token first;
+this replaces an existing line and recreates `api`):
+
+```sh
+pbpaste | ssh <server> 'read -r t; umask 077; cd /opt/thought/deploy && { grep -v "^THOUGHT_GITHUB_OWNER_TOKENS=" .env; echo "THOUGHT_GITHUB_OWNER_TOKENS=<owner>=$t"; } > .env.new && mv .env.new .env && docker compose up -d --force-recreate api'
+```
+
+Replace `<owner>` with the account name. To keep several owners, set the whole
+line by hand instead.
+
+Then sync a repo:
 
 ```sh
 curl -s -X POST http://127.0.0.1:3000/v1/analysis/sync \

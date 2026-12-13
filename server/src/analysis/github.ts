@@ -37,6 +37,29 @@ export type PullFile = z.infer<typeof fileSchema>;
 
 export class GithubError extends Error {}
 
+// GITHUB_OWNER_TOKENS: `owner=token` pairs, comma-separated. Owners are
+// lowercased (GitHub owners are case-insensitive). Returns the error text
+// instead of throwing; it never repeats a token.
+export function parseOwnerTokens(
+  raw: string,
+): { tokens: Record<string, string> } | { error: string } {
+  const tokens: Record<string, string> = {};
+  const pairs = raw
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
+  for (const [i, pair] of pairs.entries()) {
+    const eq = pair.indexOf('=');
+    const owner = pair.slice(0, eq).trim().toLowerCase();
+    const token = pair.slice(eq + 1).trim();
+    if (eq < 1 || !/^[a-z0-9-]+$/.test(owner) || !token) {
+      return { error: `entry ${i + 1} is not owner=token` };
+    }
+    tokens[owner] = token;
+  }
+  return { tokens };
+}
+
 const PAGE = 100;
 const MAX_PAGES = 10; // 1000 pull requests, 1000 files: plenty for one repo here
 
@@ -45,7 +68,15 @@ export class GithubClient {
     private readonly token: string | undefined,
     private readonly baseUrl = 'https://api.github.com',
     private readonly fetchFn: typeof fetch = fetch,
+    // Token per repository owner (lowercase keys), tried before `token`.
+    private readonly ownerTokens: Record<string, string> = {},
   ) {}
+
+  // The matching owner's token, else the general one, else none.
+  tokenFor(path: string): string | undefined {
+    const owner = /^\/repos\/([^/]+)\//.exec(path)?.[1]?.toLowerCase();
+    return (owner && this.ownerTokens[owner]) || this.token;
+  }
 
   async defaultBranch(repo: string): Promise<string> {
     return repoSchema.parse(await this.get(`/repos/${repo}`)).default_branch;
@@ -76,9 +107,10 @@ export class GithubClient {
   }
 
   private async get(path: string): Promise<unknown> {
+    const token = this.tokenFor(path);
     const res = await this.fetchFn(this.baseUrl + path, {
       headers: {
-        ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         Accept: 'application/vnd.github+json',
         'X-GitHub-Api-Version': '2022-11-28',
       },
