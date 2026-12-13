@@ -58,6 +58,7 @@ server/                    NestJS service in front of Postgres: owns the schema 
                            GET /health. Has its own AGENTS.md
 docs/ingest-api.md         the ingest API contract thought's client follows
 docs/testing.md            test rules for every PR, the catalog of every test, checks run by hand
+docs/backlog.md            everything pending: fixes, checks, decisions
 scripts/test-catalog.mjs   CI check: the catalog lists exactly the tests in the code
 deploy/                    compose.yaml (Postgres 18 + migrate job), initdb roles, smoke.sh,
                            README (local run, server setup, SSH deploy)
@@ -167,28 +168,20 @@ make install AGENT=codex   # go install + thought install --agent $(AGENT)
 
 ## Current state (2026-12-13)
 
-- `main` = PR #1 (installer, Claude Code) + PR #3 (shared hooks, Codex, turn records).
-- **PR #2** (`feat/codex-and-e2e`) is open and conflicts with `main`: it was
-  written in parallel with #3 and also adds Codex. **Decision: take only its
-  test pipeline onto `main`, without changing the Claude/Codex code that #3
-  brought.** Its tests:
-  - `e2e/` (go test): builds the binary, runs it in a fake HOME as the agents
-    do; installed hooks vs golden files, idempotent install, uninstall restores,
-    replay of a Claude and a Codex session with parallel hooks (every event and
-    transcript line stored exactly once), 40 concurrent hooks, garbage input.
-  - `e2e/installer/`: `install.sh` / `install.ps1` against the release archives
-    served locally (`THOUGHT_BASE_URL`); CI on macOS, Windows, Ubuntu and
-    ubuntu/debian/fedora/alpine containers.
-  - `e2e/agents/run.sh claude|codex`: one real session (manual / workflow_dispatch;
-    needs ANTHROPIC_API_KEY / OPENAI_API_KEY).
-  When porting them, expectations must follow `main`'s behaviour (11 Codex
-  events, no agent auto-detection), not PR #2's.
-- Gaps those tests found on `main` (not fixed; each needs its own decision/PR):
-  - Codex subagent transcripts are not read: `agent_transcript_path` is ignored.
-  - `thought install` with no `--agent` always installs Claude Code hooks, even
-    on a Codex-only machine.
-- Codex has never been run for real against thought here (no Codex on the
-  maintainer's machine); its e2e fixture is synthetic, built from the docs.
+- `main` has the whole pipeline: hooks → spool (seq per record) → detached
+  `thought flush` → ingest API (`server/`, `POST /v1/events`) → Postgres.
+  PRs #5 (schema, server, deploy), #6 (ingest API), #7 (test catalog),
+  #8 (Go client), #9 (Codex fixes).
+- A test server runs it (Postgres + API, deployed by hand; the API over plain
+  HTTP, test data only): deploy/README.md.
+- Verified for real: Claude Code sessions with parallel, nested and background
+  subagents; Codex sessions (codex-cli 0.174.0-alpha.17) sending to the test
+  server. Records in docs/testing.md → "Checks run by hand".
+- **PR #2** (`feat/codex-and-e2e`) is still open and conflicts with `main`.
+  Decision: port only its test pipeline (`e2e/`, `e2e/installer/`,
+  `e2e/agents/`), with expectations from `main`'s behaviour (11 Codex events,
+  no agent auto-detection), not PR #2's.
+- **Everything pending is in [docs/backlog.md](docs/backlog.md).**
 
 ## Future: to analyse, not to change now
 
@@ -198,4 +191,4 @@ make install AGENT=codex   # go install + thought install --agent $(AGENT)
   and Stop. Analyse the latency and failure impact (slow disk, lock contention,
   app server down) and options such as sync only for UserPromptSubmit and Stop.
 - The schema's roadmap and open issues: [docs/storage-design.md](docs/storage-design.md).
-- First release and the installers tested against it.
+- The full list of pending work: [docs/backlog.md](docs/backlog.md).
