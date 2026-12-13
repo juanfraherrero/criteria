@@ -24,8 +24,11 @@ const defaultUI = "https://app.criteria.ar/criteria/insights"
 const analyzeTimeout = 15 * time.Minute
 
 // runAnalyze is `criteria analyze`: it syncs the repository's pull requests
-// (POST /v1/analysis/sync) and then rebuilds its groups and insights
+// (POST /v1/analysis/sync), analyzes each attempt not analyzed yet
+// (POST /v1/analysis/insights) and then rebuilds its groups and insights
 // (POST /v1/analysis/pipeline), with the server and token from config.json.
+// The pipeline only groups analyzed attempts, so skipping the middle step
+// leaves a new repository with nothing to show.
 func runAnalyze(args []string, out io.Writer) error {
 	fl := flag.NewFlagSet("analyze", flag.ContinueOnError)
 	repo := fl.String("repo", "", "owner/name to analyze (default: this directory's origin remote)")
@@ -76,6 +79,11 @@ type syncResult struct {
 	Attempts map[string]int `json:"attempts"`
 }
 
+type attemptsResult struct {
+	Analyzed int `json:"analyzed"`
+	Skipped  int `json:"skipped"`
+}
+
 type pipelineResult struct {
 	Categories []struct {
 		Category string `json:"category"`
@@ -96,7 +104,7 @@ type pipelineResult struct {
 func analyze(ctx context.Context, c *http.Client, cfg config.Config, o analyzeOptions, out io.Writer) error {
 	fmt.Fprintf(out, "Analyzing %s on %s\n\n", o.Repo, cfg.Server)
 
-	fmt.Fprintln(out, "1/2 sync: pull requests and the sessions behind them…")
+	fmt.Fprintln(out, "1/3 sync: pull requests and the sessions behind them…")
 	var s syncResult
 	if err := postJSON(ctx, c, cfg, "/v1/analysis/sync", map[string]any{"repo": o.Repo}, &s); err != nil {
 		return fmt.Errorf("sync: %w", err)
@@ -106,7 +114,14 @@ func analyze(ctx context.Context, c *http.Client, cfg config.Config, o analyzeOp
 	fmt.Fprintf(out, "    attempts: %d merged, %d closed, %d abandoned, %d in progress\n\n",
 		s.Attempts["merged"], s.Attempts["closed"], s.Attempts["abandoned"], s.Attempts["in_progress"])
 
-	fmt.Fprintln(out, "2/2 pipeline: grouping and insights (this calls a model, it can take a few minutes)…")
+	fmt.Fprintln(out, "2/3 attempts: what each attempt did and how it went (calls a model for new ones)…")
+	var a attemptsResult
+	if err := postJSON(ctx, c, cfg, "/v1/analysis/insights", map[string]any{"repo": o.Repo}, &a); err != nil {
+		return fmt.Errorf("attempts: %w", err)
+	}
+	fmt.Fprintf(out, "    analyzed: %d new (%d without a developer prompt)\n\n", a.Analyzed, a.Skipped)
+
+	fmt.Fprintln(out, "3/3 pipeline: grouping and insights (this calls a model, it can take a few minutes)…")
 	body := map[string]any{"repo": o.Repo}
 	if o.MinSplit > 0 {
 		body["minSplit"] = o.MinSplit

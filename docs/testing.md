@@ -62,8 +62,9 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `TestHookRecordsWhereTheSessionStandsInGit` | `SessionStart` and `UserPromptSubmit` records carry the repo (`owner/name`), branch and commit of `cwd`; other hooks don't run git. |
 | `TestCriteriaHome` | The CLI uses `~/.criteria` by default and uses the directory set in `CRITERIA_HOME` when specified. |
 | `TestReinstallKeepsTheSavedToken` | Running `criteria install --server URL` again without `--token` keeps the saved token instead of failing; a first install without a token is still refused. |
-| `TestAnalyzeSyncsThenRunsThePipeline` | `criteria analyze` calls `/v1/analysis/sync` then `/v1/analysis/pipeline` with the bearer token, passes the repo and split thresholds, prints the features, insights written and the UI link, and never prints the token. |
+| `TestAnalyzeSyncsAnalyzesAttemptsThenRunsThePipeline` | `criteria analyze` calls `/v1/analysis/sync`, `/v1/analysis/insights` (the per-attempt analysis the pipeline groups) and `/v1/analysis/pipeline`, in that order, with the bearer token; passes the repo and split thresholds, prints the features, attempts analyzed, insights written and the UI link, and never prints the token. |
 | `TestAnalyzeStopsWhenSyncFails` | A failed sync (e.g. 403) is reported with the server's status and the pipeline is not run. |
+| `TestAnalyzeStopsWhenAttemptAnalysisFails` | A failed attempt analysis (e.g. 500) is reported as `attempts:` with the server's status and the pipeline is not run. |
 | `TestAnalyzeOmitsUnsetSplitThresholds` | Without `--min-split`/`--min-leaf`, the request leaves them out so the server's defaults apply. |
 | `TestCodexTurnRecordsAreSpooled` | Codex turn records also go to the spool (`kind: turn`, with a seq): the prompt once, despite a retried submit, then its answer. |
 | `TestCodexThreadCost` | The detached process requests the matching thread over a temporary Unix socket. It stores native USD including zero and excludes account details, estimates, negative amounts and other threads. |
