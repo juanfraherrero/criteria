@@ -23,6 +23,7 @@ export class PipelineService {
     const extract = await this.extract.run({
       repo: req.repo,
       minCount: req.minCount,
+      force: req.force,
     });
     return { ...grouped, extract };
   }

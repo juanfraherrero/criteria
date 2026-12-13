@@ -23,6 +23,22 @@ describe('loadEnv', () => {
   });
 });
 
+describe('loadEnv, advise fit thresholds', () => {
+  it('are optional numbers, unset when empty', () => {
+    expect(loadEnv(valid).ADVISE_FIT_STRONG).toBeUndefined();
+    expect(
+      loadEnv({ ...valid, ADVISE_FIT_STRONG: '', ADVISE_FIT_WEAK: '' })
+        .ADVISE_FIT_WEAK,
+    ).toBeUndefined();
+    expect(
+      loadEnv({ ...valid, ADVISE_FIT_STRONG: '0.55', ADVISE_FIT_WEAK: '0.4' }),
+    ).toMatchObject({ ADVISE_FIT_STRONG: 0.55, ADVISE_FIT_WEAK: 0.4 });
+    expect(() => loadEnv({ ...valid, ADVISE_FIT_WEAK: '2' })).toThrow(
+      /ADVISE_FIT_WEAK/,
+    );
+  });
+});
+
 describe('loadEnv, viewer settings', () => {
   const hash = 'scrypt:32768:8:1:c2FsdA:aGFzaA';
   it('turns the viewer on with both settings, and treats empty values as unset', () => {

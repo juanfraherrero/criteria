@@ -16,11 +16,21 @@ describe('PipelineService', () => {
       }),
     };
     const service = new PipelineService(grouping as never, extract as never);
-    const req = { repo: 'a/b', minSplit: 3, minLeaf: 2, minCount: 3 };
+    const req = {
+      repo: 'a/b',
+      minSplit: 3,
+      minLeaf: 2,
+      minCount: 3,
+      force: true,
+    };
     const res = await service.run(req);
     expect(order).toEqual(['grouping', 'extract']);
     expect(grouping.run).toHaveBeenCalledWith(req);
-    expect(extract.run).toHaveBeenCalledWith({ repo: 'a/b', minCount: 3 });
+    expect(extract.run).toHaveBeenCalledWith({
+      repo: 'a/b',
+      minCount: 3,
+      force: true,
+    });
     expect(res).toEqual({
       repo: 'a/b',
       categories: [],

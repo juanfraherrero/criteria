@@ -63,6 +63,7 @@ const full = (): RepoTree => ({
     ],
     ['A1', [ins('a1-fact', 'fact')]],
   ]),
+  legacy: new Map(),
 });
 
 const one = (): RepoTree => ({
@@ -78,6 +79,7 @@ const one = (): RepoTree => ({
       ],
     ],
   ]),
+  legacy: new Map(),
 });
 
 const req = (extra: Partial<AdviseRequest> = {}): AdviseRequest => ({
@@ -97,13 +99,17 @@ function setup(
     original?: LoggedAnswer | null;
     llm?: Llm | null;
     vector?: number[];
+    env?: Partial<Env>;
   } = {},
 ) {
   const log = vi.fn(async () => {});
   const repo = {
     hasAnswered: vi.fn(async () => opts.answered ?? false),
     firstAnswer: vi.fn(async () => opts.original ?? null),
-    tree: vi.fn(async () => opts.tree ?? { nodes: [], insights: new Map() }),
+    tree: vi.fn(
+      async () =>
+        opts.tree ?? { nodes: [], insights: new Map(), legacy: new Map() },
+    ),
     nearest: vi.fn(async () => [
       { attemptId: 'a', category: 'ux', similarity: 0.8 },
     ]),
@@ -122,7 +128,7 @@ function setup(
     repo as unknown as AdviseRepository,
     { embed } as Embedder,
     llm,
-    { ADVISE_MIN_SIMILARITY: 0.35 } as Env,
+    { ADVISE_MIN_SIMILARITY: 0.35, ...opts.env } as Env,
   );
   const task = (intent = 'Add an export button to the table') =>
     structured.mockResolvedValue({
@@ -262,8 +268,8 @@ describe('AdviseService', () => {
   });
 
   it('gives a weak fit only facts and done', async () => {
-    // cosine([0.5, 0.866, 0], [1, 0, 0]) = 0.5: between weak and strong.
-    const s = setup({ tree: one(), vector: [0.5, 0.866, 0] });
+    // cosine([0.42, 0.9075, 0], [1, 0, 0]) = 0.42: between weak and strong.
+    const s = setup({ tree: one(), vector: [0.42, 0.9075, 0] });
     s.task();
     const res = await s.service.advise(req());
     expect(res.reason).toBe('injected');
@@ -292,6 +298,73 @@ describe('AdviseService', () => {
     s.task();
     const res = await s.service.advise(req());
     expect(res.reason).toBe('no insights');
+  });
+
+  it('the fit thresholds default to 0.5 and 0.35, and the env overrides them', async () => {
+    // cosine = 0.45
+    const v = [0.45, 0.893, 0];
+    const dflt = setup({ tree: one(), vector: v });
+    dflt.task();
+    await dflt.service.advise(req());
+    expect(logged(dflt.log)).toMatchObject({ fit: 'weak' });
+
+    const strict = setup({
+      tree: one(),
+      vector: v,
+      env: { ADVISE_FIT_STRONG: 0.4, ADVISE_FIT_WEAK: 0.3 },
+    });
+    strict.task();
+    await strict.service.advise(req());
+    expect(logged(strict.log)).toMatchObject({ fit: 'strong' });
+
+    const high = setup({
+      tree: one(),
+      vector: v,
+      env: { ADVISE_FIT_STRONG: 0.9, ADVISE_FIT_WEAK: 0.8 },
+    });
+    high.task();
+    expect((await high.service.advise(req())).reason).toBe('no match');
+  });
+
+  it('delivers the category legacy insights together with the node ones', async () => {
+    const t = full();
+    t.legacy = new Map([
+      [
+        'ux',
+        [
+          ins('l-fact', 'fact', { text: 'Run make check', evidenceCount: 2 }),
+          ins('l-ask', 'ask', { text: 'Which table?' }),
+        ],
+      ],
+    ]);
+    const s = setup({ tree: t });
+    s.task();
+    const res = await s.service.advise(req());
+    expect(res.additionalContext).toContain('Similar to "node A"');
+    expect(res.additionalContext).toContain('fact a-fact');
+    expect(res.additionalContext).toContain('Run make check');
+    expect(res.additionalContext).toContain('Which table?');
+    expect(logged(s.log)).toMatchObject({
+      nodeId: 'A',
+      insightIds: expect.arrayContaining(['a-fact', 'l-fact', 'l-ask']),
+    });
+  });
+
+  it('delivers the category legacy insights when no node has pipeline insights', async () => {
+    const t = full();
+    t.insights = new Map();
+    t.legacy = new Map([['ux', [ins('l-fact', 'fact', { text: 'Run make check' })]]]);
+    const s = setup({ tree: t });
+    s.task();
+    const res = await s.service.advise(req());
+    expect(res.reason).toBe('injected');
+    // named after the category root, with its member count
+    expect(res.additionalContext).toContain('Similar to "node R" (12 earlier');
+    expect(res.additionalContext).toContain('- Run make check');
+    expect(logged(s.log)).toMatchObject({
+      insightIds: ['l-fact'],
+      category: 'ux',
+    });
   });
 
   it('falls back to the legacy vote when the repo has no groups', async () => {

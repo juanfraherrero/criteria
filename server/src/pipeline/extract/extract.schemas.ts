@@ -4,6 +4,8 @@ export const extractRequestSchema = z.strictObject({
   repo: z.string().regex(/^[\w.-]+\/[\w.-]+$/, 'repo must be owner/name'),
   // Attempts per complexity needed to trust an expected cost (default 10).
   minCount: z.number().int().min(1).max(1000).optional(),
+  // Redo every node even when its extract_hash is unchanged (after a code change).
+  force: z.boolean().optional(),
 });
 export type ExtractRequest = z.infer<typeof extractRequestSchema>;
 

@@ -68,16 +68,27 @@ Each step ends the request when it applies.
    the child whose centroid is closer follows, down to a leaf. The deepest node
    on the path with at least 3 members and at least one pipeline insight is the
    match. `fitFor` (docs/insight-pipeline.md) decides `strong`, `weak` or `none`
-   from the cosine to that node's centroid: none gives `""`, reason `no match`;
-   no node with insights gives `no insights`.
-6. **Build the block** (`buildBlock`, pure): the node's insights (kind from
-   `deliver_kind`, evidence from `evidence_count`, saving from `saving_usd`,
-   steps for a playbook; all fresh for now) ranked and cut by fit. `strong`:
-   facts, a playbook, done, asks (worded by `mode`); `weak`: facts and done only.
-   Reason `injected`.
+   from the cosine to that node's centroid: none gives `""`, reason `no match`.
+   The thresholds are strong 0.5 and weak 0.35 (calibrated on a real run:
+   with `voyage-4-lite`, relevant prompts scored 0.43 to 0.57), configurable
+   with `ADVISE_FIT_STRONG` and `ADVISE_FIT_WEAK`. If no node has pipeline
+   insights, the category's legacy insights (below) still go out, the fit
+   computed against the deepest node reached; with neither, `no insights`.
+6. **Build the block** (`buildBlock`, pure): the walked node's pipeline insights
+   (kind from `deliver_kind`, evidence from `evidence_count`, saving from
+   `saving_usd`, steps for a playbook; all fresh for now) **plus** the active
+   `legacy` insights of the walked category (kind `repo` is a fact, `intent` is
+   an ask; evidence is the length of the `evidence` array; no saving), ranked
+   and cut by fit. A repo with a tree keeps its category insights this way. With
+   no node holding pipeline insights the block is named after the category root
+   (or the category) with the root's member count. `strong`: facts, a playbook,
+   done, asks (worded by `mode`); `weak`: facts and done only. A playbook's text
+   is a one-liner ("Path of N good attempts") and its `steps` print as a
+   numbered list; a done insight's text is just the steps ("run make setup,
+   then run make check") under the block's "Before finishing:". Reason `injected`.
 7. **A repo without groups yet** takes the earlier path, with no Haiku: the raw
    prompt is embedded, the 7 nearest analysed attempts at or above
-   `ADVISE_MIN_SIMILARITY` (0.35) vote for a category (`advise.logic.ts`), and
+   `ADVISE_MIN_SIMILARITY` (0.35; a different setting from the fit thresholds) vote for a category (`advise.logic.ts`), and
    its active legacy insights (at most 8) go back. Reasons `no match`,
    `no insights`, `injected`.
 

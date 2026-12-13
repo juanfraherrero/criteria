@@ -34,7 +34,29 @@ export interface NodeInsight {
 
 export interface RepoTree {
   nodes: TreeNode[];
-  insights: Map<string, NodeInsight[]>; // by node id
+  insights: Map<string, NodeInsight[]>; // pipeline insights, by node id
+  legacy: Map<string, NodeInsight[]>; // active legacy insights, by category
+}
+
+// A legacy insight as the block delivers it: `repo` is a fact, `intent` is
+// something to ask; its evidence is the attempts it cites; nothing measured.
+export function legacyDeliverable(r: {
+  id: string;
+  kind: string;
+  text: string;
+  evidence: unknown;
+}): NodeInsight | null {
+  const deliverKind =
+    r.kind === 'repo' ? 'fact' : r.kind === 'intent' ? 'ask' : null;
+  if (!deliverKind) return null;
+  return {
+    id: r.id,
+    deliverKind,
+    text: r.text,
+    steps: null,
+    evidenceCount: Array.isArray(r.evidence) ? r.evidence.length : 0,
+    savingUsd: null,
+  };
 }
 
 @Injectable()
@@ -129,7 +151,8 @@ export class AdviseRepository {
       : null;
   }
 
-  // The repo's group nodes and the pipeline insights hanging from them.
+  // The repo's group nodes, the pipeline insights hanging from them, and the
+// legacy insights of each category (delivered with the tree's).
   async tree(repo: string): Promise<RepoTree> {
     const nodes = await this.db
       .select({
@@ -144,7 +167,8 @@ export class AdviseRepository {
       .from(groups)
       .where(eq(groups.repo, repo))
       .orderBy(groups.depth, groups.id);
-    if (nodes.length === 0) return { nodes, insights: new Map() };
+    if (nodes.length === 0)
+      return { nodes, insights: new Map(), legacy: new Map() };
     const rows = await this.db
       .select({
         id: insights.id,
@@ -171,7 +195,29 @@ export class AdviseRepository {
       list.push({ ...r, steps: r.steps as string[] | null });
       byNode.set(r.nodeId!, list);
     }
-    return { nodes, insights: byNode };
+    const old = await this.db
+      .select({
+        id: insights.id,
+        category: insights.category,
+        kind: insights.kind,
+        text: insights.text,
+        evidence: insights.evidence,
+      })
+      .from(insights)
+      .where(
+        and(
+          eq(insights.repo, repo),
+          eq(insights.active, true),
+          eq(insights.source, 'legacy'),
+        ),
+      )
+      .orderBy(insights.createdAt, insights.id);
+    const legacy = new Map<string, NodeInsight[]>();
+    for (const r of old) {
+      const d = legacyDeliverable(r);
+      if (d) legacy.set(r.category, [...(legacy.get(r.category) ?? []), d]);
+    }
+    return { nodes, insights: byNode, legacy };
   }
 
   async log(row: typeof adviceLog.$inferInsert): Promise<void> {

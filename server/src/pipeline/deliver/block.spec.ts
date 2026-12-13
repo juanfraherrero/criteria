@@ -24,7 +24,7 @@ const node = { nodeDepth: 2, nodeMembers: 5 };
 
 describe('fitFor', () => {
   it('is strong at the strong threshold with enough members', () => {
-    expect(fitFor({ similarity: 0.6, ...node })).toBe('strong');
+    expect(fitFor({ similarity: 0.5, ...node })).toBe('strong');
   });
 
   it('downgrades to weak when the node has too few members', () => {
@@ -34,12 +34,12 @@ describe('fitFor', () => {
   });
 
   it('is weak from the weak threshold up to the strong one', () => {
-    expect(fitFor({ similarity: 0.4, ...node })).toBe('weak');
-    expect(fitFor({ similarity: 0.5999, ...node })).toBe('weak');
+    expect(fitFor({ similarity: 0.35, ...node })).toBe('weak');
+    expect(fitFor({ similarity: 0.4999, ...node })).toBe('weak');
   });
 
   it('is none below the weak threshold', () => {
-    expect(fitFor({ similarity: 0.3999, ...node })).toBe('none');
+    expect(fitFor({ similarity: 0.3499, ...node })).toBe('none');
   });
 
   it('honours custom thresholds', () => {
@@ -182,6 +182,35 @@ describe('buildBlock', () => {
         '',
         'If the developer did not say it:',
         '- assume the most reasonable answer and state it: Which environment is this for?',
+      ].join('\n'),
+    );
+  });
+
+  it('renders the extractor\'s playbook and done insights cleanly, with no repeated header', () => {
+    const out = buildBlock({
+      nodeName: 'Add an API endpoint',
+      attempts: 7,
+      fit: 'strong',
+      mode: 'ask',
+      insights: [
+        ins('p', 'playbook', {
+          text: 'Path of 4 good attempts',
+          steps: ['read src/a.ts', 'edit src/a.ts', 'run make check'],
+        }),
+        ins('d', 'done', { text: 'run make setup, then run make check' }),
+      ],
+    });
+    expect(out?.text).toBe(
+      [
+        '[thought] Similar to "Add an API endpoint" (7 earlier attempts in this repository; verify if something looks off).',
+        '',
+        'Path that worked:',
+        '1. read src/a.ts',
+        '2. edit src/a.ts',
+        '3. run make check',
+        '',
+        'Before finishing:',
+        '- run make setup, then run make check',
       ].join('\n'),
     );
   });

@@ -26,29 +26,66 @@ function cleanPath(p: string): string {
     .replace(/^\.\//, '');
 }
 
-// The first meaningful command of a shell line; `cd x && npm test` is `npm test`.
-function command(line: string): string | null {
-  for (const part of line.split(/&&|\|\||;|\n/)) {
-    const words = part
-      .split('|')[0]
-      .trim()
-      .split(/\s+/)
-      .filter((w) => w && !/^\w+=/.test(w)); // FOO=1 cmd
-    if (words.length === 0) continue;
-    const bin = words[0].split('/').pop() ?? words[0];
-    if (NOISE.has(bin)) continue;
-    if (!WITH_SUBCOMMAND.has(bin)) return bin;
-    const rest = words.slice(1).filter((w) => !w.startsWith('-'));
-    const sub = rest[0];
-    if (!sub) return bin;
-    // `npm run lint`: the script is what matters
-    if (bin === 'npm' && sub === 'run' && rest[1]) return `npm run ${rest[1]}`;
-    return `${bin} ${sub}`;
-  }
-  return null;
+// Read-only shell commands: they look around, they are not part of the approach.
+const READ_ONLY = new Set([
+  'head',
+  'tail',
+  'grep',
+  'rg',
+  'find',
+  'wc',
+  'awk',
+  'sort',
+  'uniq',
+  'diff',
+]);
+const GIT_READ_ONLY = new Set(['ls-files', 'log', 'status', 'diff', 'show']);
+
+// The meaningful command of one simple command (no `&&`, `;` or `|`), or null
+// for noise.
+function simpleCommand(part: string): string | null {
+  const words = part
+    .trim()
+    .split(/\s+/)
+    .filter((w) => w && !/^\w+=/.test(w)); // FOO=1 cmd
+  if (words.length === 0) return null;
+  const bin = words[0].split('/').pop() ?? words[0];
+  if (NOISE.has(bin) || READ_ONLY.has(bin)) return null;
+  const rest = words.slice(1).filter((w) => !w.startsWith('-'));
+  if (bin === 'sed') return words.includes('-n') ? null : bin;
+  if (!WITH_SUBCOMMAND.has(bin)) return bin;
+  const sub = rest[0];
+  if (!sub) return bin;
+  if (bin === 'git' && GIT_READ_ONLY.has(sub)) return null;
+  // `npm run lint`: the script is what matters
+  if (bin === 'npm' && sub === 'run' && rest[1]) return `npm run ${rest[1]}`;
+  return `${bin} ${sub}`;
 }
 
-// null: noise that says nothing about the approach.
+// Every meaningful command of a shell line, in order:
+// `cd x && make setup && make check | tail` is `make setup`, `make check`.
+function commands(line: string): string[] {
+  const out: string[] = [];
+  for (const part of line.split(/&&|\|\||;|\||\n/)) {
+    const c = simpleCommand(part);
+    if (c) out.push(c);
+  }
+  return out;
+}
+
+// A step as the steps it stands for: a shell line may chain several commands.
+export function normalizeCommand(
+  step: Pick<Step, 'tool' | 'input'>,
+): NormStep[] {
+  if (step.tool === 'Bash') {
+    return commands(step.input).map((target) => ({ action: 'run', target }));
+  }
+  const n = normalizeStep(step);
+  return n ? [n] : [];
+}
+
+// null: noise that says nothing about the approach. A shell line gives its
+// first command only; normalizeCommand gives all of them.
 export function normalizeStep(
   step: Pick<Step, 'tool' | 'input'>,
 ): NormStep | null {
@@ -58,19 +95,20 @@ export function normalizeStep(
     return { action: 'edit', target: cleanPath(step.input) };
   if (SEARCH.has(step.tool)) return { action: 'search', target: '' };
   if (step.tool === 'Bash') {
-    const c = command(step.input);
+    const c = commands(step.input)[0];
     return c ? { action: 'run', target: c } : null;
   }
   return { action: 'other', target: step.tool };
 }
 
+// Consecutive repeats (the same file edited twice in a row) count once.
 export function normalizeSteps(
   steps: Pick<Step, 'tool' | 'input'>[],
 ): NormStep[] {
   const out: NormStep[] = [];
-  for (const s of steps) {
-    const n = normalizeStep(s);
-    if (n) out.push(n);
+  for (const n of steps.flatMap(normalizeCommand)) {
+    const last = out[out.length - 1];
+    if (!last || stepKey(last) !== stepKey(n)) out.push(n);
   }
   return out;
 }
@@ -139,22 +177,33 @@ export function consensus(
     .filter((c) => c.support >= minSupport);
 }
 
-// The steps that close most sequences (the definition of done).
+// The steps that close most sequences (the definition of done). Verification
+// (`run` steps) comes first: of the last 5 steps, the commands most sequences
+// end with. Only without any does it take the last 3 steps of any kind.
 export function doneSteps(sequences: NormStep[][]): SupportedStep[] {
   if (sequences.length === 0) return [];
-  const count = new Map<string, { step: NormStep; n: number }>();
-  for (const s of sequences) {
-    const tail = new Map(s.slice(-3).map((x) => [stepKey(x), x]));
-    for (const [k, step] of tail) {
-      const c = count.get(k) ?? { step, n: 0 };
-      c.n++;
-      count.set(k, c);
+  const common = (take: number, keep: (s: NormStep) => boolean) => {
+    const count = new Map<string, { step: NormStep; n: number }>();
+    for (const s of sequences) {
+      const tail = new Map(
+        s
+          .slice(-take)
+          .filter(keep)
+          .map((x) => [stepKey(x), x]),
+      );
+      for (const [k, step] of tail) {
+        const c = count.get(k) ?? { step, n: 0 };
+        c.n++;
+        count.set(k, c);
+      }
     }
-  }
-  return [...count.values()]
-    .map((c) => ({ step: c.step, support: c.n / sequences.length }))
-    .filter((c) => c.support > 0.5)
-    .sort((a, b) => b.support - a.support);
+    return [...count.values()]
+      .map((c) => ({ step: c.step, support: c.n / sequences.length }))
+      .filter((c) => c.support > 0.5)
+      .sort((a, b) => b.support - a.support);
+  };
+  const runs = common(5, (s) => s.action === 'run');
+  return runs.length ? runs : common(3, () => true);
 }
 
 const rate = (seqs: NormStep[][], key: string) =>
