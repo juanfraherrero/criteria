@@ -16,22 +16,23 @@ const Name = "claude"
 // Events are every hook event thought records. SessionStart and SessionEnd run
 // synchronously: the session is starting or closing, and an async hook could
 // be cut off on exit.
-var Events = []hooks.Event{
-	{Name: "SessionStart", Timeout: 15},
-	{Name: "UserPromptSubmit", Async: true, Timeout: 30},
-	{Name: "PreToolUse", Matcher: "*", Async: true, Timeout: 30},
-	{Name: "PostToolUse", Matcher: "*", Async: true, Timeout: 30},
-	{Name: "PostToolUseFailure", Matcher: "*", Async: true, Timeout: 30},
-	{Name: "PermissionRequest", Matcher: "*", Async: true, Timeout: 30},
-	{Name: "PermissionDenied", Matcher: "*", Async: true, Timeout: 30},
-	{Name: "Notification", Async: true, Timeout: 30},
-	{Name: "Stop", Async: true, Timeout: 30},
-	{Name: "StopFailure", Async: true, Timeout: 30},
-	{Name: "SubagentStart", Async: true, Timeout: 30},
-	{Name: "SubagentStop", Async: true, Timeout: 30},
-	{Name: "PreCompact", Async: true, Timeout: 30},
-	{Name: "PostCompact", Async: true, Timeout: 30},
-	{Name: "SessionEnd", Timeout: 15},
+var Events = claudeEvents()
+
+func claudeEvents() []hooks.Event {
+	events := append(hooks.BasicEvents(),
+		hooks.Event{Name: "PostToolUseFailure"}, hooks.Event{Name: "PermissionDenied"},
+		hooks.Event{Name: "Notification"}, hooks.Event{Name: "StopFailure"},
+	)
+	for i := range events {
+		event := &events[i]
+		event.Async = event.Name != "SessionStart" && event.Name != "SessionEnd"
+		if event.Async {
+			event.Timeout = 30
+		} else {
+			event.Timeout = 15
+		}
+	}
+	return events
 }
 
 // Agent is Claude Code.
