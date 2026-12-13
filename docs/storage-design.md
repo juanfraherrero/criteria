@@ -226,7 +226,17 @@ the LLM analysis (`server/src/analysis/insights.*`, prompts in
 `GET /v1/analysis/insights?repo=owner/name` lists the active ones. With
 `VOYAGE_API_KEY`, the same run embeds each analysed attempt (intent + first
 prompt) into `embeddings`, which `POST /v1/advise` searches
-([advise-api.md](advise-api.md)); every answer is logged in `advice_log`. pgvector comes with the
+([advise-api.md](advise-api.md)); every answer is logged in `advice_log`.
+
+`POST /v1/analysis/replays {repo, experiment, model, runs[]}` stores the
+results of a with/without comparison in `replay_runs` (the same task and
+prompt run with and without advice; cost, turns, whether `make check` passed,
+lines of code written, the session). Re-uploading replaces.
+
+The viewer's **Features** tab (`/ui`) shows, per repo: the comparisons
+(medians; runs that wrote no code don't count, and each run opens its trace),
+the active insights per category with their evidence, and every pull request
+with its attempts, outcome, metrics and traces. pgvector comes with the
 database image (`pgvector/pgvector:pg18`) and is enabled by a migration.
 
 ## Roadmap

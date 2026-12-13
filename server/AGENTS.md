@@ -52,7 +52,9 @@ it, [../deploy/README.md](../deploy/README.md).
   sign-in (scrypt hash of one master password, an HMAC-signed cookie, 5
   failures per IP per 15 min) and read-only endpoints under `/ui/api`
   (`UiSessionGuard`). `summarize.ts` turns each source's payload into one
-  line; a new source or type gets a case and a test there.
+  line; a new source or type gets a case and a test there. The **Features**
+  tab reads `/ui/api/{repos,features,insights,replays}` (the demo view:
+  comparisons, insights, attempts).
 - Never log request bodies.
 - The data is sensitive (prompts, file contents, secrets): no telemetry to
   third-party services. The scaffold's `@nestjs/observe` was removed on purpose.

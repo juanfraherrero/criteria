@@ -309,6 +309,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 
 | Test | Guarantees |
 |---|---|
+| `Viewer (e2e) > shows the demo view: repos, replays with their sessions, features and insights` | `POST /v1/analysis/replays` needs the ingest token and replaces on re-upload; behind the UI session, the repo is listed and its replays come with their session; features and insights answer; a bad repo is a 400. |
 | `Viewer (e2e) > serves the page with a strict, nonce-based CSP` | `/ui` is HTML with `default-src 'none'` and a per-request script nonce that matches the page. |
 | `Viewer (e2e) > keeps the API closed without a session, and refuses a wrong password` | No cookie: 401; wrong password: 401; no password: 400. |
 | `Viewer (e2e) > signs in with the master password: an HttpOnly, SameSite=Strict cookie` | The right password sets the session cookie, `HttpOnly` and `SameSite=Strict`. |
@@ -326,7 +327,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `gofmt`, `go vet` | Go code is formatted and vetted. |
 | `release-snapshot` | Every release binary builds; the Linux archive's binary runs; `install.sh` and `install.ps1` parse. |
 | Migrations twice | Every migration applies on an empty database, and applying again changes nothing (each deploy re-runs them). |
-| `deploy/smoke.sh` | The fourteen tables exist, the `default` workspace is there, `events.data` is lz4; `thought_writer` appends and a retry is a no-op, but it can't update, delete or create a workspace; pgvector is installed; the writer can update and delete derived tables, and a cosine search returns the nearest vector; the migrations are recorded. |
+| `deploy/smoke.sh` | The fifteen tables exist, the `default` workspace is there, `events.data` is lz4; `thought_writer` appends and a retry is a no-op, but it can't update, delete or create a workspace; pgvector is installed; the writer can update and delete derived tables, and a cosine search returns the nearest vector; the migrations are recorded. |
 | `npm run lint`, `npm run build`, `docker build` | The server lints, compiles, and its image builds. |
 
 ## Checks run by hand

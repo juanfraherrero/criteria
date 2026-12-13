@@ -9,13 +9,18 @@ describe('summarize', () => {
         text: prompt,
         conversation: true,
       });
-      expect(summarize(source, 'UserPromptSubmit', {}).conversation).toBe(false);
+      expect(summarize(source, 'UserPromptSubmit', {}).conversation).toBe(
+        false,
+      );
     }
   });
 
   it('shows assistant replies from stop hooks, Codex turns and rollout messages', () => {
     for (const reply of ['The answer is four.', '   ']) {
-      const expected = { role: 'assistant', conversation: Boolean(reply.trim()) };
+      const expected = {
+        role: 'assistant',
+        conversation: Boolean(reply.trim()),
+      };
       const results = [
         ...['claude.hook', 'codex.hook'].map((source) =>
           summarize(source, 'Stop', { last_assistant_message: reply }),

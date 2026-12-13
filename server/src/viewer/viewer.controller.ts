@@ -32,6 +32,8 @@ import {
   eventsQuerySchema,
   type Login,
   loginSchema,
+  type RepoQuery,
+  repoQuerySchema,
   seqParam,
   type SessionsQuery,
   sessionsQuerySchema,
@@ -120,6 +122,26 @@ export class ViewerApiController {
     @Query({ schema: eventsQuerySchema }) q: EventsQuery,
   ) {
     return this.viewer.events(id, q.after, q.limit);
+  }
+
+  @Get('repos')
+  repos() {
+    return this.viewer.repos();
+  }
+
+  @Get('features')
+  features(@Query({ schema: repoQuerySchema }) q: RepoQuery) {
+    return this.viewer.features(q.repo);
+  }
+
+  @Get('insights')
+  insights(@Query({ schema: repoQuerySchema }) q: RepoQuery) {
+    return this.viewer.insights(q.repo);
+  }
+
+  @Get('replays')
+  replays(@Query({ schema: repoQuerySchema }) q: RepoQuery) {
+    return this.viewer.replays(q.repo);
   }
 
   @Get('events/:installationId/:seq')

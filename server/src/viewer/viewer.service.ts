@@ -113,6 +113,91 @@ export class ViewerService {
     });
   }
 
+  // The demo view (page.ts → Features): repos, their features with each
+  // attempt's outcome and metrics, the active insights, the replays.
+  async repos(): Promise<string[]> {
+    const rows = await this.rows(sql`
+      select repo from attempts union select repo from features union select repo from replay_runs
+      order by 1`);
+    return rows.map((r) => String(r.repo));
+  }
+
+  async features(repo: string) {
+    const rows = await this.rows(sql`
+      select a.id, a.branch, a.outcome, a.data->'metrics' as metrics,
+             f.pr_number, f.title, f.state, f.data->>'url' as url,
+             aa.category, aa.output->>'intent' as intent,
+             (select json_agg(json_build_object('id', s.id, 'agent', s.agent, 'externalId', s.external_id,
+                        'startedAt', s.started_at) order by s.started_at)
+                from attempt_sessions x join sessions s on s.id = x.session_id
+               where x.attempt_id = a.id) as sessions
+      from attempts a
+      left join features f on f.id = a.feature_id
+      left join lateral (select category, output from attempt_analyses
+                          where attempt_id = a.id order by created_at desc limit 1) aa on true
+      where a.repo = ${repo}
+      order by f.pr_number nulls last, a.branch`);
+    return rows.map((r) => ({
+      id: String(r.id),
+      branch: String(r.branch),
+      outcome: String(r.outcome),
+      metrics: r.metrics ?? null,
+      pr:
+        r.pr_number == null
+          ? null
+          : {
+              number: Number(r.pr_number),
+              title: text(r.title),
+              state: text(r.state),
+              url: text(r.url),
+            },
+      category: text(r.category),
+      intent: text(r.intent),
+      sessions: (r.sessions as unknown[] | null) ?? [],
+    }));
+  }
+
+  async insights(repo: string) {
+    const rows = await this.rows(sql`
+      select id, category, kind, text, applies_when, evidence, savings, created_at
+      from insights where repo = ${repo} and active order by category, kind, created_at`);
+    return rows.map((r) => ({
+      id: String(r.id),
+      category: String(r.category),
+      kind: String(r.kind),
+      text: String(r.text),
+      appliesWhen: String(r.applies_when),
+      evidence: r.evidence,
+      savings: String(r.savings),
+    }));
+  }
+
+  async replays(repo: string) {
+    const rows = await this.rows(sql`
+      select r.experiment, r.task, r.side, r.run, r.model, r.prompt, r.cost_usd, r.turns, r.duration_s,
+             r.check_passed, r.patch_lines, r.session_id,
+             (select json_build_object('id', s.id, 'agent', s.agent, 'externalId', s.external_id, 'startedAt', s.started_at)
+                from sessions s where s.external_id = r.session_id limit 1) as session,
+             (select a.reason from advice_log a where a.session_id = r.session_id order by a.created_at limit 1) as advice
+      from replay_runs r where r.repo = ${repo}
+      order by r.experiment, r.task, r.side desc, r.run`);
+    return rows.map((r) => ({
+      experiment: String(r.experiment),
+      task: String(r.task),
+      side: String(r.side),
+      run: Number(r.run),
+      model: String(r.model),
+      prompt: String(r.prompt),
+      costUsd: r.cost_usd == null ? null : Number(r.cost_usd),
+      turns: r.turns == null ? null : Number(r.turns),
+      durationS: r.duration_s == null ? null : Number(r.duration_s),
+      checkPassed: Boolean(r.check_passed),
+      patchLines: Number(r.patch_lines),
+      session: r.session ?? null,
+      advice: text(r.advice), // injected | no match | … for the "with" side
+    }));
+  }
+
   async event(installationId: string, seq: number): Promise<unknown> {
     const rows = await this.rows(sql`
       select data from events where installation_id = ${installationId} and seq = ${seq}`);
