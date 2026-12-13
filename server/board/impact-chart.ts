@@ -1,3 +1,6 @@
+import type { ImpactSummary } from '../src/viewer/impact.js';
+import { priceHelp } from './impact-help.js';
+import { explain } from './metric-help.js';
 import { el, svg } from './ui.js';
 import { usd } from './impact-model.js';
 
@@ -34,15 +37,20 @@ function stack(height: number) {
   return art;
 }
 
-export function costChart(before: number, after: number) {
+export function costChart(data: ImpactSummary) {
+  const before = data.without.costPerSuccessUsd!;
+  const after = data.with.costPerSuccessUsd!;
   const max = Math.max(before, after);
   const column = (label: string, value: number, name: string) =>
-    el(
-      'div',
-      'cost-column ' + name,
-      el('strong', '', usd(value)),
-      stack(max ? (value / max) * 128 : 0),
-      el('span', '', label),
+    explain(
+      el(
+        'div',
+        'cost-column ' + name,
+        el('strong', '', usd(value)),
+        stack(max ? (value / max) * 128 : 0),
+        el('span', '', label),
+      ),
+      priceHelp(name === 'baseline' ? data.without : data.with, label),
     );
   return el(
     'figure',
