@@ -37,7 +37,7 @@ facts.
 
 ## C. Extract: three questions per node (`pipeline/extract/`)
 
-**Wired:** `extract.service.ts` runs it per node, deepest first, after grouping in `POST /v1/analysis/pipeline` or alone with `POST /v1/analysis/pipeline/extract {repo, minCount?}` (both endpoints take `minCount`, default 10: the same-complexity attempts a level needs for an expected cost; the repo level falls back to `min(3, minCount)` so a small repo still rates its attempts); a node whose members and analyses are unchanged (`groups.extract_hash`) is skipped.
+**Wired:** `extract.service.ts` runs it per node, deepest first, after grouping in `POST /v1/analysis/pipeline` or alone with `POST /v1/analysis/pipeline/extract {repo, minCount?}` (both endpoints take `force`, which ignores `extract_hash` and redoes every node, and `minCount`, default 10: the same-complexity attempts a level needs for an expected cost; the repo level falls back to `min(3, minCount)` so a small repo still rates its attempts); a node whose members and analyses are unchanged (`groups.extract_hash`) is skipped.
 
 - **Friction (`friction.ts`): what did it cost?**
   - The signals are a developer correction, a failed tool followed by a change
@@ -60,6 +60,10 @@ facts.
   - a deterministic complexity score per task;
   - efficiency index = cost / median cost of that complexity, the median taken
     from the smallest level with enough attempts (node → parent → category → repo).
+- **Step noise:** a shell line is split on `&&`, `||`, `;` and pipes and every
+  command is a step; read-only commands (`grep`, `head`, `git status`, …) and
+  consecutive repeats are dropped; the done list prefers `run` steps (the
+  verification) from the last 5 steps.
 
 Every insight carries its evidence (attempts and steps), the node it came from,
 its kind (`fact`, `ask`, `playbook`, `done`) and an estimated saving.
@@ -70,10 +74,12 @@ its kind (`fact`, `ask`, `playbook`, `done`) and an estimated saving.
   1. Haiku turns the prompt into an intent.
   2. The intent is embedded.
   3. The walk goes down the tree to the deepest node with enough evidence.
-- **What is injected depends on the fit (`block.ts`):**
+- **What is injected depends on the fit (`block.ts`; strong from cosine 0.5, weak from 0.35, `ADVISE_FIT_STRONG` / `ADVISE_FIT_WEAK`):**
   - strong fit → facts, playbook, done list and questions;
   - weak fit → repo facts and the done list;
   - no fit → nothing about the task.
+- **Category insights stay.** The node's insights are delivered together with
+  the category's active legacy ones; a repo with a tree does not lose them.
 - **Questions:**
   - by default they tell the agent to ask the developer before starting;
   - `THOUGHT_ADVISE_MODE=assume` (headless runs, shadows) tells it to assume

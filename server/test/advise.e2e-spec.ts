@@ -21,6 +21,7 @@ import { configureApp } from './../src/setup.js';
 const token = process.env.INGEST_TOKEN!;
 const repo = `acme/adv-${randomUUID().slice(0, 8)}`;
 const bare = `acme/bare-${randomUUID().slice(0, 8)}`;
+const nodeless = `acme/nodeless-${randomUUID().slice(0, 8)}`;
 const run = randomUUID().slice(0, 8);
 
 const axis = (i: number, tilt = 0) => {
@@ -136,8 +137,10 @@ describe('Advise, stage D live path (e2e)', () => {
   });
 
   afterAll(async () => {
-    await db.delete(groups).where(eq(groups.repo, repo));
-    await db.delete(insights).where(eq(insights.repo, repo));
+    for (const r of [repo, nodeless]) {
+      await db.delete(groups).where(eq(groups.repo, r));
+      await db.delete(insights).where(eq(insights.repo, r));
+    }
     await app.close();
   });
 
@@ -257,6 +260,52 @@ describe('Advise, stage D live path (e2e)', () => {
       .get(AdviseRepository)
       .activeInsights(bare, 'ux');
     expect(found.map((i) => i.text)).toEqual(['legacy one']);
+  });
+
+  it('delivers the category legacy facts when the repo has groups but no node has pipeline insights', async () => {
+    const id = `${run}-nl-root`;
+    await db.insert(groups).values({
+      id,
+      repo: nodeless,
+      category: 'ux',
+      parentId: null,
+      depth: 0,
+      centroid: axis(0, 0.1),
+      members: 8,
+      name: 'Export tasks',
+      version: 1,
+    });
+    const legacy = (kind: string, text: string, active = true) => ({
+      workspaceId: DEFAULT_WORKSPACE,
+      repo: nodeless,
+      category: 'ux',
+      kind,
+      text,
+      appliesWhen: '',
+      evidence: [{ a: 1 }, { a: 2 }],
+      savings: '',
+      model: 'fake',
+      promptVersion: 'v1',
+      source: 'legacy',
+      active,
+    });
+    await db.insert(insights).values([
+      legacy('repo', 'Run make check before pushing'),
+      legacy('intent', 'Which table is it for?'),
+      legacy('repo', 'retired fact', false),
+    ]);
+    const res = await advise('nodeless', { repo: nodeless });
+    expect(res.body.reason).toBe('injected');
+    const text: string = res.body.additionalContext;
+    expect(text).toContain('Similar to "Export tasks" (8 earlier');
+    expect(text).toContain('- Run make check before pushing');
+    expect(text).toContain('ask the developer before starting: Which table is it for?');
+    expect(text).not.toContain('retired fact');
+    const [row] = await db
+      .select()
+      .from(adviceLog)
+      .where(eq(adviceLog.sessionId, `${run}-nodeless`));
+    expect(row).toMatchObject({ fit: 'strong', nodeId: id, injected: true });
   });
 
   it('refuses a missing token and an unknown field', async () => {

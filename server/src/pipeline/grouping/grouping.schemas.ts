@@ -8,6 +8,8 @@ export const groupingRequestSchema = z.strictObject({
   minLeaf: z.int().min(1).max(10_000).default(5),
   // Attempts per complexity needed to trust an expected cost in extraction.
   minCount: z.int().min(1).max(1000).optional(),
+  // Extraction ignores extract_hash and redoes every node.
+  force: z.boolean().optional(),
 });
 export type GroupingRequest = z.infer<typeof groupingRequestSchema>;
 

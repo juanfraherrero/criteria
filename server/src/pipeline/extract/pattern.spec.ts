@@ -3,6 +3,7 @@ import {
   discriminative,
   doneSteps,
   lcs,
+  normalizeCommand,
   normalizeStep,
   normalizeSteps,
   stepKey,
@@ -56,6 +57,69 @@ describe('normalizeStep', () => {
   it('looks past cd and pipes to the command that matters', () => {
     expect(bash('cd server && npm test')).toEqual(n('run', 'npm test'));
     expect(bash('make check | tail -5')).toEqual(n('run', 'make check'));
+  });
+
+  it('splits a command line into its commands and keeps every one', () => {
+    const cmds = (input: string) =>
+      normalizeCommand({ tool: 'Bash', input }).map(stepKey);
+    expect(cmds('make setup && make check')).toEqual([
+      'run make setup',
+      'run make check',
+    ]);
+    expect(cmds('cd x; npm test || npm run lint | tee out')).toEqual([
+      'run npm test',
+      'run npm run lint',
+      'run tee',
+    ]);
+    expect(cmds('make check | tail -5')).toEqual(['run make check']);
+    expect(cmds('ls')).toEqual([]);
+    expect(normalizeCommand({ tool: 'Read', input: 'a.ts' })).toEqual([
+      n('read', 'a.ts'),
+    ]);
+    expect(
+      normalizeSteps([{ tool: 'Bash', input: 'make setup && make check' }]),
+    ).toEqual([n('run', 'make setup'), n('run', 'make check')]);
+  });
+
+  it('treats read-only shell commands as noise', () => {
+    for (const c of [
+      'head -5 a.txt',
+      'tail -f log',
+      'grep -rn foo src',
+      'rg foo',
+      'find . -name x',
+      'wc -l a',
+      'sed -n 1,5p a',
+      "awk '{print}' a",
+      'sort a',
+      'uniq a',
+      'diff a b',
+      'git ls-files',
+      'git log --oneline',
+      'git status',
+      'git diff HEAD',
+      'git show abc',
+    ])
+      expect(bash(c), c).toBeNull();
+    expect(bash('sed -i s/a/b/ f')).toEqual(n('run', 'sed'));
+    expect(bash('git commit -m x')).toEqual(n('run', 'git commit'));
+  });
+
+  it('collapses consecutive duplicate steps', () => {
+    const edit = { tool: 'Edit', input: 'src/v2/routes.js' };
+    expect(
+      normalizeSteps([
+        edit,
+        edit,
+        { tool: 'Read', input: 'a' },
+        edit,
+        { tool: 'Bash', input: 'grep x' },
+      ]),
+    ).toEqual([
+      n('edit', 'src/v2/routes.js'),
+      n('read', 'a'),
+      n('edit', 'src/v2/routes.js'),
+    ]);
   });
 
   it('drops noise commands: ls, pwd, cat, echo, cd', () => {
@@ -169,15 +233,35 @@ describe('doneSteps', () => {
     expect(out[0].support).toBeCloseTo(2 / 3);
   });
 
-  it('only looks at the last 3 steps', () => {
+  it('prefers the run steps of the last 5 steps, over a trailing edit', () => {
     const a = seq(
-      ['run', 'make check'],
+      ['run', 'make setup'],
       ['edit', 'a'],
       ['edit', 'b'],
       ['edit', 'c'],
+      ['run', 'make check'],
+      ['edit', 'd'],
     );
-    expect(doneSteps([a, a])).not.toContainEqual(
-      expect.objectContaining({ step: n('run', 'make check') }),
+    expect(doneSteps([a, a]).map((d) => stepKey(d.step))).toEqual([
+      'run make check',
+    ]);
+    const b = seq(['run', 'make setup'], ['run', 'make check']);
+    expect(doneSteps([b, b]).map((d) => stepKey(d.step))).toEqual([
+      'run make setup',
+      'run make check',
+    ]);
+  });
+
+  it('falls back to the last 3 steps of any kind without run steps', () => {
+    const a = seq(['edit', 'a'], ['edit', 'b'], ['edit', 'c'], ['edit', 'd']);
+    expect(doneSteps([a, a]).map((d) => stepKey(d.step)).sort()).toEqual([
+      'edit b',
+      'edit c',
+      'edit d',
+    ]);
+    const old = seq(['run', 'make check'], ['edit', 'a'], ['edit', 'b'], ['edit', 'c'], ['edit', 'd'], ['edit', 'e']);
+    expect(doneSteps([old, old]).map((d) => stepKey(d.step))).not.toContain(
+      'run make check',
     );
   });
 });

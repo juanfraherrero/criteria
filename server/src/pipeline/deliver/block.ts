@@ -30,9 +30,12 @@ export interface FitThresholds {
 // Unmeasured insights still rank by evidence instead of dropping to zero.
 const DEFAULT_SAVING = 0.01;
 
+// Defaults calibrated on a real run: with voyage-4-lite, relevant prompts sat
+// at 0.43 to 0.57 from their node centroid. The server can override them
+// (ADVISE_FIT_STRONG, ADVISE_FIT_WEAK).
 export function fitFor(
   { similarity, nodeMembers }: FitInput,
-  { strong = 0.6, weak = 0.4, minMembers = 3 }: FitThresholds = {},
+  { strong = 0.5, weak = 0.35, minMembers = 3 }: FitThresholds = {},
 ): Fit {
   if (similarity >= strong && nodeMembers >= minMembers) return 'strong';
   if (similarity >= weak) return 'weak';

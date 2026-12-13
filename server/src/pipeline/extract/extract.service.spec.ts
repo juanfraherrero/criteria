@@ -307,6 +307,23 @@ describe('ExtractService pattern', () => {
     expect(res.nodes[0].counts.pattern).toBe(2);
   });
 
+  it('writes the done text as just the steps and the playbook text as a one-liner', async () => {
+    const { llm } = fakeLlm({});
+    const plan: Plan = {
+      steps: [
+        ['Read', 'src/a.ts'],
+        ['Edit', 'src/a.ts'],
+        ['Bash', 'make setup && make check | tail -5'],
+      ],
+    };
+    const { store, go } = run(world(3, 10, { good: plan }), llm);
+    await go();
+    const [playbook, done] = store.drafts('root', 'pattern');
+    expect(playbook.text).toBe('Path of 3 good attempts');
+    expect(done.text).toBe('run make setup, then run make check');
+    expect(done.steps).toEqual(['run make setup', 'run make check']);
+  });
+
   it('with only 2 good attempts writes nothing', async () => {
     const { llm } = fakeLlm({});
     const { store, go } = run(world(2), llm);
@@ -447,6 +464,23 @@ describe('ExtractService incremental', () => {
     store.analyzedAt.set('a00', '2026-12-13T23:00:00Z');
     const third = await run(w, llm, store).go();
     expect(third.skipped).toEqual(['kid2']);
+  });
+
+  it('force redoes every node even when the hash is unchanged', async () => {
+    const w = world(5);
+    const { llm, calls } = fakeLlm({});
+    const store = new FakeStore(w);
+    await run(w, llm, store).go();
+    const before = calls.pair.length;
+    const same = await run(w, llm, store).go();
+    expect(same.skipped).toEqual(['root']);
+
+    const service = new ExtractService(store, llm);
+    const forced = await service.run({ repo: 'acme/shop', force: true });
+    expect(forced.skipped).toEqual([]);
+    expect(forced.nodes[0].skipped).toBe(false);
+    expect(calls.pair.length).toBeGreaterThanOrEqual(before);
+    expect(store.drafts('root', 'pattern').length).toBeGreaterThan(0);
   });
 
   it('the hash depends on the members and their analysis times, not on their order', () => {
