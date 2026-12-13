@@ -1,8 +1,9 @@
 # AGENTS.md (server/)
 
-The NestJS service in front of thought's Postgres. Today it owns the schema
-(Drizzle migrations) and answers `GET /health`; the ingest endpoint thought's
-hooks will send events to comes next. The repo's own guide is
+The NestJS service in front of thought's Postgres. It owns the schema
+(Drizzle migrations), takes the events thought's hooks send
+(`POST /v1/events`, contract in [../docs/ingest-api.md](../docs/ingest-api.md))
+and answers `GET /health`. The repo's own guide is
 [../AGENTS.md](../AGENTS.md): read it first. The schema's design is
 [../docs/storage-design.md](../docs/storage-design.md); running and deploying
 it, [../deploy/README.md](../deploy/README.md).
@@ -22,6 +23,18 @@ it, [../deploy/README.md](../deploy/README.md).
   select, never update or delete. `events` is append-only, and idempotent on
   `(installation_id, seq)`: insert with `on conflict do nothing`. A new table the
   writer needs gets its `GRANT` in the same migration.
+- **Every input is validated with Zod.** The environment at startup
+  (`src/env/env.ts`), every request body through `@Body({ schema })` (the
+  global `StandardSchemaValidationPipe`, registered as `APP_PIPE`), and each
+  event's payload by its source (`src/ingest/sources.ts`). Envelopes are
+  `z.strictObject` (unknown fields are a 400); payload schemas are
+  `z.looseObject` (require what we extract, store the rest whole). A new agent
+  format is a new source version there, with a test in `sources.spec.ts`.
+- Layout: `src/ingest/` is the feature (controller: HTTP only; service: rules;
+  repository: queries; `ingest.schemas.ts`: the envelope; `sources.ts`: the
+  payloads). `src/setup.ts` holds what `main.ts` and the e2e test both apply
+  (body limit, shutdown hooks).
+- Never log request bodies.
 - The data is sensitive (prompts, file contents, secrets): no telemetry to
   third-party services. The scaffold's `@nestjs/observe` was removed on purpose.
 

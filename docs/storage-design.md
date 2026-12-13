@@ -143,6 +143,13 @@ create table channel_sessions (
   as the unit of a conversation, parent links, actor = principal + profile,
   versioned payloads, idempotency keys.
 
+### Writing: the ingest API
+
+thought doesn't write to Postgres: it sends raw events to `POST /v1/events`
+on `server/`, which validates them with Zod, derives `source`, `type`,
+`version`, `turn_id`, `call_id` and `captured_at`, and inserts them as
+`thought_writer`. Contract: [ingest-api.md](ingest-api.md).
+
 ### Reading a session
 
 ```sql

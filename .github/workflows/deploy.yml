@@ -1,7 +1,7 @@
 name: Deploy
 
 # After CI passes on main, copies server/ and deploy/ to the server over SSH and
-# brings Postgres up and migrates it. Does nothing until the repository has the
+# brings Postgres up, migrates it, and (re)starts the API. Does nothing until the repository has the
 # DEPLOY_* variables and secrets: see deploy/README.md.
 on:
   workflow_run:
@@ -43,8 +43,9 @@ jobs:
           rsync -az --delete -e "ssh -i ~/.ssh/deploy"
           --exclude node_modules --exclude dist --exclude .env
           server deploy "$TARGET:$DEPLOY_PATH/"
-      - name: start Postgres and migrate
+      - name: start Postgres, migrate, start the API
         run: |
           ssh -i ~/.ssh/deploy "$TARGET" "cd '$DEPLOY_PATH' && \
             docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --wait db && \
-            docker compose -f deploy/compose.yaml --env-file deploy/.env run --rm --build migrate"
+            docker compose -f deploy/compose.yaml --env-file deploy/.env run --rm --build migrate && \
+            docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --wait api"

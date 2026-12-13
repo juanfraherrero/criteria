@@ -1,18 +1,29 @@
-import { Module } from '@nestjs/common';
+import { Module, StandardSchemaValidationPipe } from '@nestjs/common';
+import { APP_PIPE } from '@nestjs/core';
 import { DrizzleModule } from '@nestjs/drizzle';
 import { drizzle } from 'drizzle-orm/node-postgres';
+import { ENV, type Env } from './env/env.js';
+import { EnvModule } from './env/env.module.js';
 import { HealthController } from './health.controller.js';
+import { IngestModule } from './ingest/ingest.module.js';
 
 // The app connects as thought_writer (DATABASE_URL). Migrations aren't run here:
 // they're a release step (`npm run db:migrate`, the `migrate` service in
 // deploy/compose.yaml), run as the database owner.
 @Module({
   imports: [
-    DrizzleModule.forRoot({
-      drizzle,
-      connection: process.env.DATABASE_URL!,
+    EnvModule,
+    DrizzleModule.forRootAsync({
+      imports: [EnvModule],
+      inject: [ENV],
+      useFactory: (env: Env) => ({ drizzle, connection: env.DATABASE_URL }),
     }),
+    IngestModule,
   ],
   controllers: [HealthController],
+  // Every parameter that declares a Zod schema is validated: 400 when it doesn't match.
+  providers: [
+    { provide: APP_PIPE, useValue: new StandardSchemaValidationPipe() },
+  ],
 })
 export class AppModule {}

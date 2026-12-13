@@ -1,29 +1,173 @@
 import { INestApplication } from '@nestjs/common';
+import { getDrizzleToken } from '@nestjs/drizzle';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
+import { randomUUID } from 'node:crypto';
+import { eq } from 'drizzle-orm';
+import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
+import { events, sessions } from './../src/db/schema.js';
+import { configureApp } from './../src/setup.js';
 
-// Needs a migrated database at DATABASE_URL (deploy/compose.yaml, or CI's service).
+// Needs a migrated database at DATABASE_URL, as thought_writer (deploy/compose.yaml,
+// or CI's service), and INGEST_TOKEN. Each run uses a new installation, so runs
+// don't see each other's rows; the writer can't delete them, by design.
+const token = process.env.INGEST_TOKEN!;
+
 describe('App (e2e)', () => {
   let app: INestApplication<App>;
+  let db: NodePgDatabase;
+  const installation = {
+    id: randomUUID(),
+    host: 'e2e',
+    osUser: 'ci',
+    thoughtVersion: 'test',
+  };
+  const readAt = new Date().toISOString();
 
   beforeAll(async () => {
     const module = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
-    app = module.createNestApplication();
+    app = configureApp(
+      module.createNestApplication<NestExpressApplication>(),
+    ) as INestApplication<App>;
     await app.init();
+    db = app.get(getDrizzleToken());
   });
 
   afterAll(async () => {
     await app.close();
   });
 
-  it('GET /health answers ok', () => {
+  const post = (body: unknown, auth = `Bearer ${token}`) =>
+    request(app.getHttpServer())
+      .post('/v1/events')
+      .set('Authorization', auth)
+      .send(body as object);
+
+  const batch = {
+    installation,
+    events: [
+      {
+        seq: 1,
+        agent: 'claude',
+        kind: 'hook',
+        sessionId: 'e2e-session',
+        readAt,
+        payload: {
+          session_id: 'e2e-session',
+          hook_event_name: 'SessionStart',
+          source: 'startup',
+        },
+      },
+      {
+        seq: 2,
+        agent: 'claude',
+        kind: 'transcript',
+        sessionId: 'e2e-session',
+        turnId: 'p1',
+        readAt,
+        payload: {
+          type: 'assistant',
+          timestamp: '2026-12-13T01:00:00.000Z',
+          message: {
+            content: [
+              { type: 'tool_use', id: 'toolu_e2e', name: 'Read', input: {} },
+            ],
+          },
+        },
+      },
+      {
+        seq: 3,
+        agent: 'claude',
+        kind: 'hook',
+        sessionId: 'e2e-session',
+        readAt,
+        payload: { session_id: 'someone-else', hook_event_name: 'Stop' },
+      },
+    ],
+  };
+
+  it('GET /health answers ok, without a token', () => {
     return request(app.getHttpServer())
       .get('/health')
       .expect(200)
       .expect({ status: 'ok' });
+  });
+
+  it('refuses a missing or wrong token with 401', async () => {
+    await request(app.getHttpServer())
+      .post('/v1/events')
+      .send(batch)
+      .expect(401);
+    await post(batch, 'Bearer wrong').expect(401);
+  });
+
+  it('refuses a malformed envelope with 400, saying where', async () => {
+    const res = await post({
+      ...batch,
+      events: [{ ...batch.events[0], seq: 'one' }],
+    }).expect(400);
+    expect(JSON.stringify(res.body.message)).toContain('seq');
+  });
+
+  it('stores the valid events and reports the invalid one', async () => {
+    const res = await post(batch).expect(200);
+    expect(res.body).toEqual({
+      accepted: 2,
+      duplicates: 0,
+      rejected: [
+        {
+          seq: 3,
+          issues: [
+            expect.stringContaining("doesn't match the envelope's sessionId"),
+          ],
+        },
+      ],
+    });
+
+    const rows = await db
+      .select()
+      .from(events)
+      .where(eq(events.installationId, installation.id));
+    expect(
+      rows.map((r) => [r.seq, r.source, r.type, r.turnId, r.callId]),
+    ).toEqual(
+      expect.arrayContaining([
+        [1, 'claude.hook', 'SessionStart', null, null],
+        [2, 'claude.transcript', 'assistant', 'p1', 'toolu_e2e'],
+      ]),
+    );
+    const [session] = await db
+      .select()
+      .from(sessions)
+      .where(eq(sessions.installationId, installation.id));
+    expect(session).toMatchObject({
+      agent: 'claude',
+      externalId: 'e2e-session',
+    });
+    expect(session.startedAt).toEqual(new Date('2026-12-13T01:00:00.000Z')); // the earliest captured_at
+  });
+
+  it('stores nothing twice when thought retries', async () => {
+    const res = await post(batch).expect(200);
+    expect(res.body).toMatchObject({ accepted: 0, duplicates: 2 });
+  });
+
+  it('refuses a body over 10 MB with 413', async () => {
+    const big = {
+      ...batch,
+      events: [
+        {
+          ...batch.events[0],
+          seq: 9,
+          payload: { x: 'a'.repeat(11 * 1024 * 1024) },
+        },
+      ],
+    };
+    await post(big).expect(413);
   });
 });

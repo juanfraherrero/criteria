@@ -1,0 +1,74 @@
+import { Injectable } from '@nestjs/common';
+import { sessionId } from './ids.js';
+import type { IngestBatch, IngestResult } from './ingest.schemas.js';
+import {
+  DEFAULT_WORKSPACE,
+  type EventRow,
+  IngestRepository,
+  type SessionRow,
+} from './ingest.repository.js';
+import { parseEvent } from './sources.js';
+
+@Injectable()
+export class IngestService {
+  constructor(private readonly repository: IngestRepository) {}
+
+  // Reads each event through its source's schema: the valid ones are stored,
+  // the rest come back with their issues, so one bad event never holds back a batch.
+  async ingest(batch: IngestBatch): Promise<IngestResult> {
+    const { installation } = batch;
+    const rejected: IngestResult['rejected'] = [];
+    const rows: EventRow[] = [];
+    const sessionsById = new Map<string, SessionRow>();
+
+    for (const event of batch.events) {
+      const parsed = parseEvent(event);
+      if (!parsed.ok) {
+        rejected.push({ seq: event.seq, issues: parsed.issues });
+        continue;
+      }
+      const p = parsed.value;
+      const session = sessionId(installation.id, event.agent, event.sessionId);
+      const known = sessionsById.get(session);
+      if (!known) {
+        sessionsById.set(session, {
+          id: session,
+          installationId: installation.id,
+          agent: event.agent,
+          externalId: event.sessionId,
+          startedAt: p.capturedAt,
+        });
+      } else if (p.capturedAt < known.startedAt) {
+        known.startedAt = p.capturedAt;
+      }
+      rows.push({
+        installationId: installation.id,
+        seq: event.seq,
+        sessionId: session,
+        subagentId: p.subagentId,
+        turnId: p.turnId,
+        callId: p.callId,
+        source: p.source,
+        type: p.type,
+        version: p.version,
+        capturedAt: p.capturedAt,
+        data: event.payload,
+      });
+    }
+
+    const accepted = await this.repository.append(
+      {
+        id: installation.id,
+        workspaceId: DEFAULT_WORKSPACE,
+        data: {
+          host: installation.host,
+          osUser: installation.osUser,
+          thoughtVersion: installation.thoughtVersion,
+        },
+      },
+      [...sessionsById.values()],
+      rows,
+    );
+    return { accepted, duplicates: rows.length - accepted, rejected };
+  }
+}

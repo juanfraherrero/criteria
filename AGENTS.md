@@ -52,8 +52,9 @@ internal/store/            Store interface; jsonl.go = temporary spool (TODO(db)
 internal/settings/         JSON object that keeps key order (never reorder the user's files)
 internal/lock/             cross-process file lock (hooks of one session run in parallel)
 server/                    NestJS service in front of Postgres: owns the schema (Drizzle,
-                           server/drizzle/), GET /health; the ingest endpoint comes next.
-                           Has its own AGENTS.md
+                           server/drizzle/), POST /v1/events (ingest, Zod-validated),
+                           GET /health. Has its own AGENTS.md
+docs/ingest-api.md         the ingest API contract thought's client follows
 deploy/                    compose.yaml (Postgres 18 + migrate job), initdb roles, smoke.sh,
                            README (local run, server setup, SSH deploy)
 docs/storage-design.md     the schema, why, roadmap, open issues
@@ -93,8 +94,8 @@ turns/<id>/prompt-answer.v1.<id>.json      Codex: answer, parent_id = prompt's e
   in order, back the file up first, and are idempotent.
 - **The Go side doesn't talk to the database yet.** The database exists
   (`deploy/`, schema in `server/drizzle/`), but `internal/store/postgres.go`
-  stays commented out: hooks will send events to the ingest endpoint in
-  `server/`, not to Postgres. The JSONL spool is temporary and marked
+  stays commented out: hooks will send events to the ingest API in
+  `server/` (docs/ingest-api.md), not to Postgres. The Go client is next. The JSONL spool is temporary and marked
   `TODO(db)`; don't build features on its format.
 - **Schema changes are migrations** in `server/drizzle/`, never edits to an
   applied one (see server/AGENTS.md). `events` is append-only.

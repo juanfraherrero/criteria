@@ -1,0 +1,121 @@
+# Ingest API
+
+How thought's hooks send events to the server (`server/src/ingest/`). The
+storage behind it: [storage-design.md](storage-design.md).
+
+## Idea
+
+thought sends what it already builds, raw: a hook's stdin, a transcript line,
+a Codex turn record. **The server reads it**: it picks the source, its type and
+version, and extracts `turn_id`, `call_id` and `captured_at`. When Claude Code
+or Codex change their format, a server deploy fixes it; thought on every
+machine doesn't change.
+
+## `POST /v1/events`
+
+```http
+POST /v1/events
+Authorization: Bearer <THOUGHT_INGEST_TOKEN>
+Content-Type: application/json
+```
+
+```json
+{
+  "installation": { "id": "8d0c…-uuid", "host": "laptop", "osUser": "dev", "thoughtVersion": "0.2.0" },
+  "events": [
+    {
+      "seq": 41,
+      "agent": "claude",
+      "kind": "hook",
+      "sessionId": "935ffe54-…",
+      "readAt": "2026-12-13T01:33:35.912606Z",
+      "payload": { "session_id": "935ffe54-…", "hook_event_name": "PreToolUse", "tool_use_id": "toolu_…", "…": "…" }
+    },
+    {
+      "seq": 42,
+      "agent": "claude",
+      "kind": "transcript",
+      "sessionId": "935ffe54-…",
+      "subagentId": "a9471851856017bd4",
+      "turnId": "004c3c2c-…",
+      "readAt": "2026-12-13T01:33:36.100Z",
+      "file": "/Users/…/subagents/agent-a9471851856017bd4.jsonl",
+      "payload": { "type": "assistant", "timestamp": "…", "message": { "…": "…" } }
+    }
+  ]
+}
+```
+
+### Envelope (strict: an unknown or malformed field is a 400 for the whole request)
+
+| Field | Rule | Meaning |
+|---|---|---|
+| `installation.id` | UUID | this thought, generated once and kept in `$THOUGHT_HOME` |
+| `installation.host`, `.osUser` | ≤ 255 chars | where it runs |
+| `installation.thoughtVersion` | ≤ 64 chars | |
+| `events` | 1 to 500, `seq` unique within the batch | |
+| `seq` | integer ≥ 0 | assigned by thought, increasing per installation. `(installation.id, seq)` is the event's identity: resending it stores nothing twice |
+| `agent` | `claude` \| `codex` | |
+| `kind` | `hook` \| `transcript` \| `turn` | `turn` only for Codex (thought's turn records) |
+| `sessionId` | 1–200 chars | the agent's own session_id |
+| `subagentId` | optional | for a subagent's transcript lines (from the file name) |
+| `turnId` | optional | the last prompt id thought saw in that transcript: Claude's assistant lines carry none |
+| `readAt` | ISO 8601 date-time with offset | when thought read it; `captured_at` falls back to it |
+| `file` | optional, ≤ 1024 chars | the transcript a line came from |
+| `payload` | any JSON | raw, stored whole |
+
+Request body: at most 10 MB (413 above). thought splits larger sends into
+several batches.
+
+### Payload (per source: an invalid event is rejected alone)
+
+| agent.kind | Source | Requires | Extracts |
+|---|---|---|---|
+| `claude.hook` | `claude.hook@1` | `hook_event_name`, `session_id` = envelope's | type, turn (`prompt_id`), call (`tool_use_id`), subagent (`agent_id`) |
+| `claude.transcript` | `claude.transcript@1` | object with `type`; `timestamp` a date-time if present | type, turn (`promptId`, else the hint), call (`toolUseID` or the line's `tool_use` / `tool_result`), subagent (`agentId`), captured_at (`timestamp`) |
+| `codex.hook` | `codex.hook@1` | `hook_event_name`, `session_id` = envelope's | type, turn (`turn_id`), call (`tool_use_id` or `call_id`) |
+| `codex.transcript` | `codex.rollout@1` | `timestamp`, `type` | type, turn and call from `payload`, captured_at |
+| `codex.turn` | `codex.turn@1` | `event_id`, `harness: "codex"`, `session_id` = envelope's, `submission_id`, `received_at` | type (`prompt-submitted` / `prompt-answer`), turn, captured_at |
+
+Schemas are loose: they require what the server extracts and keep everything
+else. A subagent id in the payload that contradicts the envelope's is an issue.
+
+### Answer
+
+`200` with what happened to each event:
+
+```json
+{ "accepted": 118, "duplicates": 2, "rejected": [{ "seq": 41, "issues": ["payload.hook_event_name: Invalid input: expected string, received undefined"] }] }
+```
+
+- `accepted`: stored now. `duplicates`: valid, already stored (a retry).
+  `rejected`: not stored, with why.
+- The batch is one transaction: on a 5xx nothing was stored, and resending it
+  is safe.
+
+| Status | When | What thought does |
+|---|---|---|
+| 200 | the batch was read (even if some events were rejected) | drop the batch from the spool; log `rejected` to `errors.log` |
+| 400 | malformed envelope (`message` lists each field) | log it; drop the batch (resending can't fix it) |
+| 401 | missing or wrong token | keep the spool; log it |
+| 413 | body over 10 MB | split the batch and resend |
+| 5xx / network error | server or database down | keep the spool; retry later |
+
+## On the server
+
+1. The installation is inserted if new, in the `default` workspace.
+2. Each new session gets its row: ID = UUIDv5 of installation + agent +
+   sessionId, `started_at` = its earliest `captured_at` in the batch.
+3. Events are inserted with `on conflict do nothing`.
+
+All as `thought_writer`, which can't update or delete. Request bodies are
+never logged.
+
+## Not yet
+
+- A token per installation (`installations.write_token_hash`, through
+  `@nestjs/authentication`'s API keys) instead of one shared token.
+- TLS. The test server exposes the API over plain HTTP; real data needs TLS
+  in front.
+- Rate limiting (`@nestjs/throttler`).
+- The client: thought (Go) sending batches from its spool. Next PR.

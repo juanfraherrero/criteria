@@ -3,8 +3,9 @@
 Postgres for thought's traces, and how it reaches the server. The schema and
 why it looks like this: [docs/storage-design.md](../docs/storage-design.md).
 
-- `compose.yaml`: `db` (Postgres 18, bound to `127.0.0.1` only) and `migrate`
-  (the `server/` image running `npm run db:migrate`, then exiting).
+- `compose.yaml`: `db` (Postgres 18, bound to `127.0.0.1` only), `api` (the
+  ingest API from `server/`, connected as `thought_writer`) and `migrate` (the
+  same image running `npm run db:migrate`, then exiting).
 - `initdb/10-roles.sh`: runs once, when the volume is created. Makes the login
   roles `thought_writer` (append only: what the ingest service connects as) and
   `thought_reader` (read only), with the passwords from `.env`.
@@ -23,13 +24,18 @@ custom one: `npm run db:generate -- --custom --name <what>`.
 cp deploy/.env.example deploy/.env     # then set real passwords
 docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --wait db
 docker compose -f deploy/compose.yaml --env-file deploy/.env run --rm --build migrate
+docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --wait api
+curl http://127.0.0.1:3000/health
 ```
+
+Sending events: [docs/ingest-api.md](../docs/ingest-api.md).
 
 Connect as the writer, e.g. for the server's e2e test:
 
 ```sh
 . deploy/.env
-cd server && DATABASE_URL="postgres://thought_writer:$THOUGHT_WRITER_PASSWORD@127.0.0.1:${THOUGHT_DB_PORT:-5432}/thought" npm run test:e2e
+cd server && DATABASE_URL="postgres://thought_writer:$THOUGHT_WRITER_PASSWORD@127.0.0.1:${THOUGHT_DB_PORT:-5432}/thought" \
+  INGEST_TOKEN="$THOUGHT_INGEST_TOKEN" npm run test:e2e
 ```
 
 Start over (deletes the data): `docker compose -f deploy/compose.yaml down -v`.
@@ -38,8 +44,8 @@ Start over (deletes the data): `docker compose -f deploy/compose.yaml down -v`.
 
 `.github/workflows/deploy.yml` runs after CI passes on `main` (or by hand,
 from the Actions tab). It copies `server/` and `deploy/` to the server with
-rsync over SSH, then runs `up -d --wait db` and `run --rm --build migrate`
-there. The server needs no access to GitHub.
+rsync over SSH, then runs `up -d --wait db`, `run --rm --build migrate` and
+`up -d --wait api` there. The server needs no access to GitHub.
 
 ### Set up the server once
 
@@ -63,7 +69,10 @@ On the VPS (Ubuntu/Debian):
    THOUGHT_ADMIN_PASSWORD=$(openssl rand -hex 24)
    THOUGHT_WRITER_PASSWORD=$(openssl rand -hex 24)
    THOUGHT_READER_PASSWORD=$(openssl rand -hex 24)
+   THOUGHT_INGEST_TOKEN=$(openssl rand -hex 32)
    THOUGHT_DB_PORT=5432
+   THOUGHT_API_BIND=127.0.0.1
+   THOUGHT_API_PORT=3000
    EOF
    ```
 
@@ -103,8 +112,16 @@ ssh -N -L 5432:127.0.0.1:5432 deploy@<server>
 psql "postgres://thought_reader:<password>@127.0.0.1:5432/thought"
 ```
 
-thought's hooks won't connect to Postgres directly: an ingest endpoint in
-`server/` will (next PR), and the database stays private.
+thought's hooks don't connect to Postgres: they send events to the API, and
+the database stays private.
+
+### Reaching the API
+
+`THOUGHT_API_BIND` decides who reaches it: `127.0.0.1` (the default) keeps it
+on the server; `0.0.0.0` opens `THOUGHT_API_PORT` to the network. There's no
+TLS yet, so open it only on a test server with test data: prompts, file
+contents and secrets would travel in the clear. Rocky/RHEL with firewalld also
+needs `firewall-cmd --permanent --add-port=3000/tcp && firewall-cmd --reload`.
 
 ## Not done yet
 

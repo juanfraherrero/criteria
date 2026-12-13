@@ -92,5 +92,6 @@ jobs:
       - run: npm run test:e2e
         env:
           DATABASE_URL: ${{ env.WRITER_URL }}
+          INGEST_TOKEN: ci-ingest-token-at-least-32-characters
       - name: the image deploy runs builds
         run: docker build -q -t thought-server .
