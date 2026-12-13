@@ -20,6 +20,13 @@ export const usd = (v: number | null) => {
 export const percent = (v: number | null) =>
   v == null ? '–' : Math.round(v * 100) + '%';
 
+export const thousandRuns = '1,000 successful runs';
+
+// Scale the pooled, unrounded rate. The recorded spend and run counts stay unchanged.
+export function costPerThousand({ costPerSuccessUsd }: ImpactSummary['with']) {
+  return costPerSuccessUsd == null ? null : costPerSuccessUsd * 1_000;
+}
+
 // A recorded zero is a known price. It supports a dollar comparison only.
 export function delta(without: number | null, withCriteria: number | null) {
   if (without == null || withCriteria == null) return null;

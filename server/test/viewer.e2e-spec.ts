@@ -9,11 +9,14 @@ import { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
 import { configureApp } from './../src/setup.js';
 import {
+  adviceLog,
+  replayRuns,
   categoryModels,
   EMBEDDING_DIMENSIONS,
   groups,
   insights,
 } from './../src/db/schema.js';
+import { sessionId } from './../src/ingest/ids.js';
 import { DEFAULT_WORKSPACE } from './../src/ingest/ingest.repository.js';
 import { hashPassword } from './../src/viewer/auth.js';
 
@@ -100,9 +103,11 @@ describe('Viewer (e2e)', () => {
     expect(res.text).toContain('data-page="traces"');
     expect(res.text).toContain('data-page="insights"');
     expect(res.text).toContain('data-page="impact" aria-label="Criteria home"');
-    expect(res.text).toContain('<title>Impact · Criteria</title>');
+    expect(res.text).toContain('<title>Criteria</title>');
     expect(res.text).toContain('name="application-name" content="Criteria"');
     expect(res.text).toContain('Sign in to Criteria');
+    expect(res.text).toContain('id="impact">Criteria</a>');
+    expect(res.text).toContain('aria-controls="session-sidebar"');
     expect(res.text).toContain('With Criteria');
     expect(res.text).toContain('Without Criteria');
     expect(res.text).not.toContain('data-page="engine"');
@@ -132,6 +137,8 @@ describe('Viewer (e2e)', () => {
       'insights/impact',
       'impact',
       'traces/' + randomUUID() + '/turns',
+      'traces/' + randomUUID() + '/conversation',
+      'traces/' + randomUUID() + '/events',
       'traces',
       'compare/a/b',
       'board',
@@ -535,6 +542,7 @@ describe('Viewer (e2e)', () => {
       host: 'viewer-e2e',
       events: 2,
       firstPrompt: 'sum <b>these</b>',
+      injected: false,
     });
   });
 
@@ -601,6 +609,91 @@ describe('Viewer (e2e)', () => {
       .get(`/ui/api/events/${installation.id}/999`)
       .set('Cookie', cookie)
       .expect(404);
+  });
+
+  it('links a real injection to one prompt and distinguishes empty eval replays', async () => {
+    const db: NodePgDatabase = app.get(getDrizzleToken());
+    const external = randomUUID();
+    const repo = 'acme/' + external;
+    const prompt = 'Run the checks';
+    const block = '[criteria] Use make check';
+    const hook = {
+      sessionId: external,
+      agent: 'claude',
+      kind: 'hook',
+      readAt,
+      payload: {
+        session_id: external,
+        hook_event_name: 'UserPromptSubmit',
+        prompt,
+      },
+    };
+    const ingest = (id: string) =>
+      server()
+        .post('/v1/events')
+        .set('Authorization', `Bearer ${process.env.INGEST_TOKEN}`)
+        .send({
+          installation: { ...installation, id },
+          events: [
+            { ...hook, seq: 3 },
+            {
+              ...hook,
+              seq: 4,
+              kind: 'transcript',
+              payload: { type: 'user', message: { content: prompt } },
+            },
+            { ...hook, seq: 5 },
+          ],
+        })
+        .expect(200);
+    await ingest(installation.id);
+    for (const run of [1, 2]) {
+      const id = run === 1 ? external : randomUUID();
+      await db.insert(adviceLog).values({
+        sessionId: id,
+        repo,
+        agent: 'claude',
+        prompt,
+        reason: 'eval replay',
+        injected: run === 1,
+        block: run === 1 ? block : '',
+        latencyMs: 1,
+      });
+      await db.insert(replayRuns).values({
+        sessionId: id,
+        repo,
+        experiment: 'e2e',
+        task: '1',
+        side: 'with',
+        run,
+        model: 'claude',
+        prompt,
+        checkPassed: true,
+        patchLines: 1,
+      });
+    }
+    const path =
+      '/ui/api/sessions/' + sessionId(installation.id, 'claude', external);
+    const get = async (url: string) =>
+      (await server().get(url).set('Cookie', cookie).expect(200)).body;
+    expect((await get(path)).injected).toBe(true);
+    const events = await get(path + '/events');
+    expect(events[0].advice).toEqual(block);
+    expect((await get(path + '/events?after=4'))[0]).not.toHaveProperty(
+      'advice',
+    );
+    expect((await get(path + '/playback')).lines).toMatchObject([
+      { kind: 'prompt', text: prompt },
+      { kind: 'advice', text: block },
+    ]);
+    expect(await get('/ui/api/replays?repo=' + repo)).toMatchObject([
+      { injected: true },
+      { injected: false },
+    ]);
+    // The log has no installation ID, so two identical external IDs are ambiguous.
+    await ingest(randomUUID());
+    expect((await get(path)).injected).toBe(false);
+    expect((await get(path + '/events'))[0]).not.toHaveProperty('advice');
   });
 
   it('signs out', async () => {

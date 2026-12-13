@@ -1,4 +1,4 @@
-export function createPlayer({ $, el, api, icon, picker }, usd) {
+export function createPlayer({ $, el, api, icon, picker, augmentation }, usd) {
   // ---- The side-by-side player: two sessions replayed on one clock ----
   let raf = null,
     playbackRequest;
@@ -153,7 +153,7 @@ export function createPlayer({ $, el, api, icon, picker }, usd) {
       if (
         event.code === 'Space' &&
         !event.repeat &&
-        !event.target.closest('button')
+        !event.target.closest('button,summary')
       ) {
         event.preventDefault();
         pause.click();
@@ -213,9 +213,12 @@ export function createPlayer({ $, el, api, icon, picker }, usd) {
       const kind = l.kind === 'result' && l.ok === false ? 'fail' : l.kind;
       const d = el('div', 'ln k-' + kind + (l.subagent ? ' sub' : ''));
       d.append(el('span', 'ts', mmss(l.t)));
+      if (kind === 'advice') {
+        d.append(augmentation(l.text, l.subagent));
+        return d;
+      }
       const mark = {
         prompt: '❯ ',
-        advice: '',
         tool: '● ',
         result: '  ⎿ ',
         fail: '  ✗ ',

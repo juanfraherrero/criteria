@@ -145,23 +145,25 @@ use the browser's Back and Forward controls. A refresh keeps the current page.
 
 | Section | Path after the workspace prefix |
 |---|---|
-| Impact (home) | `/impact` compares cost per successful task by organization. Select an organization to see its repositories at `/impact?org=owner`. |
+| Criteria (home) | `/impact` compares costs per 1,000 successful runs by organization. Select an organization to see its repositories at `/impact?org=owner`. |
 | Features | `/features`, `/features/launched` |
 | Feature details | `/features/:code` and its `/attempts`, `/insights`, `/replays`, `/contributors` and `/contributors/traces` pages |
-| Traces | `/traces`, `/traces/:id`, `/traces/:id/turns`, `/traces/:id/events` |
+| Traces | `/traces`, `/traces/:id`, `/traces/:id/turns`, `/traces/:id/conversation`, `/traces/:id/events` |
 | Repository insights | `/insights`, `/insights/attempts`, `/insights/replays` with the repository in the `repo` query parameter |
 | Task costs | `/insights/impact?repo=owner/name` shows costs and test results for each task and links to the replay player. |
 | Board and comparison | `/board`, `/compare`, `/compare/:left/:right` |
 
-Impact groups repositories by owner. If there is only one owner, Impact shows
+Criteria groups repositories by owner. If there is only one owner, Criteria shows
 the repositories directly. It compares tasks from the same experiment
 with equal run counts and complete prices on both sides. For each side it divides
-the cost of all matched runs by the number of successful runs. The figures
-measure replay results. Use [criteria eval](../docs/eval.md) to record a comparison.
+the cost of all matched runs by the number of successful runs and multiplies
+the result by 1,000. The run counts show the actual sample size. Use [criteria eval](../docs/eval.md) to record a comparison.
 
 On Features, circle size shows the number of traces. Hover over a circle or focus it with
 the keyboard to highlight the corresponding feature in the list. Select a
-count to open the trace links. Traces refresh every three seconds.
+count to open the trace links. Traces open in Turns and refresh every three seconds.
+Use the panel button to hide or show the session list. On small screens, select Sessions to return to the list.
+Green text identifies prompts that received Criteria insights and shows the injected text.
 On Replays, drag the slider to pause and inspect both recordings.
 
 The server requests public GitHub photos for repository owners from

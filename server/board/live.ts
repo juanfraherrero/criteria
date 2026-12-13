@@ -168,7 +168,7 @@ async function viewerWorkspace(repos: string[]) {
   return fromViewer(sources, sessions);
 }
 
-// Impact needs only repository names and replay totals. Search and the
+// The Criteria home page needs only repository names and replay totals. Search and the
 // detailed views share one load of the feature and trace index when needed.
 export function workspaceLoader(repos: string[]) {
   let request: Promise<Workspace> | undefined;

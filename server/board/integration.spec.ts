@@ -43,6 +43,7 @@ describe('Criteria workspace', () => {
         id: 'new',
         externalId: 'other',
         firstPrompt: 'Check errors',
+        injected: false,
         host: 'studio',
         osUser: 'owner',
         events: 1,
@@ -83,7 +84,11 @@ describe('Criteria workspace', () => {
         mount + '/insights/attempts?repo=org%2Fone',
       );
       expect(address('api/repos')).toBe(mount + '/api/repos');
-      expect(runUrl(session)).toBe(mount + '/traces/old');
+      expect(runUrl(session)).toBe(mount + '/traces/old/turns');
+      expect(runUrl(session, 'conversation')).toBe(
+        mount + '/traces/old/conversation',
+      );
+      expect(runUrl(session, 'events')).toBe(mount + '/traces/old/events');
     }
   });
 
@@ -139,6 +144,9 @@ describe('Criteria workspace', () => {
     ]);
     expect(sameTurn(before[0], after[0])).toBe(true);
     expect(sameTurn(before[1], after[1])).toBe(false);
+    expect(
+      sameTurn(before[0], { ...before[0], advice: 'Run the tests.' }),
+    ).toBe(false);
     const tool = {
       ...message(6, 'assistant'),
       role: 'tool' as const,

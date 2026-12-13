@@ -41,6 +41,7 @@ export type Turn = ReturnType<typeof traceTurns>[number];
 export function sameTurn(a: Turn, b: Turn) {
   return (
     a.prompt === b.prompt &&
+    a.advice === b.advice &&
     a.response === b.response &&
     a.steps.length === b.steps.length &&
     a.steps.every((event, index) => event === b.steps[index])

@@ -99,6 +99,7 @@ export function createAnalysis(
       ),
       'Run ' + r.run,
     );
+    if (r.injected) badge.append(el('span', 'injection', 'Augmented'));
     if (r.session) {
       badge.href = runUrl(r.session);
       badge.append(icon('open'));
@@ -107,7 +108,7 @@ export function createAnalysis(
       status,
       r.costUsd == null ? null : usd(r.costUsd),
       r.durationS == null ? null : r.durationS + 's',
-      r.advice,
+      r.injected ? 'Prompt augmented' : r.advice,
     ]
       .filter(Boolean)
       .join(' · ');

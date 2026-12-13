@@ -13,8 +13,10 @@ export const impactUrl = (org?: string) =>
   address('impact') + (org ? '?' + new URLSearchParams({ org }) : '');
 export const featureUrl = (code: string) =>
   address('features/' + encodeURIComponent(code));
-export const runUrl = (run: { id: string }) =>
-  address('traces/' + encodeURIComponent(run.id));
+export const runUrl = (
+  run: { id: string },
+  mode: 'turns' | 'conversation' | 'events' = 'turns',
+) => address('traces/' + encodeURIComponent(run.id) + '/' + mode);
 export const insightsUrl = (tab: string, repo: string) =>
   address(tab === 'insights' ? 'insights' : 'insights/' + tab) +
   '?' +

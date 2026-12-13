@@ -112,7 +112,7 @@ jobs:
           sha256sum -c env.sha256
           curl -fsS http://127.0.0.1:3000/health
           curl -fsS http://127.0.0.1:4183/criteria/ -o workspace.html
-          grep -F '<title>Impact · Criteria</title>' workspace.html
+          grep -F '<title>Criteria</title>' workspace.html
           test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:4183/criteria/api/sessions)" = 401
 
   # docs/testing.md must list every automated test, and only those.

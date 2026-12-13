@@ -73,6 +73,7 @@ export class ViewerController {
     'traces',
     'traces/:id',
     'traces/:id/turns',
+    'traces/:id/conversation',
     'traces/:id/events',
     'insights',
     'insights/attempts',

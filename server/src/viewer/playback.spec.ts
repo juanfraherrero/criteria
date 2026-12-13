@@ -125,6 +125,32 @@ describe('playback', () => {
     ]);
   });
 
+  it('plays logged advice once after the matching prompt unless the transcript has it', () => {
+    const logged = { prompt: 'Add search', block: '[criteria] Check spec/' };
+    const events = ['Other', logged.prompt, logged.prompt].map((content, i) =>
+      ev(i, 'user', { message: { content } }),
+    );
+    const result = playback(events, logged);
+    expect(result.lines.map((line) => line.kind)).toEqual([
+      'prompt',
+      'prompt',
+      'advice',
+      'prompt',
+    ]);
+    expect(result.lines[2]).toMatchObject({ t: 1000, text: logged.block });
+    events.splice(
+      2,
+      0,
+      ev(1, 'attachment', {
+        attachment: {
+          type: 'hook_additional_context',
+          content: [logged.block],
+        },
+      }),
+    );
+    expect(playback(events, logged)).toEqual(result);
+  });
+
   it('marks subagent lines and ignores events that are not transcript lines', () => {
     const p = playback([
       ev(0, 'user', { message: { content: 'Go' } }),

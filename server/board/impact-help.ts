@@ -1,5 +1,12 @@
 import type { ImpactSummary, Judge } from '../src/viewer/impact.js';
-import { delta, deltaLabel, percent, usd } from './impact-model.js';
+import {
+  costPerThousand,
+  delta,
+  deltaLabel,
+  percent,
+  thousandRuns,
+  usd,
+} from './impact-model.js';
 import type { Explanation } from './metric-help.js';
 
 type Side = ImpactSummary['with'];
@@ -60,10 +67,16 @@ export function hiddenHelp(
   ];
 }
 
-const perSuccess =
-  'We divide the cost of all runs, including failures, by the number of successful runs.';
+type Unit = 'success' | typeof thousandRuns;
 
-function calculation(side: Side) {
+function costMethod(unit: Unit) {
+  return (
+    'We divide the cost of all runs, including failures, by the number of successful runs' +
+    (unit === thousandRuns ? ' and multiply by 1,000.' : '.')
+  );
+}
+
+export function calculation(side: Side, unit: Unit) {
   if (!side.runs) return 'No matching runs';
   if (side.totalCostUsd == null) return 'Missing price for at least one run';
   if (!side.successes) return 'No successful runs';
@@ -71,30 +84,43 @@ function calculation(side: Side) {
     usd(side.totalCostUsd) +
     ' ÷ ' +
     side.successes +
-    ' ≈ ' +
-    usd(side.costPerSuccessUsd)
+    (unit === thousandRuns
+      ? ' × 1,000 ≈ ' + usd(costPerThousand(side))
+      : ' ≈ ' + usd(side.costPerSuccessUsd))
   );
 }
 
-export function priceHelp(side: Side, label: string): Explanation {
-  return [label + ' · cost per success', perSuccess, calculation(side)];
+export function priceHelp(
+  side: Side,
+  label: string,
+  unit: Unit = 'success',
+): Explanation {
+  return [
+    label + ' · cost per ' + unit,
+    costMethod(unit),
+    calculation(side, unit),
+  ];
 }
 
-export function pricesHelp(data: ImpactSummary): Explanation {
+export function pricesHelp(
+  data: ImpactSummary,
+  unit: Unit = 'success',
+): Explanation {
   return [
-    'Cost per success',
-    perSuccess,
-    'With · ' + calculation(data.with),
-    'Without · ' + calculation(data.without),
+    'Cost per ' + unit,
+    costMethod(unit),
+    'With · ' + calculation(data.with, unit),
+    'Without · ' + calculation(data.without, unit),
   ];
 }
 
 export function changeHelp(
   before: number | null,
   after: number | null,
+  unit: Unit = 'success',
   dollars = false,
 ): Explanation {
-  const title = 'Change in cost per success';
+  const title = 'Change in cost per ' + unit;
   if (before == null || after == null)
     return [
       title,
@@ -104,7 +130,7 @@ export function changeHelp(
   if (!difference)
     return [
       title,
-      'A successful run cost the same with and without Criteria.',
+      'The cost per ' + unit + ' is the same with and without Criteria.',
       usd(before) + ' on both sides',
     ];
   const lower = difference < 0;
@@ -114,7 +140,9 @@ export function changeHelp(
   if (dollars || !before)
     return [
       title,
-      'We subtract the lower cost per success from the higher cost.' +
+      'We subtract the lower cost per ' +
+        unit +
+        ' from the higher cost.' +
         (before
           ? ''
           : ' The cost without Criteria was zero, so we cannot calculate a percentage.'),
@@ -125,7 +153,9 @@ export function changeHelp(
     lower ? 'Cost reduction' : 'Cost increase',
     'We divide the ' +
       (lower ? 'savings' : 'extra cost') +
-      ' per success by the cost without Criteria, then multiply by 100. We use unrounded costs.',
+      ' per ' +
+      unit +
+      ' by the cost without Criteria, then multiply by 100. We use unrounded costs.',
     prices,
     differenceLabel + ' · ' + deltaLabel(before, after),
   ];

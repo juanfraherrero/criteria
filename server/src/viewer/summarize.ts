@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 
 export type Role =
   | 'user'
+  | 'advice'
   | 'assistant'
   | 'reasoning'
   | 'tool'
@@ -28,6 +29,22 @@ const clip = (s: string, n = 400) => {
   const one = s.replace(/\s+/g, ' ').trim();
   return one.length > n ? one.slice(0, n) + '…' : one;
 };
+
+// Only hook context can carry advice. User and tool text may quote the
+// same markers, including the one in transcripts recorded before the rename.
+function markedContext(parts: string[]): string {
+  return parts
+    .filter((part) => /^\[(criteria|thought)\]/.test(part))
+    .join('\n');
+}
+
+export function attachmentAdvice(value: unknown): string {
+  const attachment = obj(value);
+  return attachment.type === 'hook_additional_context' &&
+    Array.isArray(attachment.content)
+    ? markedContext(attachment.content.map(str))
+    : '';
+}
 
 function assistantReply(value: unknown, fallback = ''): Summary {
   const reply = str(value).replace(/\r\n/g, '\n').trim();
@@ -137,6 +154,10 @@ export function summarize(
     case 'codex.hook':
       return claudeHook(type, d);
     case 'claude.transcript': {
+      if (type === 'attachment') {
+        const advice = attachmentAdvice(d.attachment);
+        if (advice) return { role: 'advice', text: advice, conversation: true };
+      }
       if (type !== 'user' && type !== 'assistant')
         return { role: 'system', text: type, conversation: false };
       const { role, text } = contentText(obj(d.message).content);
@@ -156,6 +177,13 @@ export function summarize(
           const role = str(p.role);
           const { text } = contentText(p.content);
           if (role === 'assistant') return assistantReply(text);
+          if (role === 'developer' && Array.isArray(p.content)) {
+            const advice = markedContext(
+              p.content.map((part) => str(obj(part).text)),
+            );
+            if (advice)
+              return { role: 'advice', text: advice, conversation: true };
+          }
           const isUser = role === 'user';
           return {
             role: isUser ? 'user' : 'system',

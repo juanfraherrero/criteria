@@ -2,7 +2,7 @@ import type { ImpactSummary } from '../src/viewer/impact.js';
 import { priceHelp } from './impact-help.js';
 import { explain } from './metric-help.js';
 import { el, svg } from './ui.js';
-import { usd } from './impact-model.js';
+import { costPerThousand, thousandRuns, usd } from './impact-model.js';
 
 // The top and bottom diamonds are identical. Only the vertical edge encodes
 // cost, on the same zero-based scale for both stacks.
@@ -38,8 +38,8 @@ function stack(height: number) {
 }
 
 export function costChart(data: ImpactSummary) {
-  const before = data.without.costPerSuccessUsd!;
-  const after = data.with.costPerSuccessUsd!;
+  const before = costPerThousand(data.without)!;
+  const after = costPerThousand(data.with)!;
   const max = Math.max(before, after);
   const column = (label: string, value: number, name: string) =>
     explain(
@@ -50,12 +50,16 @@ export function costChart(data: ImpactSummary) {
         stack(max ? (value / max) * 128 : 0),
         el('span', '', label),
       ),
-      priceHelp(name === 'baseline' ? data.without : data.with, label),
+      priceHelp(
+        name === 'baseline' ? data.without : data.with,
+        label,
+        thousandRuns,
+      ),
     );
   return el(
     'figure',
     'cost-chart',
-    el('figcaption', 'sr-only', 'Cost per successful task'),
+    el('figcaption', 'sr-only', 'Cost per ' + thousandRuns),
     column('Without Criteria', before, 'baseline'),
     column('With Criteria', after, 'assisted'),
   );

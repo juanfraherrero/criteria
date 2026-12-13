@@ -1,12 +1,10 @@
 import { Activity, ChevronRight, User, Bot } from 'lucide';
 import type { EventView } from '../src/viewer/viewer.service.js';
-import { traceTurns } from '../src/viewer/graph.js';
-import { conversationEvents } from '../src/viewer/conversation.js';
 import type { Workspace } from '../src/criteria/workspace.js';
 import type { GraphMotion } from './motion.js';
 import { activityCounts, sameTurn, type Turn } from './model.js';
 import { tracePlayback } from './trace-playback.js';
-import { amount, el, icon, svg } from './ui.js';
+import { amount, augmentation, el, icon, svg } from './ui.js';
 
 function timeline(ws: Workspace, turn: Turn, motion: GraphMotion) {
   const graph = el('ol', 'trace-graph');
@@ -39,10 +37,17 @@ function timeline(ws: Workspace, turn: Turn, motion: GraphMotion) {
     return box;
   }
   if (turn.prompt) node('prompt', 'Prompt', turn.prompt.text);
+  if (turn.advice)
+    node('context', 'Prompt augmented', turn.advice).classList.add('injection');
   let lastAction = '';
   let action: HTMLElement | undefined;
   for (const e of turn.steps) {
-    if (
+    if (e.role === 'advice' && e.subagentId) {
+      action = undefined;
+      node('context', 'Subagent prompt augmented', e.text).classList.add(
+        'injection',
+      );
+    } else if (
       (e.role === 'subagent' && e.type === 'SubagentStart') ||
       (e.role === 'tool' && !e.subagentId)
     ) {
@@ -128,6 +133,7 @@ function renderTurn(
 ) {
   const row = el('article', 'trace-turn');
   if (turn.prompt) row.append(message(turn.prompt));
+  if (turn.advice) row.append(augmentation(turn.advice));
   if (turn.response) row.append(message(turn.response));
   else if (turn.prompt)
     row.append(el('p', 'missing-response', 'No response recorded.'));
@@ -165,8 +171,7 @@ function renderTurn(
 export function traceView(ws: Workspace, motion: GraphMotion) {
   const element = el('div', 'trace-page');
   const rows = new Map<string, { turn: Turn; row: HTMLElement }>();
-  function update(events: EventView[]) {
-    const turns = traceTurns(events, conversationEvents(events));
+  function update(turns: Turn[]) {
     if (!turns.length) {
       rows.clear();
       element.replaceChildren(el('p', 'empty', 'No events recorded.'));
@@ -180,6 +185,8 @@ export function traceView(ws: Workspace, motion: GraphMotion) {
       if (!item || !sameTurn(item.turn, turn)) {
         const expanded = !!item?.row.querySelector('.run-activity[open]');
         const row = renderTurn(ws, turn, motion, expanded);
+        if (item?.row.querySelector('.augmentation:not([open])'))
+          row.querySelector('.augmentation')?.removeAttribute('open');
         item?.row.replaceWith(row);
         item = { turn, row };
         rows.set(turn.key, item);

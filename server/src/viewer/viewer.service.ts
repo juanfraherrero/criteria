@@ -21,6 +21,7 @@ export interface SessionView {
   subagents: number;
   lastAt: string | null;
   firstPrompt: string | null;
+  injected: boolean;
 }
 
 export interface EventView {
@@ -37,6 +38,7 @@ export interface EventView {
   conversation: boolean;
   replyHash?: string;
   interim?: boolean;
+  advice?: string;
 }
 
 type Row = Record<string, unknown>;
@@ -44,6 +46,13 @@ type Row = Record<string, unknown>;
 const iso = (v: unknown): string | null =>
   v instanceof Date ? v.toISOString() : typeof v === 'string' ? v : null;
 const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+
+// The advice log carries the agent's session ID, but no installation ID.
+// Show it only when the ID identifies one session across installations.
+const sessionInjection = sql`
+  a.session_id = s.external_id and a.agent = s.agent and a.injected
+  and not exists (select 1 from sessions other
+    where other.agent = s.agent and other.external_id = s.external_id and other.id <> s.id)`;
 
 // Read-only queries for the viewer. Rows are mapped to views: raw payloads
 // leave only through event(), one at a time, when someone opens it.
@@ -69,6 +78,7 @@ export class ViewerService {
       select s.id, s.agent, s.external_id, s.started_at, s.parent_session_id,
              i.data->>'host' as host, i.data->>'osUser' as os_user,
              st.events, st.subagents, st.last_at,
+             exists (select 1 from advice_log a where ${sessionInjection}) as injected,
              (select left(coalesce(e.data->>'prompt', e.data->'hook'->>'prompt'), 200) from events e
                where e.session_id = s.id and e.type in ('UserPromptSubmit', 'prompt-submitted')
                order by e.seq limit 1) as first_prompt
@@ -93,7 +103,29 @@ export class ViewerService {
       subagents: Number(r.subagents),
       lastAt: iso(r.last_at),
       firstPrompt: text(r.first_prompt),
+      injected: r.injected === true,
     }));
+  }
+
+  private async loggedAdvice(sessionId: string) {
+    const [row] = await this.rows(sql`
+      select a.prompt, a.block,
+             (select p.seq from events p
+                where p.session_id = s.id and p.subagent_id is null
+                  and p.type = 'UserPromptSubmit' and p.data->>'prompt' = a.prompt
+                order by p.seq limit 1) as seq
+      from sessions s
+      join advice_log a on ${sessionInjection}
+      where s.id = ${sessionId}
+      order by a.created_at limit 1`);
+    if (!row) return;
+    return {
+      seq: row.seq == null ? null : Number(row.seq),
+      prompt: String(row.prompt),
+      block:
+        text(row.block)?.trim() ||
+        'Criteria added context. The text was not recorded.',
+    };
   }
 
   // A session's events after a seq, in the order Criteria sent them: the page
@@ -109,6 +141,9 @@ export class ViewerService {
       where session_id = ${sessionId} and seq > ${after}
       order by seq
       limit ${limit}`);
+    const advice = rows.some((r) => r.type === 'UserPromptSubmit')
+      ? await this.loggedAdvice(sessionId)
+      : undefined;
     return rows.map((r) => {
       const s = summarize(String(r.source), String(r.type), r.data);
       return {
@@ -121,6 +156,7 @@ export class ViewerService {
         type: String(r.type),
         capturedAt: iso(r.captured_at) ?? '',
         ...s,
+        ...(advice?.seq === Number(r.seq) ? { advice: advice.block } : {}),
       };
     });
   }
@@ -225,8 +261,13 @@ export class ViewerService {
              r.check_passed, r.patch_lines, r.session_id, r.evaluation,
              (select json_build_object('id', s.id, 'agent', s.agent, 'externalId', s.external_id, 'startedAt', s.started_at)
                 from sessions s where s.external_id = r.session_id limit 1) as session,
-             (select a.reason from advice_log a where a.session_id = r.session_id order by a.created_at limit 1) as advice
-      from replay_runs r where r.repo = ${repo}
+             a.reason as advice, a.injected
+      from replay_runs r
+      left join lateral (
+        select reason, injected from advice_log where session_id = r.session_id
+        order by created_at limit 1
+      ) a on true
+      where r.repo = ${repo}
       order by r.experiment, r.task, r.side desc, r.run`);
     return rows.map((r) => ({
       experiment: String(r.experiment),
@@ -242,7 +283,8 @@ export class ViewerService {
       patchLines: Number(r.patch_lines),
       evaluation: r.evaluation ?? null,
       session: r.session ?? null,
-      advice: text(r.advice), // injected | no match | … for the "with" side
+      advice: text(r.advice),
+      injected: r.injected === true, // "eval replay" also covers an empty block
     }));
   }
 
@@ -391,6 +433,7 @@ export class ViewerService {
         capturedAt: new Date(String(iso(r.captured_at))),
         data: r.data,
       })),
+      await this.loggedAdvice(sessionId),
     );
   }
 

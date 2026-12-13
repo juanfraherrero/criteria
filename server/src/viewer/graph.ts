@@ -4,6 +4,7 @@ interface TraceTurn {
   key: string;
   prompt?: EventView;
   response?: EventView;
+  advice?: string;
   steps: EventView[];
 }
 
@@ -47,7 +48,7 @@ export function traceTurns(
     const turn = turns.get(key) ?? ({ key, steps: [] } as TraceTurn);
     turns.set(key, turn);
     if (prompt) {
-      turn.prompt ??= event;
+      if (!turn.prompt || event.advice) turn.prompt = event;
     } else if (
       event.role === 'assistant' &&
       event.conversation &&
@@ -65,6 +66,14 @@ export function traceTurns(
     } else {
       turn.steps.push(event);
     }
+  }
+  for (const turn of turns.values()) {
+    // Prefer the transcript to the hook log. Both can record the same block.
+    const recorded = turn.steps
+      .filter((e) => e.role === 'advice' && !e.subagentId)
+      .map((e) => e.text)
+      .join('\n');
+    turn.advice = recorded || turn.prompt?.advice;
   }
   return [...turns.values()];
 }
