@@ -115,6 +115,8 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `loadEnv, viewer settings > turns the viewer on with both settings, and treats empty values as unset` | `UI_PASSWORD_HASH` + `UI_SESSION_SECRET` turn the viewer on; empty values (as compose passes them) mean off. |
 | `loadEnv, viewer settings > refuses one without the other, a short secret, or a hash it did not make` | The app won't start half-configured, with a short secret, or with a plain password where the hash goes. |
 | `loadEnv > stops on a short token or a non-Postgres URL, saying which` | The app refuses to start with a token under 32 characters or a `DATABASE_URL` that isn't Postgres, naming the variable. |
+| `loadEnv, analysis keys > starts without the analysis keys, and treats empty values as unset` | `ANTHROPIC_API_KEY`, `VOYAGE_API_KEY` and `GITHUB_TOKEN` are optional; empty values (as compose passes them) mean unset. |
+| `loadEnv, analysis keys > refuses a key too short to be real, naming it` | A key that can't be real stops the app, naming the variable. |
 
 ### Server unit: `server/src/viewer/auth.spec.ts` (the viewer's sign-in)
 
@@ -223,7 +225,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `gofmt`, `go vet` | Go code is formatted and vetted. |
 | `release-snapshot` | Every release binary builds; the Linux archive's binary runs; `install.sh` and `install.ps1` parse. |
 | Migrations twice | Every migration applies on an empty database, and applying again changes nothing (each deploy re-runs them). |
-| `deploy/smoke.sh` | The six tables exist, the `default` workspace is there, `events.data` is lz4; `thought_writer` appends and a retry is a no-op, but it can't update, delete or create a workspace; the migrations are recorded. |
+| `deploy/smoke.sh` | The ten tables exist, the `default` workspace is there, `events.data` is lz4; `thought_writer` appends and a retry is a no-op, but it can't update, delete or create a workspace; pgvector is installed; the writer can update and delete derived tables, and a cosine search returns the nearest vector; the migrations are recorded. |
 | `npm run lint`, `npm run build`, `docker build` | The server lints, compiles, and its image builds. |
 
 ## Checks run by hand

@@ -60,7 +60,7 @@ docs/ingest-api.md         the ingest API contract thought's client follows
 docs/testing.md            test rules for every PR, the catalog of every test, checks run by hand
 docs/backlog.md            everything pending: fixes, checks, decisions
 scripts/test-catalog.mjs   CI check: the catalog lists exactly the tests in the code
-deploy/                    compose.yaml (Postgres 18 + migrate job), initdb roles, smoke.sh,
+deploy/                    compose.yaml (Postgres 18 with pgvector + migrate job), initdb roles, smoke.sh,
                            README (local run, server setup, SSH deploy)
 docs/storage-design.md     the schema, why, roadmap, open issues
 install.sh / install.ps1   release installers (download, checksum, install, `thought install`)
@@ -103,7 +103,9 @@ turns/<id>/prompt-answer.v1.<id>.json      Codex: answer, parent_id = prompt's e
   `--server`, records stay in the spool. A record's `seq` is its identity on
   the server: never reuse one.
 - **Schema changes are migrations** in `server/drizzle/`, never edits to an
-  applied one (see server/AGENTS.md). `events` is append-only.
+  applied one (see server/AGENTS.md). `events` is append-only; the derived
+  tables (`features`, `attempts`, `embeddings`, …) are recomputable and may be
+  updated (docs/storage-design.md → Derived tables).
 - **Tests never touch the real `~/.claude`, `~/.codex` or `~/.thought`.** Use a
   temp HOME (`HOME`/`USERPROFILE`), clear `CLAUDE_CONFIG_DIR`, `CODEX_HOME`,
   `THOUGHT_HOME`, and run child processes with that environment (in shell:

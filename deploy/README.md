@@ -150,6 +150,23 @@ echo "$PASSWORD"   # save it now
 - Without TLS the password and the cookie travel in the clear, like
   everything else on the test server.
 
+## Analysis keys
+
+The analysis (docs/storage-design.md → Derived tables) uses three optional
+keys. The API starts without them; the work that needs one says so when it
+runs. Add them to `deploy/.env` on the server, never to the repository, and
+restart `api`:
+
+```sh
+THOUGHT_ANTHROPIC_API_KEY=…   # LLM calls (Claude)
+THOUGHT_VOYAGE_API_KEY=…      # embeddings
+THOUGHT_GITHUB_TOKEN=…        # read pull requests of the analysed repos
+```
+
+The database image is `pgvector/pgvector:pg18` (Postgres 18 with pgvector).
+On a server that ran `postgres:18`, the data volume works as is: pull, recreate
+`db`, then migrate as usual.
+
 ## Not done yet
 
 - Backups. Until then, on the server:

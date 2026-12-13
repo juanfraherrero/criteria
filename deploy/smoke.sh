@@ -13,13 +13,13 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 inst=11111111-1111-4111-8111-111111111111
 sess=22222222-2222-4222-8222-222222222222
 cleanup() {
-  q "$ADMIN_URL" "delete from events where installation_id='$inst'; delete from sessions where id='$sess'; delete from installations where id='$inst';" >/dev/null 2>&1 || true
+  q "$ADMIN_URL" "delete from events where installation_id='$inst'; delete from sessions where id='$sess'; delete from installations where id='$inst'; delete from embeddings where subject_type='smoke';" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 cleanup
 
 tables=$(q "$ADMIN_URL" "select string_agg(tablename, ',' order by tablename) from pg_tables where schemaname='public'")
-[ "$tables" = "channel_sessions,channels,events,installations,sessions,workspaces" ] || fail "tables: $tables"
+[ "$tables" = "attempt_sessions,attempts,channel_sessions,channels,embeddings,events,features,installations,sessions,workspaces" ] || fail "tables: $tables"
 echo "ok   tables: $tables"
 
 [ "$(q "$ADMIN_URL" "select name from workspaces where id='00000000-0000-0000-0000-000000000000'")" = default ] || fail "no default workspace"
@@ -44,6 +44,20 @@ echo "ok   writer can't update or delete"
 
 q "$WRITER_URL" "insert into workspaces (id, name) values (gen_random_uuid(), 'x')" 2>/dev/null && fail "writer could create a workspace"
 echo "ok   writer can't create workspaces"
+
+[ "$(q "$ADMIN_URL" "select extname from pg_extension where extname='vector'")" = vector ] || fail "pgvector not installed"
+echo "ok   pgvector installed"
+
+# Derived tables: the writer may insert, update and delete, and search by cosine.
+emb=33333333-3333-4333-8333-333333333333
+v() { q "$ADMIN_URL" "select '[' || string_agg(case when i = $1 then '1' else '0' end, ',') || ']' from generate_series(1, 1024) i"; }
+q "$WRITER_URL" "insert into embeddings (subject_type, subject_id, model, text, embedding) values
+  ('smoke', '$emb', 'a', 'a', '$(v 1)'), ('smoke', '$emb', 'b', 'b', '$(v 2)')"
+q "$WRITER_URL" "update embeddings set text='a2' where subject_type='smoke' and model='a'"
+[ "$(q "$WRITER_URL" "select model from embeddings where subject_type='smoke' order by embedding <=> '$(v 2)' limit 1")" = b ] || fail "cosine search"
+q "$WRITER_URL" "delete from embeddings where subject_type='smoke'"
+[ "$(q "$WRITER_URL" "select count(*) from embeddings where subject_type='smoke'")" = 0 ] || fail "writer could not delete derived rows"
+echo "ok   writer updates and deletes derived tables; cosine search works"
 
 [ "$(q "$ADMIN_URL" "select count(*) from drizzle.__drizzle_migrations")" -ge 2 ] || fail "migrations not recorded"
 echo "ok   migrations recorded"

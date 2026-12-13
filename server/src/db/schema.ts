@@ -13,10 +13,13 @@ import {
   timestamp,
   unique,
   uuid,
+  vector,
 } from 'drizzle-orm/pg-core';
 
 const createdAt = () =>
   timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
+const updatedAt = () =>
+  timestamp('updated_at', { withTimezone: true }).notNull().defaultNow();
 const data = () => jsonb('data').notNull().default({});
 
 // Owner of the data. One row in the POC, 'default', seeded by a migration.
@@ -110,4 +113,91 @@ export const channelSessions = pgTable(
     data: data(),
   },
   (t) => [primaryKey({ columns: [t.channelId, t.sessionId] })],
+);
+
+// Derived tables: computed from events and from GitHub, and recomputed at will.
+// Unlike events, the app may update them (docs/storage-design.md#derived-tables).
+
+// A feature is a pull request: merged, closed, or still open. Synced from GitHub.
+export const features = pgTable(
+  'features',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id),
+    repo: text('repo').notNull(), // owner/name
+    prNumber: integer('pr_number').notNull(),
+    title: text('title').notNull(),
+    state: text('state').notNull(), // open | merged | closed
+    headBranch: text('head_branch').notNull(),
+    mergedAt: timestamp('merged_at', { withTimezone: true }),
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    data: data(), // body, url, base/head SHAs, files changed
+  },
+  (t) => [unique().on(t.repo, t.prNumber)],
+);
+
+// One try at a feature: the sessions that worked on one branch of one repo.
+// feature_id is null until it's linked to a pull request.
+export const attempts = pgTable(
+  'attempts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id),
+    repo: text('repo').notNull(), // owner/name
+    branch: text('branch').notNull(),
+    featureId: uuid('feature_id').references(() => features.id),
+    outcome: text('outcome').notNull(), // merged | closed | abandoned | in_progress
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    data: data(), // metrics, category, digest
+  },
+  (t) => [
+    unique().on(t.repo, t.branch),
+    index('attempts_feature').on(t.featureId),
+  ],
+);
+
+export const attemptSessions = pgTable(
+  'attempt_sessions',
+  {
+    attemptId: uuid('attempt_id')
+      .notNull()
+      .references(() => attempts.id, { onDelete: 'cascade' }),
+    sessionId: uuid('session_id')
+      .notNull()
+      .references(() => sessions.id),
+  },
+  (t) => [primaryKey({ columns: [t.attemptId, t.sessionId] })],
+);
+
+// Vectors for similarity search (pgvector): a feature's intent, an insight's
+// "when it applies", a prompt. One row per subject and model.
+export const EMBEDDING_DIMENSIONS = 1024;
+
+export const embeddings = pgTable(
+  'embeddings',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    subjectType: text('subject_type').notNull(), // feature | attempt | insight
+    subjectId: uuid('subject_id').notNull(),
+    model: text('model').notNull(),
+    text: text('text').notNull(), // what was embedded
+    embedding: vector('embedding', {
+      dimensions: EMBEDDING_DIMENSIONS,
+    }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique().on(t.subjectType, t.subjectId, t.model),
+    index('embeddings_cosine').using(
+      'hnsw',
+      t.embedding.op('vector_cosine_ops'),
+    ),
+  ],
 );

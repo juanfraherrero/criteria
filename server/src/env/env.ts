@@ -3,6 +3,17 @@ import { isPasswordHash } from '../viewer/auth.js';
 
 // Every setting the app reads, checked once at startup: a missing or bad value
 // stops the app with what's wrong, instead of failing on the first request.
+// An optional secret: an empty value (as compose passes an unset one) is unset.
+const optionalSecret = (name: string, min: number) =>
+  z
+    .string()
+    .transform((v) => v || undefined)
+    .refine(
+      (v) => v === undefined || v.length >= min,
+      `${name} looks too short to be a real key`,
+    )
+    .optional();
+
 const envSchema = z
   .object({
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
@@ -31,6 +42,11 @@ const envSchema = z
         'UI_SESSION_SECRET must be at least 32 characters (openssl rand -hex 32)',
       )
       .optional(),
+    // Analysis (docs/storage-design.md#derived-tables). Each is optional: the
+    // app starts without them, and the work that needs one says so when run.
+    ANTHROPIC_API_KEY: optionalSecret('ANTHROPIC_API_KEY', 20),
+    VOYAGE_API_KEY: optionalSecret('VOYAGE_API_KEY', 20),
+    GITHUB_TOKEN: optionalSecret('GITHUB_TOKEN', 20),
   })
   .refine((e) => !e.UI_PASSWORD_HASH === !e.UI_SESSION_SECRET, {
     message:
