@@ -254,7 +254,7 @@ describe('Analysis sync (e2e)', () => {
     const res = await request(app.getHttpServer())
       .post('/v1/analysis/sync')
       .set('Authorization', auth)
-      .send({ repo })
+      .send({ repo, abandonAfterHours: 1 }) // cyd's main session (10:00Z) is quiet well over an hour
       .expect(200);
     expect(res.body).toEqual({
       repo,
