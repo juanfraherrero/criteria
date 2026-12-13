@@ -1,0 +1,16 @@
+{
+  "name": "criteria-landing",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "prestart": "npm run build",
+    "start": "node server.mjs",
+    "test": "node --test test.mjs",
+    "leads": "node --no-warnings leads.mjs"
+  }
+}

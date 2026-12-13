@@ -1,0 +1,10 @@
+*
+!build.mjs
+!trials.json
+!server.mjs
+!leads.mjs
+!public/
+!credits/
+public/*.html
+public/robots.txt
+public/sitemap.xml

@@ -1,0 +1,97 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {spawn,execFileSync} from 'node:child_process'
+import {mkdtempSync,rmSync,readFileSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {DatabaseSync} from 'node:sqlite'
+import {once} from 'node:events'
+import {get as httpGet} from 'node:http'
+import {fileURLToPath} from 'node:url'
+import './build.mjs'
+process.chdir(fileURLToPath(new URL('.',import.meta.url)))
+
+test('local landing, both languages and the two contact flows',async t=>{
+  const scratch=mkdtempSync(join(tmpdir(),'criteria-site-test-'))
+  const server=spawn(process.execPath,['--no-warnings','server.mjs'],{env:{...process.env,HOST:'127.0.0.1',PORT:'0',DATA_DIR:scratch}})
+  t.after(async()=>{
+    if(server.exitCode===null){
+      server.kill()
+      await once(server,'exit')
+    }
+    rmSync(scratch,{recursive:true,force:true})
+  })
+  server.stderr.on('data',err=>console.error(String(err)))
+  const startup=await Promise.race([
+    once(server.stdout,'data'),
+    once(server,'exit').then(([code])=>{throw Error('Test server exited with '+code)})
+  ])
+  const url='http://127.0.0.1:'+String(startup[0]).match(/listening on (\d+)/)[1]
+  const get=path=>fetch(url+path)
+  const origin='https://criteria.ar'
+  const sitemap=await get('/sitemap.xml')
+  assert.match(sitemap.headers.get('content-type'),/application\/xml/)
+  const pages=[...(await sitemap.text()).matchAll(/<loc>([^<]+)<\/loc>/g)].map(m=>m[1])
+  assert.deepEqual(pages,[origin+'/',origin+'/es.html'])
+  assert.ok((await (await get('/robots.txt')).text()).includes('Sitemap: '+origin+'/sitemap.xml'))
+  const [alias]=await once(httpGet(url+'/es.html?source=demo',{headers:{Host:'www.criteria.ar'}}),'response')
+  alias.resume()
+  assert.equal(alias.statusCode,308)
+  assert.equal(alias.headers.location,origin+'/es.html?source=demo')
+  for(const [path,lang] of [['/','en'],['/es.html','es']]){
+    const page=await get(path)
+    assert.equal(page.status,200)
+    const html=await page.text()
+    assert.ok(html.includes('<html lang="'+lang+'">'))
+    assert.ok(html.includes('rel="canonical" href="'+origin+path+'"'))
+    for(const [locale,route] of [['en','/'],['es','/es.html'],['x-default','/']]){
+      assert.ok(html.includes('hreflang="'+locale+'" href="'+origin+route+'"'))
+    }
+    assert.doesNotMatch(html,/thought|undefined|\$\{/i)
+    const controls=[...html.matchAll(/\sid="([^"]+)"/g)].map(m=>m[1])
+    assert.equal(new Set(controls).size,controls.length)
+    for(const link of html.matchAll(/href="#([^"]+)"/g))assert.ok(controls.includes(link[1]))
+    for(const link of new Set([...html.matchAll(/(?:src|href)="\.([^"]+)"/g)].map(m=>m[1])))assert.equal((await get(link)).status,200)
+    assert.equal(html.match(/class="pair-result"/g).length,5)
+    assert.equal(html.match(/class="matched"/g).length,4)
+    assert.equal(html.match(/class="shot(?: night)?"/g).length,8)
+  }
+  const post=(payload,endpoint='/api/access')=>fetch(url+endpoint,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)})
+  const lead={email:'qa@example.com',company:'Example',purpose:'access',locale:'es'}
+  assert.equal((await post({...lead,email:'not-an-email'})).status,422)
+  assert.equal((await post({...lead,company:'1'.repeat(121)})).status,422)
+  const count=async()=>await (await get('/api/waitlist')).json()
+  assert.deepEqual(await count(),{count:0})
+  assert.deepEqual(await (await post(lead,'/api/waitlist')).json(),{ok:true,count:1})
+  assert.deepEqual(await (await post({...lead,email:' QA@EXAMPLE.COM '})).json(),{ok:true,count:1})
+  assert.deepEqual(await (await post({...lead,purpose:'pilot',locale:'en'})).json(),{ok:true})
+  assert.deepEqual(await count(),{count:1})
+  const parallel=await Promise.all(Array.from({length:4},async()=>await (await post({...lead,email:'other@example.com'},'/api/waitlist')).json()))
+  assert.ok(parallel.every(r=>r.ok&&r.count===2))
+  assert.deepEqual(await count(),{count:2})
+  assert.equal((await get('/requests.sqlite')).status,404)
+  const db=new DatabaseSync(join(scratch,'requests.sqlite'),{readOnly:true})
+  assert.equal(db.prepare('select count(*) as n from requests').get().n,3)
+  db.close()
+  const exportList=(...args)=>execFileSync(process.execPath,['--no-warnings','leads.mjs',...args],{
+    env:{...process.env,DATA_DIR:scratch},encoding:'utf8'
+  }).trim().split('\n')
+  const list=exportList()
+  assert.equal(list.length,3)
+  assert.match(list[1],/^"qa@example.com","Example","es"/)
+  assert.match(list[2],/^"other@example.com"/)
+  const pilots=exportList('--pilots')
+  assert.equal(pilots.length,2)
+  assert.match(pilots[1],/^"qa@example.com","Example","en"/)
+})
+test('fifty saved queries, five pairs, outcomes derived from matches',()=>{
+  const trials=JSON.parse(readFileSync('trials.json','utf8'))
+  assert.equal(trials.length,5)
+  const totals=[0,0]
+  for(const pair of trials)pair.forEach(({queries,found},i)=>{
+    assert.equal(queries.length,5)
+    assert.ok(found.every(m=>queries.includes(m.query)))
+    if(found.length)totals[i]++
+  })
+  assert.deepEqual(totals,[0,4])
+})

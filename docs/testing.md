@@ -34,6 +34,7 @@ guarantees, the checks that were run by hand, and what isn't tested yet.
 | Lint and build (server) | `server/` | `npm run lint && npm run build` | `server` | Node 24 |
 | Deployment | `deploy/apply.sh` | Isolated CI runner | `server` | Docker Compose, rsync |
 | Catalog | this file | `node scripts/test-catalog.mjs` | `test-catalog` | Go, Node 24, `server/` deps |
+| Landing | `landing/test.mjs` | `cd landing && npm test` | `test-catalog` | Node 24 |
 
 Running the server suites locally against the compose Postgres:
 [deploy/README.md](../deploy/README.md#run-it-locally).
@@ -808,6 +809,13 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `Impact view > explains changes using unrounded prices and handles a zero baseline` | The explanation matches the headline percentage and gives the dollar difference when the baseline is zero. |
 | `Impact view > formats money, rates and judge counts` | Money, percentages and judge counts read as the view shows them. |
 | `Impact view > offers the side-by-side player only when both sides have a session` | A task row links to the player only when both sides recorded a session. |
+
+### Landing
+
+| Test | Guarantees |
+|---|---|
+| `local landing, both languages and the two contact flows` | Both pages build with assets, canonical links, a sitemap, and a www redirect. The signup count deduplicates email addresses under concurrent submissions. Team pilots stay separate, including in the CSV exports. |
+| `fifty saved queries, five pairs, outcomes derived from matches` | Each pair has two sets of five queries. Recorded matches refer to submitted queries and yield the displayed 0/5 and 4/5 totals. |
 <!-- catalog:end -->
 
 ### Checks in CI that aren't test functions
@@ -828,6 +836,7 @@ and add it to the PR's test plan.
 
 | Date | What | How | Versions | Result |
 |---|---|---|---|---|
+| 2026-12-13 | Criteria landing | Checked desktop and phone layouts from 320 to 1440 px, demo navigation and signup confirmation in Chrome. Registered a test address against an isolated Compose volume and restarted the container. | Node 24.24.0, Docker Compose | Both languages rendered. The count survived restart and the www redirect kept the path and query. |
 | 2026-12-13 | Three workspace tabs | Checked Impact, Insights and Traces at 58 widths. Checked keyboard navigation, direct Features links, active tabs, search and sign-out. | Playwright 1.60, axe-core 4.14, Node 26 | All 348 layout checks and 48 screen and route combinations passed. Five accessibility scans found no violations. |
 | 2026-12-13 | Impact metric explanations | Used sample data to check hover, keyboard focus, Escape, touch, navigation and tooltip placement at five sizes from 320 to 1280 px. Checked light and dark themes. | Playwright 1.60, axe-core 4.14, Node 26 | All 108 interaction checks passed. Two accessibility scans found no violations. |
 | 2026-12-13 | Floating navigation | Checked both workspace paths at 58 widths from 320 to 1920 px. Checked scrolling, feature and trace controls, active links, keyboard search, sign-out retry and the sign-in screen with local sample data. | Playwright 1.60, axe-core 4.14, Node 26 | All 348 layout checks and 48 additional page and screen size combinations passed, including landscape layouts. Five accessibility scans found no violations. |
