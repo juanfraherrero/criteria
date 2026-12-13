@@ -3,6 +3,8 @@
 #   curl -fsSL https://raw.githubusercontent.com/juanfraherrero/criteria/main/install.sh | sh
 # CRITERIA_VERSION=v0.1.0 pins a release; CRITERIA_INSTALL_DIR picks the directory;
 # CRITERIA_NO_HOOKS=1 installs the binary without touching agent settings.
+# CRITERIA_BASE_URL downloads the archives and checksums.txt from another place
+# (a mirror, or a release fetched with `gh release download` while the repo is private).
 set -eu
 
 repo=juanfraherrero/criteria
@@ -18,7 +20,9 @@ case "$(uname -m)" in
   *) echo "criteria: unsupported CPU $(uname -m); build from source: go install github.com/$repo/cmd/criteria@latest" >&2; exit 1 ;;
 esac
 
-if [ -n "${CRITERIA_VERSION:-}" ]; then
+if [ -n "${CRITERIA_BASE_URL:-}" ]; then
+  base=${CRITERIA_BASE_URL%/}
+elif [ -n "${CRITERIA_VERSION:-}" ]; then
   base="https://github.com/$repo/releases/download/$CRITERIA_VERSION"
 else
   base="https://github.com/$repo/releases/latest/download"

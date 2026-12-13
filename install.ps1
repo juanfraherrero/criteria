@@ -2,6 +2,8 @@
 #   irm https://raw.githubusercontent.com/juanfraherrero/criteria/main/install.ps1 | iex
 # $env:CRITERIA_VERSION = "v0.1.0" pins a release; $env:CRITERIA_INSTALL_DIR picks the directory;
 # $env:CRITERIA_NO_HOOKS = "1" installs the binary without touching agent settings.
+# $env:CRITERIA_BASE_URL downloads the archive and checksums.txt from another place
+# (a mirror, or a release fetched with `gh release download` while the repo is private).
 $ErrorActionPreference = "Stop"
 
 $repo = "juanfraherrero/criteria"
@@ -12,7 +14,9 @@ switch ($env:PROCESSOR_ARCHITECTURE) {
   default { throw "criteria: unsupported CPU $($env:PROCESSOR_ARCHITECTURE); build from source: go install github.com/$repo/cmd/criteria@latest" }
 }
 
-if ($env:CRITERIA_VERSION) {
+if ($env:CRITERIA_BASE_URL) {
+  $base = $env:CRITERIA_BASE_URL.TrimEnd("/")
+} elseif ($env:CRITERIA_VERSION) {
   $base = "https://github.com/$repo/releases/download/$($env:CRITERIA_VERSION)"
 } else {
   $base = "https://github.com/$repo/releases/latest/download"
