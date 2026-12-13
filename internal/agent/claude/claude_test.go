@@ -57,7 +57,10 @@ func TestInstallKeepsUserSettings(t *testing.T) {
 	if got, want := o.Keys(), []string{"model", "hooks", "permissions"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("top-level keys %v, want %v (order kept)", got, want)
 	}
-	var hooks map[string][]group
+	var hooks map[string][]struct {
+		Matcher string
+		Hooks   []map[string]any
+	}
 	raw, _ := o.Get("hooks")
 	if err := json.Unmarshal(raw, &hooks); err != nil {
 		t.Fatal(err)
@@ -170,7 +173,7 @@ func TestCommand(t *testing.T) {
 		"/Users/a b/bin/thought":               `"/Users/a b/bin/thought" hook claude`,
 		`C:\Users\x\AppData\Local\thought.exe`: `"C:/Users/x/AppData/Local/thought.exe" hook claude`,
 	} {
-		got := Command(exe)
+		got := config.Command(exe)
 		if filepath.Separator == '/' && strings.Contains(exe, `\`) {
 			// ToSlash only converts the host OS separator.
 			continue
@@ -178,12 +181,12 @@ func TestCommand(t *testing.T) {
 		if got != want {
 			t.Errorf("Command(%q) = %q, want %q", exe, got, want)
 		}
-		if !IsThoughtCommand(got) {
+		if !config.IsThoughtCommand(got) {
 			t.Errorf("IsThoughtCommand(%q) = false", got)
 		}
 	}
 	for _, c := range []string{"prettier --write", "node hook claude", "/x/thought hook codex"} {
-		if IsThoughtCommand(c) {
+		if config.IsThoughtCommand(c) {
 			t.Errorf("IsThoughtCommand(%q) = true", c)
 		}
 	}

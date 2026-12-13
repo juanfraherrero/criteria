@@ -1,31 +1,6 @@
 // Package agent is what thought needs from each coding agent it records:
 // where its settings live, how to add and remove thought's hooks there, and
 // after which events its transcript has something new to read.
-//
-// Only Claude Code is implemented (package claude). Adding another agent is a
-// new package that implements Agent plus one line in Register's callers
-// (cmd/thought/main.go).
-//
-// Codex (next PR) — what its package will need, from the Codex hooks docs:
-//   - Settings: user hooks in $CODEX_HOME/hooks.json (default ~/.codex/hooks.json),
-//     project hooks in .codex/hooks.json, or inline [[hooks.<Event>]] tables in
-//     config.toml. Same shape as Claude's: event -> matcher group -> handlers
-//     with type "command", "command", "timeout", "async", "statusMessage".
-//     Prefer hooks.json, so this package's JSON merge (internal/settings) works
-//     as is: SettingsPath returns that file and Install/Uninstall reuse
-//     claude.Merge/Unmerge with Codex's event list.
-//   - Events: SessionStart, UserPromptSubmit, PreToolUse, PermissionRequest,
-//     PostToolUse, PreCompact, PostCompact, SubagentStart, SubagentStop, Stop,
-//     Interrupt, PreModelRequest, PostModelRequest, SessionEnd.
-//   - Stdin: session_id, transcript_path, cwd, hook_event_name (as Claude), plus
-//     model and turn_id: event.FromHook already reads the shared fields.
-//   - SessionEnd runs synchronously with at most 3 seconds, so TranscriptEvents
-//     should read the transcript on Stop / SubagentStop instead.
-//   - Codex skips new or changed hooks until the user trusts them in /hooks:
-//     `thought install --agent codex` must say so.
-//   - The transcript (rollout JSONL under ~/.codex/sessions/...) has another
-//     line format ({timestamp, type, payload}). thought stores lines raw, so
-//     only the backend that parses them needs to know.
 package agent
 
 import (

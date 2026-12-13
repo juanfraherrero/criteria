@@ -1,2 +1,4 @@
 /bin/
 /dist/
+/.codex/hooks.json
+/.codex/hooks.json.thought-backup-*

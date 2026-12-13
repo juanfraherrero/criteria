@@ -5,7 +5,7 @@ from then on every session event (prompts, tool calls, permissions, subagents,
 compactions, session start and end) and every new line of the session
 transcript (messages, tool inputs and results, reasoning summaries) is stored.
 
-Supported agents: **Claude Code**. Codex is next (see `internal/agent/agent.go`).
+Supported agents are **Claude Code** and **Codex**. Claude Code is the default.
 
 ## Install
 
@@ -58,7 +58,28 @@ the background except `SessionStart` and `SessionEnd`. A hook never prints
 and always exits 0, so it can't break or slow down a session; problems go to
 `~/.thought/errors.log`.
 
-### What is recorded
+### Codex
+
+Run `thought install --agent codex --scope project` from the project directory.
+Open a new Codex session and use `/hooks` to review and trust the three commands.
+Use `thought status --agent codex --scope project` to check the installation.
+Omit `--scope project` for user hooks in `$CODEX_HOME/hooks.json`.
+
+`UserPromptSubmit` records the prompt and the available skills and connected
+MCP servers reported by the local Codex app server. Unavailable lists are null.
+`PostToolUse` records observed MCP tools and skill use. `Stop` records the
+final answer, observed tools and skills, and instructions present in the
+matching session and turn. Raw events and new transcript lines go to the local
+spool. Hook errors go to `errors.log` and allow the session to continue.
+
+Each turn has a directory under `$THOUGHT_HOME/turns` (default
+`~/.thought/turns`). The prompt follows [prompt-submitted@2](schemas/prompt-submitted.v2.json)
+and each answer follows [prompt-answer@1](schemas/prompt-answer.v1.json).
+The answer's `parent_id` is the prompt's `event_id`. Repeated deliveries
+reuse these records. Files contain the full local payload, including long
+answers and any sensitive content in the transcript.
+
+### What Claude Code records
 
 Hook events: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`,
 `PostToolUseFailure`, `PermissionRequest`, `PermissionDenied`, `Notification`,

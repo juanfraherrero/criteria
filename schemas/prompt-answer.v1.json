@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "required": ["event_id", "parent_id", "harness", "session_id", "submission_id", "received_at"],
+  "properties": {
+    "event_id": { "type": "string" },
+    "parent_id": { "type": "string" },
+    "harness": { "enum": ["codex", "claude"] },
+    "session_id": { "type": "string" },
+    "submission_id": { "type": "string" },
+    "received_at": { "type": "string" },
+    "answer": { "type": ["string", "null"] },
+    "context": { "type": "object", "required": ["source", "recorded_instructions", "observed_mcp_tools", "observed_skills"] },
+    "answer_preview": { "type": ["string", "null"] },
+    "event_attachment": { "const": "event.json" }
+  },
+  "oneOf": [{"required": ["answer", "context"]}, {"required": ["event_attachment"]}]
+}

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Joaco-gavernet/thought/internal/agent"
+	"github.com/Joaco-gavernet/thought/internal/agent/codex"
 	"github.com/Joaco-gavernet/thought/internal/event"
 	"github.com/Joaco-gavernet/thought/internal/store"
 	"github.com/Joaco-gavernet/thought/internal/transcript"
@@ -80,6 +81,9 @@ func runHook(args []string, stdin io.Reader) (code int) {
 	// }
 	if err := st.Write(recs...); err != nil {
 		logError(h, err)
+	}
+	if a.Name() == "codex" {
+		logError(h, codex.RecordTurn(h, rec))
 	}
 	return 0
 }

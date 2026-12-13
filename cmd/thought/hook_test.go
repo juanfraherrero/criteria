@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -108,5 +109,72 @@ func TestHookStoresEventAndTranscript(t *testing.T) {
 	}
 	if string(recs[2].Line) != `{"type":"user","uuid":"u1"}` || recs[2].Source != tr {
 		t.Errorf("transcript record %+v", recs[2])
+	}
+}
+
+func TestCodexDraftTurn(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("THOUGHT_HOME", home)
+	t.Setenv("CODEX_HOME", t.TempDir())
+	tr := filepath.Join(t.TempDir(), "rollout.jsonl")
+	if err := os.WriteFile(tr, []byte(`{"type":"session_meta","payload":{"id":"session","base_instructions":{"text":"base"}}}
+{"type":"event_msg","payload":{"type":"task_started","turn_id":"earlier"}}
+{"type":"response_item","payload":{"type":"message","role":"developer","content":[{"text":"other turn"}]}}
+{"type":"event_msg","payload":{"type":"task_started","turn_id":"turn"}}
+{"type":"response_item","payload":{"type":"message","role":"developer","content":[{"text":"this turn"}]}}
+`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	send := func(name string, fields map[string]any) {
+		fields["session_id"] = "session"
+		fields["turn_id"] = "turn"
+		fields["transcript_path"] = tr
+		fields["hook_event_name"] = name
+		b, err := json.Marshal(fields)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if runHook([]string{"codex"}, strings.NewReader(string(b))) != 0 {
+			t.Fatal("hook failed")
+		}
+	}
+	for range 2 {
+		send("UserPromptSubmit", map[string]any{"prompt": "hello"})
+	}
+	send("PostToolUse", map[string]any{"tool_name": "mcp__demo__read"})
+	send("PostToolUse", map[string]any{"tool_name": "Read", "tool_input": map[string]string{"file_path": "/demo/SKILL.md"}})
+	for range 2 {
+		send("Stop", map[string]any{"last_assistant_message": "done"})
+	}
+	if b, err := os.ReadFile(filepath.Join(home, errorsLog)); err == nil {
+		t.Fatalf("errors: %s", b)
+	}
+	readRecord := func(glob string) map[string]any {
+		paths, err := filepath.Glob(filepath.Join(home, "turns", "*", glob))
+		if err != nil || len(paths) != 1 {
+			t.Fatalf("files for %s: %v, %v", glob, paths, err)
+		}
+		b, err := os.ReadFile(paths[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		var v map[string]any
+		if err := json.Unmarshal(b, &v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	p := readRecord("prompt-submitted.v2.json")
+	a := readRecord("prompt-answer.v1.*.json")
+	if a["parent_id"] != p["event_id"] || a["answer"] != "done" || p["submission_id"] != "turn" {
+		t.Fatalf("wrong turn linkage or content")
+	}
+	ctx := a["context"].(map[string]any)
+	if ctx["source"] != "codex-transcript" || !reflect.DeepEqual(ctx["observed_mcp_tools"], []any{"mcp__demo__read"}) || !reflect.DeepEqual(ctx["observed_skills"], []any{"/demo/SKILL.md"}) {
+		t.Fatalf("context: %v", ctx)
+	}
+	instructions := ctx["recorded_instructions"].([]any)
+	if len(instructions) != 2 || instructions[1].(map[string]any)["text"] != "this turn" {
+		t.Fatalf("instructions: %v", instructions)
 	}
 }

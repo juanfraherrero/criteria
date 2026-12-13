@@ -17,6 +17,7 @@ import (
 
 	"github.com/Joaco-gavernet/thought/internal/agent"
 	"github.com/Joaco-gavernet/thought/internal/agent/claude"
+	"github.com/Joaco-gavernet/thought/internal/agent/codex"
 	"github.com/Joaco-gavernet/thought/internal/store"
 )
 
@@ -25,15 +26,15 @@ var version = "dev"
 
 func init() {
 	agent.Register(claude.Agent{})
-	// agent.Register(codex.Agent{}) // next PR: see internal/agent/agent.go
+	agent.Register(codex.Agent{})
 }
 
 const usage = `thought records what your coding agents do.
 
 usage:
-  thought install   [--agent claude] [--scope user|project] [--settings PATH] [--thinking-summaries]
-  thought uninstall [--agent claude] [--scope user|project] [--settings PATH]
-  thought status    [--agent claude] [--scope user|project] [--settings PATH]
+  thought install   [--agent claude|codex] [--scope user|project] [--settings PATH] [--thinking-summaries]
+  thought uninstall [--agent claude|codex] [--scope user|project] [--settings PATH]
+  thought status    [--agent claude|codex] [--scope user|project] [--settings PATH]
   thought hook <agent>     (run by the agent on every event; reads its JSON on stdin)
   thought version
 
@@ -117,7 +118,10 @@ func runSettings(cmd string, args []string, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(out, "installed %d %s hooks in %s\nthey run: %s\n", len(events), a.Name(), settingsPath, claudeCommandFor(a, exe))
+		fmt.Fprintf(out, "installed %d %s hooks in %s\nthey run: %s\n", len(events), a.Name(), settingsPath, fmt.Sprintf(`"%s" hook %s`, filepath.ToSlash(exe), a.Name()))
+		if a.Name() == "codex" {
+			fmt.Fprintln(out, "Open /hooks in Codex and trust the Thought hooks.")
+		}
 		fmt.Fprintln(out, "sessions started from now on are recorded; restart open sessions to include them.")
 	case "uninstall":
 		if err := a.Uninstall(settingsPath); err != nil {
@@ -128,13 +132,6 @@ func runSettings(cmd string, args []string, out io.Writer) error {
 		return status(out, a, settingsPath)
 	}
 	return nil
-}
-
-func claudeCommandFor(a agent.Agent, exe string) string {
-	if a.Name() == claude.Name {
-		return claude.Command(exe)
-	}
-	return exe + " hook " + a.Name()
 }
 
 // executable is the absolute path of this binary, refusing the temporary one
