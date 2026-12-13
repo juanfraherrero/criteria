@@ -6,8 +6,22 @@ context. The server answers from what the insight pipeline already computed
 (groups and insights from finished features, docs/insight-pipeline.md, stage D);
 it never runs a long job on this path.
 
-Today only Claude Code asks, from its `UserPromptSubmit` hook
-(`internal/advise`, `cmd/thought/hook.go`).
+Claude Code and Codex ask, from their `UserPromptSubmit` hook
+(`internal/advise`, `cmd/thought/hook.go`); the request's `agent` says which.
+
+### What each agent accepts
+
+- **Claude Code:** `hookSpecificOutput.additionalContext` (`advise.ClaudeOutput`).
+- **Codex** (docs: https://learn.chatgpt.com/docs/hooks): a `UserPromptSubmit`
+  hook can add context for the model. The docs say text printed to stdout, or
+  `{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"..."}}`,
+  "is added as extra developer context". thought prints the JSON form
+  (`advise.CodexOutput`), the same shape as Claude's, and never plain text.
+  `Stop` is different: it expects JSON on stdout and plain text is invalid, so
+  thought prints nothing there. Codex's default hook timeout is 600 s and
+  thought registers 60 s for `UserPromptSubmit` (`internal/agent/hooks`), well
+  above advise's 5 s: no timeout change was needed. The hook is sync like every
+  Codex hook, so Codex waits up to 5 s for advice on each developer prompt.
 
 ## Request
 

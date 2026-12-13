@@ -18,6 +18,16 @@ into attempts. `digest.ts` turns an attempt's transcript into turns, steps and
 metrics. Haiku analyses each attempt: intent, category, prompt elements, late
 facts.
 
+**Codex attempts.** Codex reports tokens, not dollars, so an attempt with no
+cost-state lines gets an **estimated** cost: tokens x the per-model price table
+in `analysis/pricing.ts` (cached input priced apart), stored as
+`metrics.costSource: 'estimated'` next to `costUsd` (`'reported'` for Claude's
+own). An unknown model has no cost. Codex steps are read through
+`analysis/codex.ts`: `shell` / `exec_command` JSON arguments become the shell
+line (same chain splitting and noise rules as Claude's `Bash`) and
+`apply_patch` becomes one `edit <path>` per file in the patch. Existing
+attempts get the cost at the next sync.
+
 ## B. Group: a tree per repository (`pipeline/grouping/`)
 
 - **Category (TnT-LLM).** An LLM writes the category list from a sample and

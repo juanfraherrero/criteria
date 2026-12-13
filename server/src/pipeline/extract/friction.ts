@@ -1,4 +1,10 @@
+import {
+  CODEX_EDIT_TOOL,
+  CODEX_SHELL_TOOLS,
+  patchFiles,
+} from '../../analysis/codex.js';
 import type { Digest, Step } from '../../analysis/digest.js';
+import { normalizeCommand } from './pattern.js';
 
 // What a session learned late: signals that the agent lacked something at
 // the start. Pure: a digest in, signals out. No LLM.
@@ -23,6 +29,7 @@ export const EDIT_TOOLS = new Set([
   'Write',
   'MultiEdit',
   'NotebookEdit',
+  CODEX_EDIT_TOOL,
 ]);
 const EXPLORE_TOOLS = new Set(['Read', 'Grep', 'Glob']);
 const RETRY_WINDOW = 3;
@@ -96,12 +103,20 @@ export function signals(
   let firstEdit: { turn: number; step: number } | null = null;
   scan: for (let ti = 0; ti < turns.length; ti++) {
     for (let si = 0; si < turns[ti].steps.length; si++) {
-      const tool = turns[ti].steps[si].tool;
+      const step = turns[ti].steps[si];
+      const tool = step.tool;
       if (EDIT_TOOLS.has(tool)) {
         firstEdit = { turn: ti, step: si };
         break scan;
       }
       if (EXPLORE_TOOLS.has(tool)) explored++;
+      // Codex looks around through the shell (`sed -n`, `cat`, `rg`): a shell
+      // call with no meaningful command is a read or a search.
+      else if (
+        CODEX_SHELL_TOOLS.has(tool) &&
+        normalizeCommand(step).length === 0
+      )
+        explored++;
     }
   }
   if (firstEdit && explored >= MIN_EXPLORATION)
@@ -118,16 +133,21 @@ export function signals(
     const seen = new Set<string>();
     turns.forEach((t, ti) =>
       t.steps.forEach((s, si) => {
-        if (!EDIT_TOOLS.has(s.tool) || !s.input || seen.has(s.input)) return;
-        if (finalFiles.some((f) => samePath(f, s.input))) return;
-        seen.add(s.input);
-        out.push({
-          kind: 'redone_work',
-          turn: ti,
-          step: si,
-          detail: `${s.input} was edited but is not in the final change`,
-          costShare: share(ti, si),
-        });
+        if (!EDIT_TOOLS.has(s.tool) || !s.input) return;
+        const files =
+          s.tool === CODEX_EDIT_TOOL ? patchFiles(s.input) : [s.input];
+        for (const file of files) {
+          if (seen.has(file)) continue;
+          if (finalFiles.some((f) => samePath(f, file))) continue;
+          seen.add(file);
+          out.push({
+            kind: 'redone_work',
+            turn: ti,
+            step: si,
+            detail: `${file} was edited but is not in the final change`,
+            costShare: share(ti, si),
+          });
+        }
       }),
     );
   }

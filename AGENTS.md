@@ -54,7 +54,7 @@ internal/config/           server URL + token (config.json), installation ID
 internal/sender/           `thought flush`: sends the spool to the ingest API in batches, empties it
 internal/gitref/           repo (owner/name of origin), branch, commit of a directory; sent with
                            SessionStart and UserPromptSubmit hooks (server: session_refs)
-internal/advise/           Claude UserPromptSubmit: asks POST /v1/advise (5 s max) what the agent
+internal/advise/           Claude and Codex UserPromptSubmit: asks POST /v1/advise (5 s max) what the agent
                            should know, printed as additionalContext (docs/advise-api.md)
 internal/eval/             `thought eval`: seed client, worktrees at the base commit, shadow runner
                            (injectable executor), hidden tests, upload to /v1/analysis/replays
@@ -104,8 +104,8 @@ turns/<id>/prompt-answer.v1.<id>.json      Codex: answer, parent_id = prompt's e
   inject a SessionStart / UserPromptSubmit hook's stdout into the model's
   context, Codex rejects plain stdout on Stop, and a non-zero exit is shown to
   the user (exit 2 can block the action). Errors go to `errors.log`. The one
-  exception is Claude's UserPromptSubmit advice (`internal/advise`): one JSON
-  object with `additionalContext`, or nothing.
+  exception is the UserPromptSubmit advice of Claude and Codex
+  (`internal/advise`): one JSON object with `additionalContext`, or nothing.
 - **Hooks must be fast.** Codex SessionEnd has at most 3 s. Sync hooks make the
   agent wait.
 - **Never reorder or drop the user's config.** Install/uninstall touch only
@@ -113,8 +113,8 @@ turns/<id>/prompt-answer.v1.<id>.json      Codex: answer, parent_id = prompt's e
   in order, back the file up first, and are idempotent.
 - **thought never talks to Postgres.** Hooks append to the spool; a detached
   `thought flush` sends it to the ingest API in `server/`
-  (docs/ingest-api.md). A hook never waits for the network, except Claude's
-  UserPromptSubmit asking `POST /v1/advise`: at most 5 s, after the record is
+  (docs/ingest-api.md). A hook never waits for the network, except the
+  UserPromptSubmit of Claude and Codex asking `POST /v1/advise`: at most 5 s, after the record is
   spooled, and any failure means no advice (`THOUGHT_ADVISE=0` turns it off). Without
   `--server`, records stay in the spool. A record's `seq` is its identity on
   the server: never reuse one.
@@ -150,6 +150,9 @@ turns/<id>/prompt-answer.v1.<id>.json      Codex: answer, parent_id = prompt's e
 - Stdin adds `model`, `turn_id`; subagent hooks use the parent `session_id`;
   SubagentStop has `agent_transcript_path`.
 - SessionEnd: always sync, 1 s default, 3 s max. Up to 8 async hooks at once.
+- A `UserPromptSubmit` hook may add context: JSON
+  `hookSpecificOutput.additionalContext` on stdout (thought's advice). `Stop`
+  expects JSON; plain stdout is invalid there. Default hook timeout 600 s.
 - Transcript (rollout) lines are `{timestamp, type, payload}`, a different
   format from Claude's; thought stores lines raw.
 

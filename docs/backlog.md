@@ -23,6 +23,8 @@ Last reviewed: 2026-12-13.
 | Tune `ADVISE_MIN_SIMILARITY` | 0.35 comes from a handful of prompts on the demo repo: recheck with `advice_log` on real prompts | [advise-api.md](advise-api.md) |
 | Advice for Codex | Codex's `UserPromptSubmit` output format for added context isn't checked yet | `internal/agent/codex` |
 | Measure the prompt hook's wait | It's now sync: git (≤ 0.5 s) + the request (≤ 5 s). Measure on real sessions | [advise-api.md](advise-api.md) |
+| Check Codex advice in a real session | Codex's docs say `UserPromptSubmit` stdout JSON `additionalContext` is added as developer context, and thought now prints it, but it was only tested with a fake server (the real `codex` was not run). Verify with a trusted hook, and that the block appears in the rollout | [advise-api.md](advise-api.md) |
+| Recheck the Codex price table | `analysis/pricing.ts` estimates cost from list prices; models the pricing page no longer lists use older published prices. Update when OpenAI changes them or Codex adds a model | [insight-pipeline.md](insight-pipeline.md) |
 
 ## Codex
 

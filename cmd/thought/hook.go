@@ -28,7 +28,7 @@ const maxInput = 64 << 20
 // runHook handles one hook call. It must never break the agent's session:
 //   - it never writes to stdout (Claude Code adds a SessionStart hook's stdout
 //     to the conversation, and parses some hooks' stdout as decisions), except
-//     Claude's UserPromptSubmit advice: one JSON object, or nothing;
+//     the UserPromptSubmit advice of Claude and Codex: one JSON object, or nothing;
 //   - it always exits 0 (a non-zero exit is shown to the user, and exit 2 can
 //     block the action);
 //   - problems go to $THOUGHT_HOME/errors.log.
@@ -107,16 +107,17 @@ func runHook(args []string, stdin io.Reader) (code int) {
 		}
 	}
 	startSending(h)
-	if a.Name() == "claude" && rec.Event == "UserPromptSubmit" {
-		adviseClaude(h, rec)
+	if rec.Event == "UserPromptSubmit" && (a.Name() == "claude" || a.Name() == "codex") {
+		advisePrompt(h, rec)
 	}
 	return 0
 }
 
-// adviseClaude asks the server what Claude should know about this prompt and
-// prints it as additional context. The record is already spooled; any problem
+// advisePrompt asks the server what the agent should know about this prompt and
+// prints it as additional context, in the agent's own format (Claude and Codex
+// share the hookSpecificOutput shape; Codex docs: learn.chatgpt.com/docs/hooks). The record is already spooled; any problem
 // means the prompt goes on without advice.
-func adviseClaude(h string, rec event.Record) {
+func advisePrompt(h string, rec event.Record) {
 	if !advise.Enabled() {
 		return
 	}
@@ -153,7 +154,11 @@ func adviseClaude(h string, rec event.Record) {
 		return
 	}
 	if text != "" {
-		os.Stdout.Write(advise.ClaudeOutput(text))
+		if rec.Agent == "codex" {
+			os.Stdout.Write(advise.CodexOutput(text))
+		} else {
+			os.Stdout.Write(advise.ClaudeOutput(text))
+		}
 	}
 }
 

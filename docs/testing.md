@@ -56,6 +56,8 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `TestHookStartsSendingOnlyWithAServer` | A hook starts a background sender only when a server is configured, and not while one is already running. |
 | `TestPromptHookPrintsAdviceAndStillRecords` | On Claude's `UserPromptSubmit`, the server's advice is printed as `hookSpecificOutput.additionalContext` (valid JSON), and the prompt is recorded as before. |
 | `TestPromptHookStaysSilentWithoutAdvice` | No stdout and the event still recorded when advice is off (`THOUGHT_ADVISE=0`), the server lacks the endpoint (404), fails (500), has nothing to say, the prompt is the harness's (`<task-notification>`), or the event isn't a prompt; the server is only asked about prompts. |
+| `TestCodexPromptHookPrintsAdviceAndStillRecords` | On Codex's `UserPromptSubmit` the advice is printed in the same `hookSpecificOutput.additionalContext` JSON (docs: learn.chatgpt.com/docs/hooks), and the prompt is recorded as before. |
+| `TestCodexPromptHookStaysSilentWithoutAdviceOrOnOtherEvents` | Codex hooks print nothing with no advice, with `THOUGHT_ADVISE=0`, or on any event but `UserPromptSubmit` (Stop rejects plain stdout); the server is not asked on those events. |
 | `TestPromptHookWithTheServerDown` | An unreachable server: exit 0, nothing printed, the failure in `errors.log`. |
 | `TestHookRecordsWhereTheSessionStandsInGit` | `SessionStart` and `UserPromptSubmit` records carry the repo (`owner/name`), branch and commit of `cwd`; other hooks don't run git. |
 | `TestReinstallKeepsTheSavedToken` | Running `thought install --server URL` again without `--token` keeps the saved token instead of failing; a first install without a token is still refused. |
@@ -127,6 +129,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `TestAskGivesUpAfterTheTimeout` | A server that doesn't answer is abandoned after `advise.Timeout` (5 s). |
 | `TestAskCapsTheContext` | At most `MaxContext` bytes are added, cut on a character boundary. |
 | `TestClaudeOutput` | The output is the JSON Claude Code reads from a `UserPromptSubmit` hook, with the text escaped. |
+| `TestCodexOutput` | Codex's `UserPromptSubmit` output is the same JSON shape as Claude's, with the text escaped. |
 | `TestEnabledAndWorth` | Advice is on unless `THOUGHT_ADVISE=0`; blank prompts and the harness's own (`<…>`) aren't sent. |
 | `TestModeDefaultsToAskAndSendsTheMode` | THOUGHT_ADVISE_MODE is assume only when set to that, and the mode reaches the server in the advise request. |
 | `TestTimeoutLeavesRoomForTheLiveLLMCall` | The advise timeout is 5 s, room for the live Haiku call. |
@@ -656,6 +659,13 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `Pipeline grouping (e2e) > skips unchanged nodes on a second run, and extracts alone what changed` | A second run skips all 4 nodes (the hash survives the tree rebuild); after one analysis changes, POST /v1/analysis/pipeline/extract redoes only its leaf and root, reports usage per model and replaces rather than accumulates. |
 | `Pipeline grouping (e2e) > validates the extract request` | POST /v1/analysis/pipeline/extract needs the token and a strict `{repo}` body. |
 
+### Server e2e: `server/test/codex.e2e-spec.ts` (Codex attempts through the pipeline)
+
+| Test | Guarantees |
+|---|---|
+| `Codex attempts in the insight pipeline (e2e) > gives a Codex attempt an estimated cost and steps the extraction understands` | Codex rollout lines ingested over HTTP give a digest with an estimated cost (`costSource: estimated`) and readable shell and patch steps. |
+| `Codex attempts in the insight pipeline (e2e) > extracts a playbook from Codex steps` | With no stored cost, the pipeline rates Codex attempts by their estimated cost and writes a playbook and a done list from their steps. |
+
 ### Server e2e: `server/test/engine.e2e-spec.ts` (the Engine view over real Postgres, fake LLM, embedder and GitHub)
 
 | Test | Guarantees |
@@ -726,6 +736,16 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `Session usage > deduplicates Codex responses and cumulative snapshots` | Repeated reports, cached tokens and reasoning do not inflate totals. |
 | `Session usage > distinguishes absent, zero, partial and synthetic readings` | Missing traces cannot produce complete cost or token totals. |
 | `Session usage > counts Codex prompts and tool errors once` | Codex rollout tool calls use their linked result. Hook copies do not add calls. |
+| `Codex shell commands > reads the command from the JSON arguments of each shell tool` | `{"command":["bash","-lc",x]}`, `{"cmd":x}`, plain lines and JSON cut short by the digest all give the shell line. |
+| `Codex shell commands > maps shell calls to run steps with the same chain splitting and noise rules` | Codex shell calls become `run …` steps like Claude's Bash; `sed -n`, `cat` and `rg` are noise. |
+| `Codex apply_patch > lists the files a patch names, once each` | `*** Update File:` and `*** Add File:` headers (or the digest's one-path-per-line form) give the files. |
+| `Codex apply_patch > is one edit step per file` | A patch is one `edit <path>` step per file it names. |
+| `Codex attempt digest > keeps the shell line and the patch files as the step input` | A Codex digest shows commands and edited files, counts edited files, and normalises to the same steps as Claude's. |
+| `Codex attempt digest > estimates the cost from tokens and marks it` | Without cost-state lines, a Codex attempt's cost is tokens times the price table (cached input priced apart) with `costSource: estimated`. |
+| `Codex attempt digest > gives no cost for an unknown model` | A model absent from the price table gives a null cost, never a guess. |
+| `Codex attempt digest > treats apply_patch as an edit in the friction signals` | `apply_patch` counts as an edit for redone work, per file. |
+| `pricing > finds a model by its longest listed id` | Dated and prefixed model ids find their price; unknown or missing ids find none. |
+| `pricing > prices cached input apart from the rest of the input` | Cached tokens are charged the cached rate and the rest of the input the full rate. |
 | `Attempt data > attributes categories to their evidence` | Stored analysis takes precedence. Ambiguous evidence does not produce a category. |
 | `Attempt data > measures shared traces once and omits synthetic costs` | Branch rows share the same trace readings. Repository totals count each trace once. |
 | `Thought workspace > keeps deep links and data requests under the active mount` | Both mounts give sections their own paths and send API requests to their own root. |

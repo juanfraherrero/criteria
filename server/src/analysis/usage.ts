@@ -1,3 +1,5 @@
+import { estimateCost } from './pricing.js';
+
 // Provider measurements only. Snapshot events are cumulative, and content
 // blocks can repeat the same usage. A missing reading is never a measured zero.
 export interface Reading {
@@ -20,6 +22,8 @@ export class SessionUsage {
   private snapshot: number | null = null;
   private cost: number | null = null;
   private synthetic = false;
+  private model: string | null = null;
+  private readonly codex = { input: 0, cached: 0, output: 0 };
   readonly parts = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 
   record(source: string, type: string, data: unknown) {
@@ -54,6 +58,10 @@ export class SessionUsage {
     }
     if (source !== 'codex.rollout') return;
     const payload = object(line.payload);
+    if (type === 'token_usage_record' || type === 'turn_context') {
+      const m = payload.model;
+      if (typeof m === 'string' && m) this.model = m;
+    }
     if (type === 'event_msg' && payload.type === 'token_count') {
       const total = object(object(payload.info).total_token_usage).total_tokens;
       if (integer(total)) this.snapshot = Math.max(this.snapshot ?? 0, total);
@@ -75,6 +83,18 @@ export class SessionUsage {
     this.parts.output += count(u.output_tokens);
     this.parts.cacheRead += count(u.cached_input_tokens);
     this.parts.cacheWrite += count(u.cache_write_input_tokens);
+    this.codex.input += count(u.input_tokens);
+    this.codex.cached += count(u.cached_input_tokens);
+    this.codex.output += count(u.output_tokens);
+  }
+
+  // Codex reports tokens, never dollars: an ESTIMATE from the price table
+  // (pricing.ts). Null without Codex usage, with an unknown model or when
+  // the session is synthetic.
+  estimatedCost(): number | null {
+    if (this.synthetic || this.codex.input + this.codex.output === 0)
+      return null;
+    return estimateCost(this.model, this.codex);
   }
 
   reading(): Reading {
