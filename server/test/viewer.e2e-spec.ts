@@ -103,7 +103,7 @@ describe('Viewer (e2e)', () => {
     cookie = set.split(';')[0];
   });
 
-  it('shows the demo view: repos, replays with their sessions, features and insights', async () => {
+  it('shows the demo view: repos, replays with their sessions and evaluation, the player, features and insights', async () => {
     const repo = `acme/viewer-${randomUUID().slice(0, 8)}`;
     const run = (side: 'with' | 'without', n: number, cost: number) => ({
       task: '4',
@@ -116,6 +116,16 @@ describe('Viewer (e2e)', () => {
       durationS: 30,
       checkPassed: true,
       patchLines: 100,
+      ...(side === 'with'
+        ? {
+            evaluation: {
+              hiddenPassed: 4,
+              hiddenTotal: 4,
+              testsRun: true,
+              judge: 'win' as const,
+            },
+          }
+        : {}),
     });
     const upload = {
       repo,
@@ -156,7 +166,24 @@ describe('Viewer (e2e)', () => {
       model: 'claude-sonnet-5-5',
       costUsd: 0.2,
       session: { agent: 'claude', externalId: session },
+      evaluation: {
+        hiddenPassed: 4,
+        hiddenTotal: 4,
+        testsRun: true,
+        judge: 'win',
+      },
     });
+    // The player: the run's session as a timeline, behind the UI session.
+    const play = `/ui/api/sessions/${withRun.session.id}/playback`;
+    await server().get(play).expect(401);
+    const pb = await server().get(play).set('Cookie', cookie).expect(200);
+    expect(pb.body.lines).toEqual([
+      expect.objectContaining({ kind: 'text', text: 'the total is 21', t: 0 }),
+    ]);
+    await server()
+      .get(`/ui/api/sessions/${randomUUID()}/playback`)
+      .set('Cookie', cookie)
+      .expect(404);
     for (const path of ['features', 'insights']) {
       const res = await server()
         .get(`/ui/api/${path}?repo=${repo}`)

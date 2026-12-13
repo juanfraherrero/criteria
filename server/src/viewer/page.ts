@@ -99,9 +99,40 @@ table.grid tr.pr td { background: var(--bg); font-weight: 600; }
 .delta { font-weight: 700; }
 .delta.good { color: var(--user); } .delta.bad { color: #c0392b; }
 .runs { display: flex; flex-wrap: wrap; gap: 4px; }
+#player { position: fixed; inset: 0; z-index: 10; background: #0b0d12; color: #d7dae0; display: grid; grid-template-rows: auto 1fr auto; font: 13px/1.45 var(--mono); }
+#player .ctl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px; border-bottom: 1px solid #222734; font-family: -apple-system, "Segoe UI", Inter, system-ui, sans-serif; }
+#player .ctl .ttl { font-weight: 600; margin-right: 6px; }
+#player .ctl .pr { color: #8f98a8; font-size: 12px; flex: 1 1 260px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#player button, #player select { background: #161a22; color: #d7dae0; border: 1px solid #2b3240; border-radius: 5px; padding: 4px 9px; cursor: pointer; font: 12px -apple-system, system-ui, sans-serif; }
+#player button.on { background: #2b3a66; border-color: #4a63b8; }
+#player .panes { display: grid; grid-template-columns: 1fr 1fr; min-height: 0; }
+#player .pane { display: grid; grid-template-rows: auto 1fr auto; min-height: 0; min-width: 0; border-right: 1px solid #222734; }
+#player .pane:last-child { border-right: 0; }
+#player .pane .head { padding: 4px 10px; background: #161a22; color: #8f98a8; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#player .pane .head b { color: #d7dae0; }
+#player .pane.with .head b { color: #7ee2b8; }
+#player .term { overflow: auto; padding: 8px 10px 20px; white-space: pre-wrap; overflow-wrap: anywhere; }
+#player .status { display: flex; gap: 14px; flex-wrap: wrap; padding: 3px 10px; background: #1f6f43; color: #e9fff3; font-size: 12px; font-variant-numeric: tabular-nums; }
+#player .pane:not(.with) .status { background: #3a3f4b; }
+#player .ln { margin: 1px 0; }
+#player .ln .ts { color: #59606e; margin-right: 8px; }
+#player .k-prompt { color: #7ee2b8; font-weight: 600; }
+#player .k-advice { color: #ffd479; background: rgba(255, 212, 121, .08); border-left: 3px solid #ffd479; padding: 4px 8px; margin: 4px 0; }
+#player .k-tool { color: #7cc4ff; }
+#player .k-result { color: #7b8394; }
+#player .k-fail { color: #ff7b7b; }
+#player .k-text { color: #e8e9ec; }
+#player .sub { opacity: .75; }
+#player .outcome { margin-top: 12px; border: 1px solid #2b3240; border-radius: 6px; padding: 8px 10px; display: grid; gap: 3px; background: #121620; }
+#player .outcome .h { color: #8f98a8; text-transform: uppercase; font-size: 11px; letter-spacing: .05em; }
+#player .good { color: #7ee2b8; } #player .bad { color: #ff7b7b; } #player .meh { color: #ffd479; }
+#player .sum { display: flex; flex-wrap: wrap; gap: 18px; padding: 8px 12px; border-top: 1px solid #222734; font-size: 13px; min-height: 36px; align-items: center; }
+#player .sum .lbl { color: #8f98a8; }
 pre.raw { grid-column: 1 / -1; margin: 4px 0 8px; padding: 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; font: 12px/1.4 var(--mono); overflow: auto; max-height: 420px; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 760px) {
   main { grid-template-columns: 1fr; grid-template-rows: 38vh 1fr; }
+  #player .panes { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+  #player .pane { border-right: 0; border-bottom: 1px solid #222734; }
   #sessions { border-right: 0; border-bottom: 1px solid var(--line); }
   .ev { grid-template-columns: 64px 1fr; }
   .ev .lane, .ev .role { display: none; }
@@ -134,6 +165,7 @@ pre.raw { grid-column: 1 / -1; margin: 4px 0 8px; padding: 10px; background: var
     </section>
   </main>
 </div>
+<section id="player" class="hidden" aria-label="Side-by-side replay"></section>
 <script nonce="${nonce}">
 (() => {
   const $ = (id) => document.getElementById(id);
@@ -301,6 +333,11 @@ pre.raw { grid-column: 1 / -1; margin: 4px 0 8px; padding: 10px; background: var
       const tr = el('tr');
       cell(tr, rs[0].experiment + ' · ' + rs[0].model);
       const task = el('div'); task.append(el('div', null, '#' + rs[0].task), el('div', 'k', rs[0].prompt)); task.lastChild.style.color = 'var(--muted)'; task.lastChild.style.fontSize = '12px';
+      if (side('without').some((r) => r.session) && side('with').some((r) => r.session)) {
+        const play = el('button', 'btn', '▶ Side by side'); play.type = 'button'; play.style.marginTop = '6px'; play.style.fontSize = '12px';
+        play.addEventListener('click', () => openPlayer(rs));
+        task.append(play);
+      }
       cell(tr, task);
       cell(tr, usd(wo.cost) + ' · ' + (wo.turns ?? '–') + ' turns · ' + wo.passed + '/' + wo.n + ' done', 'num');
       cell(tr, usd(wi.cost) + ' · ' + (wi.turns ?? '–') + ' turns · ' + wi.passed + '/' + wi.n + ' done', 'num');
@@ -373,6 +410,115 @@ pre.raw { grid-column: 1 / -1; margin: 4px 0 8px; padding: 10px; background: var
     }
     const w = el('div', 'wrap'); w.append(t); out.push(w);
     return out;
+  }
+
+  // ---- The side-by-side player: two sessions replayed on one clock ----
+  let raf = null;
+  const mmss = (ms) => { const s = Math.floor(ms / 1000); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+  const pct = (a, b) => a == null || b == null || !a ? null : Math.round((b - a) / a * 100);
+  function closePlayer() { if (raf) cancelAnimationFrame(raf); raf = null; $('player').classList.add('hidden'); $('player').replaceChildren(); }
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('player').classList.contains('hidden')) closePlayer(); });
+
+  function openPlayer(rs) {
+    const runs = { without: rs.filter((r) => r.side === 'without' && r.session), with: rs.filter((r) => r.side === 'with' && r.session) };
+    const root = $('player');
+    root.classList.remove('hidden');
+    const ctl = el('div', 'ctl');
+    ctl.append(el('span', 'ttl', '#' + rs[0].task), el('span', 'pr', rs[0].prompt));
+    const picks = {};
+    for (const side of ['without', 'with']) {
+      const s = el('select'); s.title = side === 'with' ? 'Run with thought' : 'Run without thought';
+      for (const r of runs[side]) { const o = el('option', null, (side === 'with' ? 'with ' : 'w/o ') + r.run); o.value = String(r.run); s.append(o); }
+      s.addEventListener('change', load);
+      picks[side] = s; ctl.append(s);
+    }
+    let speed = 1, playing = true, now = 0, last = null, panes = [];
+    const speedBtns = [1, 4, 16].map((x) => { const b = el('button', x === 1 ? 'on' : '', x + '×'); b.type = 'button'; b.addEventListener('click', () => { speed = x; speedBtns.forEach((y) => y.classList.toggle('on', y === b)); }); return b; });
+    const pause = el('button', null, 'Pause'); pause.type = 'button';
+    pause.addEventListener('click', () => { playing = !playing; pause.textContent = playing ? 'Pause' : 'Play'; last = null; });
+    const again = el('button', null, 'Restart'); again.type = 'button'; again.addEventListener('click', () => { now = 0; panes.forEach(reset); playing = true; pause.textContent = 'Pause'; });
+    const close = el('button', null, 'Close ✕'); close.type = 'button'; close.addEventListener('click', closePlayer);
+    ctl.append(...speedBtns, pause, again, close);
+    const grid = el('div', 'panes');
+    const sum = el('div', 'sum', 'Loading the two sessions…');
+    root.replaceChildren(ctl, grid, sum);
+
+    function reset(p) { p.shown = 0; p.term.replaceChildren(); p.done = false; }
+    async function load() {
+      if (raf) cancelAnimationFrame(raf);
+      grid.replaceChildren(); sum.textContent = 'Loading the two sessions…';
+      const chosen = ['without', 'with'].map((side) => runs[side].find((r) => String(r.run) === picks[side].value) || runs[side][0]);
+      let data;
+      try { data = await Promise.all(chosen.map((r) => api('/ui/api/sessions/' + r.session.id + '/playback'))); }
+      catch (err) { sum.textContent = 'Could not load a session (' + err.message + ').'; return; }
+      panes = chosen.map((r, i) => {
+        const pb = data[i];
+        const pane = el('div', 'pane ' + r.side);
+        const head = el('div', 'head');
+        head.append(el('b', null, r.side === 'with' ? 'with thought' : 'without thought'), document.createTextNode(' · run ' + r.run + ' · ' + r.model));
+        const term = el('div', 'term'), status = el('div', 'status');
+        pane.append(head, term, status); grid.append(pane);
+        const cost = pb.costUsd ?? r.costUsd;
+        return { r, pb, term, status, cost, shown: 0, done: false };
+      });
+      now = 0; last = null; playing = true; pause.textContent = 'Pause';
+      raf = requestAnimationFrame(frame);
+    }
+
+    function line(p, l) {
+      const kind = l.kind === 'result' && l.ok === false ? 'fail' : l.kind;
+      const d = el('div', 'ln k-' + kind + (l.subagent ? ' sub' : ''));
+      d.append(el('span', 'ts', mmss(l.t)));
+      const mark = { prompt: '❯ ', advice: '', tool: '● ', result: '  ⎿ ', fail: '  ✗ ', text: '' }[kind];
+      d.append(document.createTextNode((l.subagent ? '↳ ' : '') + mark + l.text));
+      return d;
+    }
+
+    function outcome(p) {
+      const r = p.r, ev = r.evaluation || {};
+      const box = el('div', 'outcome');
+      box.append(el('div', 'h', 'Outcome'));
+      const row = (label, text, cls) => { const d = el('div'); d.append(document.createTextNode(label + ' '), el('span', cls, text)); box.append(d); };
+      row('make check', r.checkPassed ? '✓ passed' : '✗ failed', r.checkPassed ? 'good' : 'bad');
+      if (ev.hiddenTotal) row('hidden acceptance tests', ev.hiddenPassed + '/' + ev.hiddenTotal, ev.hiddenPassed === ev.hiddenTotal ? 'good' : 'meh');
+      if (ev.testsRun != null) row('its tests run in make check', ev.testsRun ? '✓ yes' : '✗ no (written where make check never looks)', ev.testsRun ? 'good' : 'bad');
+      if (ev.judge) row('blind judge', ev.judge === 'win' ? '✓ preferred' : ev.judge === 'loss' ? '✗ not preferred' : '= tie', ev.judge === 'win' ? 'good' : ev.judge === 'loss' ? 'bad' : 'meh');
+      if (ev.judgeReason) { const q = el('div', 'k-result', '“' + ev.judgeReason + '”'); box.append(q); }
+      row('patch', r.patchLines + ' lines' + (ev.files ? ' · ' + ev.files.join(', ') : ''), '');
+      row('cost · time · turns', usd(p.cost) + ' · ' + mmss(p.pb.durationMs) + ' · ' + (r.turns ?? '–'), '');
+      return box;
+    }
+
+    function frame(ts) {
+      if (last != null && playing) now += (ts - last) * speed;
+      last = ts;
+      for (const p of panes) {
+        const lines = p.pb.lines;
+        let added = false;
+        while (p.shown < lines.length && lines[p.shown].t <= now) { p.term.append(line(p, lines[p.shown])); p.shown++; added = true; }
+        const t = Math.min(now, p.pb.durationMs);
+        const tok = p.shown ? lines[p.shown - 1].tokens : 0;
+        const est = p.cost != null && p.pb.tokens ? p.cost * tok / p.pb.tokens : null;
+        if (!p.done && now >= p.pb.durationMs) { p.done = true; p.term.append(outcome(p)); added = true; }
+        const tools = lines.slice(0, p.shown).filter((l) => l.kind === 'tool').length;
+        p.status.replaceChildren(el('span', null, '⏱ ' + mmss(t)), el('span', null, tools + ' tool calls'), el('span', null, (p.done ? '' : '≈ ') + usd(p.done ? p.cost : est)), el('span', null, p.done ? '✓ done' : '● running'));
+        if (added) p.term.scrollTop = p.term.scrollHeight;
+      }
+      const [a, b] = panes;
+      if (a && b) {
+        sum.replaceChildren();
+        const item = (label, x, y, fmt) => { const d = pct(x, y); const s = el('span'); s.append(el('span', 'lbl', label + ' '), document.createTextNode(fmt(x) + ' → ' + fmt(y) + ' '), el('b', d == null ? '' : d <= 0 ? 'good' : 'bad', d == null ? '' : (d > 0 ? '+' : '') + d + '%')); return s; };
+        if (a.done && b.done) {
+          const ta = a.pb.lines.filter((l) => l.kind === 'tool').length, tb = b.pb.lines.filter((l) => l.kind === 'tool').length;
+          sum.append(el('span', 'lbl', 'without → with thought:'), item('cost', a.cost, b.cost, usd), item('time', a.pb.durationMs, b.pb.durationMs, mmss), item('tool calls', ta, tb, String));
+        } else sum.append(el('span', 'lbl', 'Replaying at ' + speed + '× · ' + mmss(now)));
+      }
+      if (!(panes.every((p) => p.done) && now > Math.max(...panes.map((p) => p.pb.durationMs)) + 500)) raf = requestAnimationFrame(frame);
+      else raf = requestAnimationFrame(idle);
+    }
+    // Finished: wait for Restart (which sets now back to 0) without busy work.
+    function idle(ts) { last = ts; if (now === 0) raf = requestAnimationFrame(frame); else raf = requestAnimationFrame(idle); }
+    load();
   }
 
   async function tick() {

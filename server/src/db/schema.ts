@@ -313,6 +313,9 @@ export const replayRuns = pgTable(
     durationS: doublePrecision('duration_s'),
     checkPassed: boolean('check_passed').notNull(),
     patchLines: integer('patch_lines').notNull(),
+    // How good the result is, beyond make check: hidden acceptance tests,
+    // whether the agent's tests run, a blind judge's verdict (all optional).
+    evaluation: jsonb('evaluation'),
     createdAt: createdAt(),
   },
   (t) => [

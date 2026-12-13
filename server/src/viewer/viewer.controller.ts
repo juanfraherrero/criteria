@@ -124,6 +124,11 @@ export class ViewerApiController {
     return this.viewer.events(id, q.after, q.limit);
   }
 
+  @Get('sessions/:id/playback')
+  playback(@Param('id', { schema: uuidParam }) id: string) {
+    return this.viewer.playback(id);
+  }
+
   @Get('repos')
   repos() {
     return this.viewer.repos();

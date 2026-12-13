@@ -160,6 +160,13 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `conversationEvents > shows each reply once for both agents and keeps Stop-only replies` | The same rule matches copies across formats and retains each turn and the full timeline. |
 | `conversationEvents > keeps separate lanes, repeated messages and replies with identical previews` | Distinct speakers, occurrences and full reply texts survive filtering. |
 
+### Server unit: `server/src/viewer/playback.spec.ts` (the side-by-side player's timeline)
+
+| Test | Guarantees |
+|---|---|
+| `playback > turns a session into timed lines: prompt, advice, tool calls, results, text, cost` | Each line is timed from the transcript's own timestamps, the `[thought]` advice shows as its own line, failed results are marked, a message repeated per content block counts its tokens once, and the session's reported cost comes along. |
+| `playback > marks subagent lines and ignores events that are not transcript lines` | Subagent steps are marked; hook events don't enter the timeline. |
+
 ### Server unit: `server/src/viewer/summarize.spec.ts` (one line per event)
 
 | Test | Guarantees |
@@ -309,7 +316,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 
 | Test | Guarantees |
 |---|---|
-| `Viewer (e2e) > shows the demo view: repos, replays with their sessions, features and insights` | `POST /v1/analysis/replays` needs the ingest token and replaces on re-upload; behind the UI session, the repo is listed and its replays come with their session; features and insights answer; a bad repo is a 400. |
+| `Viewer (e2e) > shows the demo view: repos, replays with their sessions and evaluation, the player, features and insights` | `POST /v1/analysis/replays` needs the ingest token and replaces on re-upload; behind the UI session, the repo is listed and its replays come with their session and evaluation (hidden tests, tests run, judge); a run's session plays back as a timeline (401 without a session, 404 for an unknown one); features and insights answer; a bad repo is a 400. |
 | `Viewer (e2e) > serves the page with a strict, nonce-based CSP` | `/ui` is HTML with `default-src 'none'` and a per-request script nonce that matches the page. |
 | `Viewer (e2e) > keeps the API closed without a session, and refuses a wrong password` | No cookie: 401; wrong password: 401; no password: 400. |
 | `Viewer (e2e) > signs in with the master password: an HttpOnly, SameSite=Strict cookie` | The right password sets the session cookie, `HttpOnly` and `SameSite=Strict`. |
