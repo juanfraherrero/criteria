@@ -92,6 +92,10 @@ describe('Viewer (e2e)', () => {
     await server().get('/ui/api/sessions').expect(401);
     await server().post('/ui/login').send({ password: 'wrong' }).expect(401);
     await server().post('/ui/login').send({}).expect(400);
+    await server()
+      .post('/ui/login')
+      .send({ password, rememberMe: 'true' })
+      .expect(400);
   });
 
   it('signs in with the master password: an HttpOnly, SameSite=Strict cookie', async () => {
@@ -100,7 +104,24 @@ describe('Viewer (e2e)', () => {
     expect(set).toMatch(/thought_ui=[^;]+/);
     expect(set).toContain('HttpOnly');
     expect(set).toContain('SameSite=Strict');
+    expect(set).toContain('Max-Age=43200;');
     cookie = set.split(';')[0];
+  });
+
+  it('remembers the viewer for 30 days when requested', async () => {
+    const res = await server()
+      .post('/ui/login')
+      .send({ password, rememberMe: true })
+      .expect(204);
+    const set = String(res.headers['set-cookie']);
+    expect(set).toContain('Max-Age=2592000;');
+    expect(set).toContain('Path=/ui;');
+    expect(set).toContain('HttpOnly');
+    expect(set).toContain('SameSite=Strict');
+    await server()
+      .get('/ui/api/sessions')
+      .set('Cookie', set.split(';')[0])
+      .expect(200);
   });
 
   it('shows the demo view: repos, replays with their sessions and evaluation, the player, features and insights', async () => {

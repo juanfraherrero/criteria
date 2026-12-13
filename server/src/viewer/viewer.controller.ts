@@ -21,7 +21,6 @@ import { ENV, type Env } from '../env/env.js';
 import {
   LoginLimiter,
   SESSION_COOKIE,
-  SESSION_TTL_MS,
   issueSession,
   verifyPassword,
 } from './auth.js';
@@ -90,11 +89,12 @@ export class ViewerController {
       throw new UnauthorizedException('Wrong password');
     }
     limiter.reset(ip);
-    res.cookie(SESSION_COOKIE, issueSession(secret), {
+    const { token, maxAge } = issueSession(secret, body.rememberMe);
+    res.cookie(SESSION_COOKIE, token, {
       httpOnly: true,
       sameSite: 'strict',
       path: '/ui',
-      maxAge: SESSION_TTL_MS,
+      maxAge,
     });
   }
 

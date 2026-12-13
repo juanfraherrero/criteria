@@ -145,8 +145,10 @@ echo "$PASSWORD"   # save it now
 
 - A new password: replace both lines in `.env` the same way and restart
   `api`. A new `THOUGHT_UI_SESSION_SECRET` signs everyone out.
-- Sign-in sets an `HttpOnly`, `SameSite=Strict` cookie for 12 hours. Five
-  wrong passwords from one address lock it out for 15 minutes.
+- Sign-in sets an `HttpOnly`, `SameSite=Strict` cookie for 12 hours by default.
+  With `rememberMe: true`, the cookie and its signed session expire after 30 days.
+  Sign-out clears the cookie in that browser. Five wrong passwords from one
+  address lock it out for 15 minutes.
 - Without TLS the password and the cookie travel in the clear, like
   everything else on the test server.
 

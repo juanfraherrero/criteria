@@ -149,7 +149,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | Test | Guarantees |
 |---|---|
 | `master password > verifies the right password against its hash and refuses others` | The master password is checked against its scrypt hash; a near miss or a malformed hash is refused; the hash has no `$` (safe in `.env` and compose). |
-| `viewer session > accepts a cookie it signed until it expires` | A session cookie is valid until its 12 hours are up. |
+| `viewer session > accepts a cookie it signed until it expires` | The signed expiry matches the cookie lifetime of 12 hours or 30 days. |
 | `viewer session > refuses a cookie signed with another secret, tampered with, or missing` | A forged, extended or missing cookie doesn't open the viewer. |
 | `LoginLimiter > blocks an address after 5 failures, until the window passes` | Five wrong passwords lock one address out for the window; others aren't affected. |
 
@@ -325,7 +325,8 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `Viewer (e2e) > shows the demo view: repos, replays with their sessions and evaluation, the player, features and insights` | `POST /v1/analysis/replays` needs the ingest token and replaces on re-upload; behind the UI session, the repo is listed and its replays come with their session and evaluation (hidden tests, tests run, judge); a run's session plays back as a timeline (401 without a session, 404 for an unknown one); features and insights answer; a bad repo is a 400. |
 | `Viewer (e2e) > serves the page with a strict, nonce-based CSP` | `/ui` is HTML with `default-src 'none'` and a per-request script nonce that matches the page. |
 | `Viewer (e2e) > keeps the API closed without a session, and refuses a wrong password` | No cookie: 401; wrong password: 401; no password: 400. |
-| `Viewer (e2e) > signs in with the master password: an HttpOnly, SameSite=Strict cookie` | The right password sets the session cookie, `HttpOnly` and `SameSite=Strict`. |
+| `Viewer (e2e) > signs in with the master password: an HttpOnly, SameSite=Strict cookie` | The right password sets a 12-hour session cookie with `HttpOnly` and `SameSite=Strict`. |
+| `Viewer (e2e) > remembers the viewer for 30 days when requested` | With `rememberMe: true`, the same cookie protections apply for 30 days and the API accepts the session. |
 | `Viewer (e2e) > lists the session with its first prompt` | Sessions list with agent, host, event count and first prompt. |
 | `Viewer (e2e) > returns a session’s events after a seq, summarized, so the page polls only what is new` | Events come summarized and in order; `after=<last seq>` returns only new ones; a bad session ID is 400. |
 | `Viewer (e2e) > returns one event’s raw payload, and 404 for one that does not exist` | Clicking an event loads its raw JSON; a missing one is 404. |

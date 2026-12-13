@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 export const loginSchema = z.strictObject({
   password: z.string().min(1).max(512),
+  rememberMe: z.boolean().optional(),
 });
 export type Login = z.infer<typeof loginSchema>;
 
