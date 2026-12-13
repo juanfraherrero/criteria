@@ -53,8 +53,6 @@ export function heading(title: string, subtitle: string) {
   );
 }
 
-export const featureUrl = (code: string) => '#/features/' + code;
-
 export function metric(label: string, value: string) {
   return el('div', 'metric', el('dt', '', label), el('dd', '', value));
 }

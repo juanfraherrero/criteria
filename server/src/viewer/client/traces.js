@@ -124,11 +124,22 @@ export function createTraces(
     const s = active.session;
     const info = el('div', 'session-info');
     const heading = el('h2', '', agentName(s));
-    const id = el('details', 'session-id');
-    id.append(
-      el('summary', '', s.externalId.slice(0, 8)),
+    const showId = el(
+      'button',
+      'picker-trigger',
+      s.externalId.slice(0, 8),
+      icon('picker'),
+    );
+    showId.setAttribute('aria-label', 'Show session ID');
+    const sessionId = el(
+      'div',
+      'picker-menu',
+      el('p', '', 'Session ID'),
       el('code', '', s.externalId),
     );
+    sessionId.popover = 'auto';
+    showId.popoverTargetElement = sessionId;
+    const id = el('div', 'picker session-id', showId, sessionId);
     const title = el('div', 'title');
     title.append(heading, id);
     info.append(title, el('p', 'caption', metadata(s)));
@@ -139,15 +150,10 @@ export function createTraces(
       'Turns',
       'All events',
     ].entries()) {
-      const button = el('button', '', label);
-      button.setAttribute('aria-pressed', mode === i);
-      button.onclick = () => {
-        mode = i;
-        for (const choice of modes.children)
-          choice.setAttribute('aria-pressed', choice === button);
-        renderEvents(active, true);
-      };
-      modes.append(button);
+      const tab = el('a', mode === i ? 'selected' : '', label);
+      tab.href = runUrl(s) + ['', '/turns', '/events'][i];
+      if (mode === i) tab.setAttribute('aria-current', 'page');
+      modes.append(tab);
     }
     $('bar').replaceChildren(info, modes);
   }
@@ -243,14 +249,11 @@ export function createTraces(
     const follow =
       !reset && tl.scrollHeight - tl.scrollTop - tl.clientHeight < 60;
     if (mode === 1) {
-      const previous = !reset && tl.querySelector('.turn-select')?.value;
+      const previous = reset
+        ? undefined
+        : tl.querySelector('.turn-select')?.dataset.value;
       const activity = !reset && tl.querySelector('.run-activity')?.open;
-      tl.replaceChildren(turns(state.events));
-      const pick = tl.querySelector('.turn-select');
-      if (pick && previous) {
-        pick.value = previous;
-        pick.dispatchEvent(new Event('change'));
-      }
+      tl.replaceChildren(turns(state.events, previous));
       if (activity && tl.querySelector('.run-activity'))
         tl.querySelector('.run-activity').open = true;
       if (reset) tl.scrollTop = 0;
@@ -325,15 +328,21 @@ export function createTraces(
   $('filter').oninput = listSessions;
   return {
     clear: clearTraces,
-    show(recent, session) {
+    show(recent, session, section) {
       sessions = recent;
       listSessions();
-      if (session) select(session);
-      else if (mobile.matches) {
+      mode = section === 'turns' ? 1 : section === 'events' ? 2 : 0;
+      if (session || (!mobile.matches && sessions.length)) {
+        const chosen = session ?? sessions[0];
+        if (active?.session.id === chosen.id) {
+          sessionHeader();
+          renderEvents(active, true);
+        }
+        select(chosen);
+      } else if (mobile.matches) {
         $('traces').classList.remove('reading');
         ($('sessions').querySelector('[aria-current]') || $('filter')).focus();
-      } else if (!active && sessions.length) select(sessions[0]);
-      else if (!sessions.length)
+      } else if (!sessions.length)
         $('timeline').replaceChildren(
           el('p', 'empty', 'New sessions will appear here.'),
         );

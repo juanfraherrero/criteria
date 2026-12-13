@@ -1,3 +1,5 @@
+import { picker } from './picker.js';
+import { featureUrl, runUrl, insightsUrl } from './routes.js';
 import {
   ArrowUpRight,
   ChevronRight,
@@ -12,8 +14,8 @@ import {
   type IconNode,
 } from 'lucide';
 import type { Attempt, Feature, Workspace } from '../src/criteria/workspace.js';
-import { amount, el, featureUrl, icon, link } from './ui.js';
-import { runUrl, categoryLabel } from './model.js';
+import { amount, el, icon, link } from './ui.js';
+import { categoryLabel } from './model.js';
 import './attempts.css';
 
 const number = (v?: number | null) =>
@@ -129,7 +131,7 @@ function usageInfo(
   if (!cost.count && !tokens.count && other)
     box.append(
       link(
-        '#/insights?tab=attempts&repo=' + encodeURIComponent(other.repo),
+        insightsUrl('attempts', other.repo),
         'usage-example',
         'See recorded usage in ' + other.repo.split('/').at(-1),
         icon(ArrowUpRight),
@@ -341,8 +343,6 @@ export function attemptsView(
   );
   if (!current || attempts.length > 1) page.append(stats);
   page.append(usageInfo(ws, attempts, data));
-  const sort = el('select', '');
-  sort.setAttribute('aria-label', 'Sort attempts');
   const sorts = new Map<string, (a: Attempt) => number>([
     ['Pull request', (a) => -(a.pr?.number ?? Infinity)],
     ['Most tool calls', (a) => a.metrics?.toolCalls ?? -1],
@@ -353,15 +353,25 @@ export function attemptsView(
   if (cost.count) sorts.set('Highest cost', (a) => a.metrics?.costUsd ?? -1);
   if (tokens.count)
     sorts.set('Most tokens', (a) => a.metrics?.tokens?.total ?? -1);
-  for (const key of sorts.keys()) sort.add(new Option(key, key));
-  const filter = el('select', '');
-  filter.setAttribute('aria-label', 'Filter by category');
-  filter.add(new Option('All categories', ''));
-  for (const label of [...new Set(attempts.map(category))].sort())
-    filter.add(new Option(label, label));
+  const sort = picker(
+    'Sort attempts',
+    [...sorts.keys()].map((label) => ({ value: label, label })),
+    'Pull request',
+    draw,
+  );
+  const categories = [...new Set(attempts.map(category))].sort();
+  const filter = picker(
+    'Filter by category',
+    [
+      { label: 'All categories', value: '' },
+      ...categories.map((label) => ({ label, value: label })),
+    ],
+    '',
+    draw,
+  );
   const title = el('h2', '', 'Attempts');
   const controls = el('div', 'attempt-controls', title);
-  if (filter.options.length > 2) controls.append(filter);
+  if (categories.length > 1) controls.append(filter);
   if (attempts.length > 1) controls.append(sort);
   const list = el('div', 'attempt-list');
   list.classList.toggle('has-cost', !!cost.count);
@@ -396,16 +406,20 @@ export function attemptsView(
     ].map((label) => el('span', '', label)),
   );
   function draw() {
-    const by = sorts.get(sort.value)!;
+    const by = sorts.get(sort.dataset.value!)!;
     const matches = entries
-      .filter(({ a }) => !filter.value || category(a) === filter.value)
+      .filter(
+        ({ a }) =>
+          !filter.dataset.value || category(a) === filter.dataset.value,
+      )
       .sort((l, r) => by(r.a) - by(l.a));
     title.textContent =
       'Attempts' +
-      (filter.value ? ' · ' + matches.length + ' of ' + attempts.length : '');
+      (filter.dataset.value
+        ? ' · ' + matches.length + ' of ' + attempts.length
+        : '');
     list.replaceChildren(head, ...matches.map((m) => m.details));
   }
-  filter.onchange = sort.onchange = draw;
   draw();
   if (!current || attempts.length > 1) page.append(controls);
   page.append(list);

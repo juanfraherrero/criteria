@@ -55,7 +55,26 @@ export class ViewerController {
     return { hash, secret };
   }
 
-  @Get()
+  @Get([
+    '',
+    'features',
+    'features/:code',
+    'features/:code/insights',
+    'features/:code/attempts',
+    'features/:code/replays',
+    'features/:code/contributors',
+    'features/:code/contributors/traces',
+    'traces',
+    'traces/:id',
+    'traces/:id/turns',
+    'traces/:id/events',
+    'insights',
+    'insights/attempts',
+    'insights/replays',
+    'board',
+    'compare',
+    'compare/:left/:right',
+  ])
   index(@Res() res: Response): void {
     this.enabled();
     const nonce = randomBytes(16).toString('base64');

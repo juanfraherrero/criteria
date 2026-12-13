@@ -1,19 +1,16 @@
 :root { --ok:#15713c; }
 @media(prefers-color-scheme:dark) { :root { --ok:#62c888; } }
-:where(#traces,.analysis,#player) :is(button,select,input) { min-width:0; color:inherit; }
+:where(#traces,.analysis,#player) :is(button,input) { min-width:0; color:inherit; }
 :where(#traces,.analysis,#player) :where(button:not(.step-button)) { background:none; padding:0; border:0; }
 :where(#traces,.analysis,#player) button:disabled { opacity:.55; cursor:default; }
 #live { margin-left:auto; display:flex; align-items:center; gap:7px; color:var(--muted); font-size:13px; }
 #live::before { content:""; width:7px; height:7px; border-radius:50%; background:currentColor; }
 #live.online::before { background:#21a45d; }
 
- .analysis select,#player select,.btn,#player button { display:inline-flex; align-items:center; gap:6px; background:var(--surface); border:1px solid var(--outline); border-radius:7px; padding:6px 11px; font-weight:500; font-size:13px; line-height:20px; }
-.btn:hover,.analysis select:hover,#player select:hover,#player button:hover { background:var(--subtle); }
+.btn,#player button:where(:not(.picker button)) { display:inline-flex; align-items:center; gap:6px; background:var(--surface); border:1px solid var(--outline); border-radius:7px; padding:6px 11px; font-weight:500; font-size:13px; line-height:20px; }
+.btn:hover,#player button:where(:not(.picker button)):hover { background:var(--subtle); }
 #player button[aria-pressed=true] { background:var(--text); color:var(--surface); border-color:var(--text); }
 
-#traces .segmented button { white-space:nowrap; color:var(--muted); border-radius:6px; padding:5px 12px; font-size:13px; font-weight:500; }
-#traces .segmented button:hover { color:var(--text); }
-#traces .segmented [aria-pressed=true] { color:var(--text); background:var(--surface); box-shadow:0 1px 3px #0002,0 0 0 1px #00000005; }
 :is(#traces,.analysis) .empty { color:var(--muted); text-align:center; padding:48px 16px; }
 #traces .caption,.analysis .sub { color:var(--muted); font-size:13px; line-height:1.55; }
 #traces :is(time,pre,code) { font:12px/1.6 var(--mono); }
@@ -45,9 +42,9 @@ aside h1 { font-size:20px; letter-spacing:-.035em; display:flex; align-items:cen
 .session-info { min-width:0; }
 .title { display:flex; gap:10px; align-items:center; margin-bottom:4px; }
 .title h2 { font-size:24px; line-height:32px; }
-.session-id { min-width:0; position:relative; }
-.session-id summary { font:12px/20px var(--mono); background:var(--subtle); color:var(--muted); padding:1px 7px; border-radius:5px; }
-.session-id code { position:absolute; top:28px; left:0; z-index:1; background:var(--surface); border:1px solid var(--line); padding:8px; border-radius:6px; width:max-content; max-width:min(50vw,360px); box-shadow:0 4px 10px #0001; user-select:all; }
+.session-id { --minimum:310px; }
+.session-id .picker-trigger { font:12px/20px var(--mono); padding:4px 7px; gap:5px; min-height:30px; }
+.session-id .picker-menu code { display:block; padding:4px 9px 9px; user-select:all; overflow-wrap:anywhere; }
 #detail,.ev { overflow-wrap:anywhere; }
 #timeline { overflow:auto; border-radius:12px; background:var(--surface); border:1px solid var(--line); }
 .ev { display:grid; grid-template-columns:auto minmax(0,1fr); gap:14px; padding:20px 24px 24px; }
@@ -159,7 +156,8 @@ body:has(#player[open]) { overflow:hidden; }
 .head,.status,.sum { font-size:13px; background:var(--canvas); }
 .head { border-bottom:1px solid var(--line); gap:10px; }
 .head strong { flex:none; }
-.head select { margin-left:auto; flex:none; }
+.head .picker { margin-left:auto; flex:none; --minimum:168px; }
+.head .picker-trigger { min-height:34px; padding:5px 8px; }
 .status,.sum { border-top:1px solid var(--line); flex-wrap:wrap; }
 .status { font-size:12px; color:var(--muted); padding-block:10px; }
 .play-state { display:inline-flex; align-items:center; gap:7px; color:var(--text); font-weight:500; }
@@ -198,7 +196,7 @@ body:has(#player[open]) { overflow:hidden; }
   .pane + .pane { border-left:none; border-top:1px solid var(--outline); }
   .ctl,.head,.status,.sum,.term,.player-controls { gap:6px; padding:7px 12px; font-size:12px; }
   .status { gap:10px; }
-  #player :is(button,select),#player .restart,#player .close-player { font-size:12px; padding:5px 8px; }
+  #player button:where(:not(.picker button)),#player .restart,#player .close-player { font-size:12px; padding:5px 8px; }
   .player-controls { display:grid; grid-template-columns:auto auto minmax(0,1fr) auto; }
   #player .seek { grid-column:1/4; grid-row:1; margin:0 6px 0 0; }
   .clock { grid-area:1 / 4; text-align:right; }
@@ -217,10 +215,8 @@ body:has(#player[open]) { overflow:hidden; }
   #back { display:flex; gap:5px; align-items:center; align-self:flex-start; height:40px; font-size:13px; color:var(--muted); }
   #bar { margin-bottom:14px; }
   .title h2 { font-size:21px; }
-  .session-id code { left:auto; right:0; max-width:58vw; }
-  .session-id summary { padding:3px 6px; }
   #traces .segmented { display:flex; width:100%; }
-  #traces .segmented button { flex:1; padding:7px; }
+  #traces .segmented a { flex:1; padding:7px; }
   .ev { gap:9px; padding:14px; }
   .badge { width:26px; height:26px; margin-top:2px; }
   .byline { gap:7px; }

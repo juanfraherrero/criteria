@@ -1,8 +1,10 @@
+import { picker } from './picker.js';
+import { featureUrl, address } from './routes.js';
 import { MathUtils } from 'three';
 import type { GraphMotion } from './motion.js';
 import type { Feature, Workspace } from '../src/criteria/workspace.js';
 import { featureTraces, money, number, owners } from './model.js';
-import { el, featureUrl, heading, link } from './ui.js';
+import { el, heading, link } from './ui.js';
 
 export function compareView(
   ws: Workspace,
@@ -13,29 +15,26 @@ export function compareView(
 ) {
   const pair = [left, right];
   function selector(f: Feature, i: number) {
-    const select = el('select', 'compare-select');
-    select.setAttribute(
-      'aria-label',
+    const options = ws.features
+      .filter(
+        (candidate) =>
+          candidate.stage !== 'Unlinked' && candidate !== pair[1 - i],
+      )
+      .map((candidate) => ({
+        label: candidate.title,
+        value: candidate.code,
+        href: address(
+          'compare/' +
+            (i === 0 ? candidate : left).code +
+            '/' +
+            (i === 1 ? candidate : right).code,
+        ),
+      }));
+    return picker(
       i === 0 ? 'First feature' : 'Second feature',
+      options,
+      f.code,
     );
-    for (const candidate of ws.features.filter((f) => f.stage !== 'Unlinked')) {
-      const option = new Option(
-        candidate.title,
-        candidate.code,
-        false,
-        candidate === f,
-      );
-      option.disabled = candidate === pair[1 - i];
-      select.append(option);
-    }
-    select.onchange = () => {
-      location.hash =
-        '#/compare/' +
-        (i === 0 ? select.value : left.code) +
-        '/' +
-        (i === 1 ? select.value : right.code);
-    };
-    return select;
   }
   const cards = el(
     'div',

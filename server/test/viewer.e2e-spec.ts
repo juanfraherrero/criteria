@@ -88,8 +88,28 @@ describe('Viewer (e2e)', () => {
     const nonce = csp.match(/nonce-([^']+)/)[1];
     expect(res.text).toContain(`<script nonce="${nonce}" type="module">`);
     expect(res.text).toContain(`<style nonce="${nonce}">`);
-    expect(res.text).toContain('href="#/traces"');
-    expect(res.text).toContain('href="#/insights"');
+    expect(res.text).toContain('data-page="traces"');
+    expect(res.text).toContain('data-page="insights"');
+    expect(res.text).toContain('data:image/svg+xml,');
+    expect(res.text).toContain('noindex, nofollow');
+    for (const path of [
+      'features',
+      'features/launched',
+      'features/org~repo~pr-1/attempts',
+      'features/a/contributors/traces',
+      'insights/attempts',
+      'insights/replays',
+      'traces/' + randomUUID() + '/turns',
+      'traces',
+      'compare/a/b',
+      'board',
+    ]) {
+      await server()
+        .get('/ui/' + path)
+        .expect('Content-Type', /html/)
+        .expect(200);
+    }
+    await server().get('/ui/api/unknown').expect(404);
   });
 
   it('keeps the API closed without a session, and refuses a wrong password', async () => {

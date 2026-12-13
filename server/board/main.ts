@@ -1,4 +1,12 @@
 /// <reference types="vite/client" />
+import { picker } from './picker.js';
+import {
+  featureUrl,
+  runUrl,
+  address,
+  installNavigation,
+  route,
+} from './routes.js';
 import './style.css';
 import '../src/viewer/client/styles.css';
 import './workspace.css';
@@ -10,14 +18,14 @@ import { traceTurns } from '../src/viewer/graph.js';
 import { createTraces } from '../src/viewer/client/traces.js';
 import { createAnalysis } from '../src/viewer/client/features.js';
 import { createPlayer } from '../src/viewer/client/player.js';
-import { endpoint, read, viewerWorkspace, signIn } from './live.js';
+import { read, viewerWorkspace, signIn } from './live.js';
 import { boardView } from './board.js';
 import { compareView } from './compare.js';
 import { contributorView } from './contributors.js';
 import { traceView } from './trace.js';
 import { homeView } from './home.js';
 import { analysisView } from './analysis.js';
-import { categoryLabel, relatedFeatures, runUrl } from './model.js';
+import { categoryLabel, relatedFeatures } from './model.js';
 import { GraphMotion } from './motion.js';
 import { installSearch } from './search.js';
 import {
@@ -27,6 +35,7 @@ import {
   Bot,
   User,
   ChevronRight,
+  ChevronsUpDown,
   Terminal,
   Play,
   Pause,
@@ -39,7 +48,7 @@ import {
   Search,
   Layers,
 } from 'lucide';
-import { el, featureUrl, icon, link } from './ui.js';
+import { el, icon, link } from './ui.js';
 
 const $ = (id: string) => document.getElementById(id)!;
 const view = $('view');
@@ -50,6 +59,7 @@ const icons = {
   tool: Terminal,
   event: Activity,
   next: ChevronRight,
+  picker: ChevronsUpDown,
   play: Play,
   pause: Pause,
   restart: RotateCcw,
@@ -62,6 +72,7 @@ const icons = {
 const ui = {
   $,
   categoryLabel,
+  picker,
   el,
   icon: (key: keyof typeof icons) => icon(icons[key]),
   api: (path: string, options?: { signal?: AbortSignal }) =>
@@ -100,8 +111,13 @@ function workspace(ws: Workspace) {
         if (!features.length) box.append(el('small', '', 'No linked feature'));
         return box;
       },
-      turns: (events: EventView[]) =>
-        traceView(ws, traceTurns(events, conversationEvents(events)), motion),
+      turns: (events: EventView[], previous?: string) =>
+        traceView(
+          ws,
+          traceTurns(events, conversationEvents(events)),
+          motion,
+          previous,
+        ),
     },
     conversationEvents,
     searchSessions,
@@ -131,15 +147,19 @@ function workspace(ws: Workspace) {
     const { signal } = request;
     const lanes = view.querySelector<HTMLElement>('.lanes');
     if (lanes) boardOffset = lanes.scrollLeft;
-    const [path, query] = location.hash.slice(1).split('?');
-    const parts = (path || '/').split('/').slice(1);
-    const [page, id, child] = parts;
-    const params = new URLSearchParams(query);
+    const parts = route().split('/');
+    const [page, id, child, mode] = parts;
+    const params = new URLSearchParams(location.search);
+    const isHome = page === 'features' && (!id || id === 'launched') && !child;
     const f = ws.features.find((item) => item.code === id);
-    const root = link('#/', 'crumb', icon(ArrowLeft), 'Features');
-    const trail: HTMLElement[] = ['features', 'board', 'compare'].includes(page)
-      ? [root]
-      : [];
+    const root = link(
+      address('features'),
+      'crumb',
+      icon(ArrowLeft),
+      'Features',
+    );
+    const trail: HTMLElement[] =
+      !isHome && ['features', 'board', 'compare'].includes(page) ? [root] : [];
     const section =
       page === 'traces'
         ? 'tab-traces'
@@ -156,11 +176,20 @@ function workspace(ws: Workspace) {
       crumbs.replaceChildren();
       crumbs.hidden = true;
       $('traces').hidden = false;
-      document.title = 'Traces · Thought';
-      traces.show(ws.recent, session);
+      document.title =
+        (child === 'events'
+          ? 'All events · '
+          : child === 'turns'
+            ? 'Turns · '
+            : '') + 'Traces · Thought';
+      traces.show(ws.recent, session, child);
       window.scrollTo(0, 0);
     }
-    if (page === 'traces' && parts.length <= 2) {
+    const tracePath =
+      page === 'traces' &&
+      (parts.length <= 2 ||
+        (parts.length === 3 && ['turns', 'events'].includes(child)));
+    if (tracePath) {
       const session = ws.recent.find((s) => s.id === id);
       if (!id || session) {
         showTrace(session);
@@ -171,11 +200,7 @@ function workspace(ws: Workspace) {
     view.hidden = false;
     $('traces').hidden = true;
     let content: HTMLElement | undefined;
-    if (
-      page === 'traces' &&
-      parts.length === 2 &&
-      /^[0-9a-f-]{36}$/i.test(id)
-    ) {
+    if (tracePath && id && /^[0-9a-f-]{36}$/i.test(id)) {
       const loading = el(
         'section',
         'detail-page',
@@ -193,23 +218,53 @@ function workspace(ws: Workspace) {
           document.title = 'Trace unavailable · Thought';
           loading.replaceChildren(
             el('h1', '', 'Trace unavailable'),
-            link('#/traces', 'text-link', 'All traces'),
+            link(address('traces'), 'text-link', 'All traces'),
             retry,
           );
         });
     }
-    if (!page && parts.length === 1)
-      content = homeView(ws, params.get('scope') === 'launched', motion, view);
+    if (isHome) content = homeView(ws, id === 'launched', motion, view, signal);
     if (page === 'features' && f) {
-      if (parts.length === 2)
-        content = analysisView(ws, f, params, analysis, signal);
-      if (child === 'contributors' && parts.length === 3) {
+      if (
+        parts.length === 2 ||
+        (parts.length === 3 &&
+          ['insights', 'attempts', 'replays'].includes(child))
+      )
+        content = analysisView(
+          ws,
+          f,
+          child ?? 'overview',
+          params,
+          analysis,
+          signal,
+        );
+      if (
+        child === 'contributors' &&
+        (parts.length === 3 || (parts.length === 4 && mode === 'traces'))
+      ) {
         trail.push(link(featureUrl(f.code), 'crumb', f.title));
-        content = contributorView(ws, f, params, motion);
+        content = contributorView(
+          ws,
+          f,
+          mode === 'traces' ? 'trace' : 'agent',
+          params,
+          motion,
+        );
       }
     }
-    if (page === 'insights' && parts.length === 1)
-      content = analysisView(ws, undefined, params, analysis, signal);
+    if (
+      page === 'insights' &&
+      (parts.length === 1 ||
+        (parts.length === 2 && ['attempts', 'replays'].includes(id)))
+    )
+      content = analysisView(
+        ws,
+        undefined,
+        id ?? 'insights',
+        params,
+        analysis,
+        signal,
+      );
     if (page === 'board' && parts.length === 1) content = boardView(ws, motion);
     if (page === 'compare' && (parts.length === 1 || parts.length === 3)) {
       const ordered = ws.features
@@ -229,28 +284,39 @@ function workspace(ws: Workspace) {
         'section',
         'detail-page',
         el('h1', '', 'Page not found'),
-        link('#/', 'text-link', 'Return to features'),
+        link(address('features'), 'text-link', 'Return to features'),
       );
-    const selectors = [
-      ...view.querySelectorAll<HTMLSelectElement>('.compare-select'),
-    ];
-    const selectorIndex = selectors.findIndex(
-      (select) => select === document.activeElement,
-    );
+    const previousPicker = view.querySelector<HTMLElement>(
+      '.picker:focus-within',
+    )?.dataset.label;
     view.replaceChildren(content);
     const newLanes = view.querySelector<HTMLElement>('.lanes');
     if (newLanes) newLanes.scrollLeft = boardOffset;
     crumbs.replaceChildren(...trail);
     crumbs.hidden = !trail.length;
     const title = view.querySelector('h1')!;
-    document.title = title.textContent + ' · Thought';
-    const activeSelect =
-      view.querySelectorAll<HTMLSelectElement>('.compare-select')[
-        selectorIndex
-      ];
-    if (activeSelect) {
-      activeSelect.focus({ preventScroll: true });
-      return;
+    const sectionName = view.querySelector(
+      '.analysis-nav [aria-current]',
+    )?.textContent;
+    const detail = mode === 'traces' ? 'Traces' : sectionName;
+    document.title = [
+      ...new Set(
+        [
+          detail,
+          id === 'launched' ? 'Launched' : '',
+          title.textContent,
+          'Thought',
+        ].filter(Boolean),
+      ),
+    ].join(' · ');
+    if (previousPicker) {
+      const next = [...view.querySelectorAll<HTMLElement>('.picker')].find(
+        (p) => p.dataset.label === previousPicker,
+      );
+      if (next) {
+        next.querySelector('button')!.focus({ preventScroll: true });
+        return;
+      }
     }
     title.tabIndex = -1;
     title.focus({ preventScroll: true });
@@ -260,23 +326,24 @@ function workspace(ws: Workspace) {
   render();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let transition: ViewTransition | undefined;
-  let displayedPath = location.hash.slice(1).split('?')[0] || '/';
+  let displayedPath = route();
   reduced.addEventListener('change', () => {
     if (reduced.matches) transition?.skipTransition();
   });
-  window.addEventListener('hashchange', () => {
+  installNavigation(() => {
     if (view.querySelector('.viewer-login')) return;
-    const hash = location.hash;
-    const path = hash.slice(1).split('?')[0] || '/';
+    const href = location.href;
+    const path = route();
+    const home = (p: string) => p === 'features' || p === 'features/launched';
     const sameView =
       displayedPath === path ||
-      displayedPath.startsWith('/traces') ||
-      path.startsWith('/traces') ||
-      (displayedPath.split('/')[1] === 'compare' &&
-        path.split('/')[1] === 'compare');
+      (home(displayedPath) && home(path)) ||
+      displayedPath.startsWith('traces') ||
+      path.startsWith('traces') ||
+      (displayedPath.startsWith('compare') && path.startsWith('compare'));
     transition?.skipTransition();
     const update = () => {
-      if (hash !== location.hash) return;
+      if (href !== location.href) return;
       render();
       displayedPath = path;
     };
@@ -304,7 +371,7 @@ async function start() {
     logout.append(icon(LogOut));
     logout.onclick = async () => {
       try {
-        const result = await fetch(endpoint('logout'), { method: 'POST' });
+        const result = await fetch(address('logout'), { method: 'POST' });
         if (!result.ok) throw new Error();
         location.reload();
       } catch {
@@ -328,4 +395,7 @@ async function start() {
     );
   }
 }
+if (!route()) history.replaceState(null, '', address('features'));
+for (const a of document.querySelectorAll<HTMLAnchorElement>('a[data-page]'))
+  a.href = address(a.dataset.page!);
 void start();

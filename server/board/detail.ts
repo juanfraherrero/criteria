@@ -1,3 +1,4 @@
+import { featureUrl, runUrl } from './routes.js';
 import { featureHeading } from './repository.js';
 import {
   ArrowUpRight,
@@ -15,19 +16,9 @@ import {
   money,
   number,
   owners,
-  runUrl,
   traceLabel,
 } from './model.js';
-import {
-  amount,
-  avatar,
-  el,
-  featureUrl,
-  icon,
-  link,
-  metric,
-  section,
-} from './ui.js';
+import { amount, avatar, el, icon, link, metric, section } from './ui.js';
 
 export const teamUrl = (feature: Feature) =>
   featureUrl(feature.code) + '/contributors';

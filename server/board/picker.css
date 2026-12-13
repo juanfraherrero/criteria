@@ -1,0 +1,24 @@
+.picker { anchor-scope:--choice; min-width:0; max-width:100%; }
+.picker-trigger,.picker-item { display:flex; align-items:center; justify-content:space-between; gap:14px; width:100%; font-size:13px; line-height:20px; text-align:left; color:var(--text); }
+.picker-trigger { anchor-name:--choice; padding:7px 10px; min-height:38px; border:1px solid var(--outline); background:var(--surface); border-radius:8px; font-weight:500; box-shadow:0 1px 2px #00000008; }
+.picker-trigger:hover,.picker:has(:popover-open) .picker-trigger { background:var(--subtle); border-color:var(--quiet); }
+.picker-label { min-width:0; overflow-wrap:anywhere; }
+.picker-trigger .picker-label { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.picker-menu {
+  --menu-width:min(calc(100vw - 24px),max(var(--minimum,196px),anchor-size(width)));
+  position:fixed; position-anchor:--choice; inset:anchor(bottom) auto auto clamp(12px,anchor(left),100vw - var(--menu-width) - 12px);
+  position-try-fallbacks:flip-block; margin:6px 0; width:var(--menu-width); max-height:min(42dvh,380px);
+  overflow:auto; overscroll-behavior:contain; padding:5px; background:var(--surface);
+  border:1px solid var(--line); border-radius:12px; box-shadow:0 4px 22px #0001,0 2px 5px #0001; color:var(--text);
+}
+.picker-menu > p { margin:5px 9px; font-size:12px; font-weight:500; color:var(--muted); }
+.picker-item { padding:9px; border:0; background:none; font-weight:450; border-radius:7px; }
+.picker-item .ui-icon { color:var(--text); width:16px; height:16px; visibility:hidden; }
+.picker-item[aria-current] { background:var(--canvas); font-weight:550; }
+.picker-item[aria-current] .ui-icon { visibility:visible; }
+.picker-item:is(:hover,:focus-visible) { background:var(--subtle); outline-offset:-2px; }
+.comparison-card .picker { width:100%; --minimum:300px; }
+.comparison-card .picker-trigger { font-size:15px; }
+@media(prefers-reduced-motion:no-preference) {
+  .picker-menu:popover-open { animation:workspace-enter var(--motion-fast) var(--ease-out); }
+}

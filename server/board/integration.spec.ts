@@ -1,5 +1,7 @@
+import { address, featureUrl, insightsUrl, route, runUrl } from './routes.js';
+import { positions } from './feature-map.js';
 import { fromViewer } from './live.js';
-import { relatedFeatures, forFeature, runUrl } from './model.js';
+import { relatedFeatures, forFeature } from './model.js';
 import { workspaceSearch } from './search.js';
 
 describe('Thought workspace', () => {
@@ -48,10 +50,44 @@ describe('Thought workspace', () => {
       'org~two~pr-7',
     ]);
     expect(relatedFeatures(ws, 'new')).toEqual([]);
-    expect(ws.traces.filter((t) => t.id === 'old').map(runUrl)).toEqual([
-      '#/traces/old',
-      '#/traces/old',
-    ]);
+    expect(ws.traces.filter((t) => t.id === 'old')).toHaveLength(2);
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+  it('keeps deep links and data requests under the active mount', () => {
+    for (const mount of ['/ui', '/criteria']) {
+      vi.stubGlobal('location', {
+        pathname: mount + '/features/org~one~pr-7/replays',
+      });
+      expect(route()).toBe('features/org~one~pr-7/replays');
+      expect(featureUrl('org~one~pr-7')).toBe(mount + '/features/org~one~pr-7');
+      expect(insightsUrl('attempts', 'org/one')).toBe(
+        mount + '/insights/attempts?repo=org%2Fone',
+      );
+      expect(address('api/repos')).toBe(mount + '/api/repos');
+      expect(runUrl(session)).toBe(mount + '/traces/old');
+    }
+  });
+
+  it('fits the feature circles without overlap in wide and narrow maps', () => {
+    for (const [width, height] of [
+      [930, 550],
+      [284, 332],
+    ]) {
+      const points = positions(
+        [18, 12, 10, 5, 4, 1, 1, 1, 1, 0],
+        width,
+        height,
+      );
+      for (const [i, p] of points.entries()) {
+        expect(p.z).toBeGreaterThan(0);
+        expect(
+          Math.min(p.x, p.y, width - p.x, height - p.y),
+        ).toBeGreaterThanOrEqual(p.z);
+        for (const q of points.slice(i + 1))
+          expect(Math.hypot(q.x - p.x, q.y - p.y)).toBeGreaterThan(p.z + q.z);
+      }
+    }
   });
 
   it('finds branches and recent prompts and deduplicates archived traces', () => {

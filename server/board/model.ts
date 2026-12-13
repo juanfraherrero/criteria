@@ -45,7 +45,6 @@ export function activityCounts(steps: Turn['steps']) {
 }
 export const money = (cents: number) => '$' + (cents / 100).toFixed(2);
 export const number = (n: number) => n.toLocaleString('en-US');
-export const runUrl = (run: { id: string }) => '#/traces/' + run.id;
 export function relatedFeatures(ws: Workspace, id: string) {
   const codes = new Set(
     ws.traces.filter((t) => t.id === id).map((t) => t.featureCode),

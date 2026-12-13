@@ -323,7 +323,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | Test | Guarantees |
 |---|---|
 | `Viewer (e2e) > shows the demo view: repos, replays with their sessions and evaluation, the player, features and insights` | `POST /v1/analysis/replays` needs the ingest token and replaces on re-upload; behind the UI session, the repo is listed and its replays come with their session and evaluation (hidden tests, tests run, judge); a run's session plays back as a timeline (401 without a session, 404 for an unknown one); features and insights answer; a bad repo is a 400. Owner photos require a known repository owner and an image response. |
-| `Viewer (e2e) > serves the page with a strict, nonce-based CSP` | `/ui` is HTML with `default-src 'none'` and a per-request script nonce that matches the page. |
+| `Viewer (e2e) > serves the page with a strict, nonce-based CSP` | `/ui` is HTML with `default-src 'none'` and a per-request script nonce that matches the page. Section paths load the workspace with the layers icon and indexing disabled. Unknown API paths return 404. |
 | `Viewer (e2e) > keeps the API closed without a session, and refuses a wrong password` | Sessions and owner photos require a cookie. A wrong password returns 401. A missing password returns 400. |
 | `Viewer (e2e) > signs in with the master password: an HttpOnly, SameSite=Strict cookie` | The right password sets a 12-hour session cookie with `HttpOnly` and `SameSite=Strict`. |
 | `Viewer (e2e) > remembers the viewer for 30 days when requested` | With `rememberMe: true`, the same cookie protections apply for 30 days and the API accepts the session. |
@@ -352,6 +352,8 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `Session usage > counts Codex prompts and tool errors once` | Codex rollout tool calls use their linked result. Hook copies do not add calls. |
 | `Attempt data > attributes categories to their evidence` | Stored analysis takes precedence. Ambiguous evidence does not produce a category. |
 | `Attempt data > measures shared traces once and omits synthetic costs` | Branch rows share the same trace readings. Repository totals count each trace once. |
+| `Thought workspace > keeps deep links and data requests under the active mount` | Both mounts give sections their own paths and send API requests to their own root. |
+| `Thought workspace > fits the feature circles without overlap in wide and narrow maps` | Circle edges stay inside the map and clear of other circles at desktop and phone sizes. |
 <!-- catalog:end -->
 
 ### Checks in CI that aren't test functions
@@ -371,6 +373,7 @@ and add it to the PR's test plan.
 
 | Date | What | How | Versions | Result |
 |---|---|---|---|---|
+| 2026-12-13 | Feature map, menus and direct links | Used 42 sample features at nine widths from 320 to 1440 px. Checked both themes, reduced motion, keyboard menus, synced highlighting, trace expansion, zoom, drag and fit. Tested reload, Back, Forward, and the tab icon. Verified both mounts using a separate test database and proxy. | Chromium 148 and 158, Node 24, PostgreSQL 18 | 93 unit tests and 24 end-to-end tests passed. Both live addresses returned the tested HTML for Features, Traces, Insights, Attempts, Replays, and Launched. Protected API requests required sign-in. |
 | 2026-12-13 | Insights, GitHub photos and replays | Used sample records on both routes at nine widths from 320 to 1360 px. Tested category filters, source expansion, keyboard navigation in the repository menu, shared playback, seeking, switching runs, no cost data, both themes and reduced motion. Checked both owner photos in the release container and ran the API tests with an isolated database. | Chromium 148 and 158, Node 24, PostgreSQL 18 | All 91 unit tests and 24 end-to-end tests passed. Both live pages matched the tested build. The API required a session for all data and photos on both routes. |
 | 2026-12-13 | Attempt metrics and navigation | Compared provider readings in a read-only transaction. Tested sorting, filters, disclosures, trace links and the feature view at nine widths from 320 to 1360 px with anonymized session identifiers. Ran the server tests on an isolated database. | PostgreSQL 18, Node 24, Chromium 148 and 158 | All 91 unit tests and 24 end-to-end tests passed. Both live pages matched the bundle and rejected unauthenticated API calls. All 22 measured traces returned tokens and cost. The 30 synthetic traces returned neither. All 28 attempts had a category and source. |
 | 2026-12-13 | Integrated Thought workspace | Used sample data at 320, 390, 768, 1024 and 1360 px. Tested feature and trace links, archived sessions, sign-in expiry, search, turn activity, attempts, replay comparisons, board and contributor views. Ran all 24 server end-to-end tests on a separate PostgreSQL database and tested both routes through isolated containers. | Chromium 148 and 158, Node 24, PostgreSQL 18 | Both themes passed. Both live pages matched the tested HTML after nonce normalization. Both sign-in screens loaded and protected routes returned 401 without a session. The API and proxy passed health checks. |

@@ -1,6 +1,7 @@
+import { featureUrl, insightsUrl } from './routes.js';
 import { featureHeading, repositoryPicker } from './repository.js';
 import type { Attempt, Feature, Workspace } from '../src/criteria/workspace.js';
-import { el, featureUrl, link } from './ui.js';
+import { el, link } from './ui.js';
 import { forFeature, type Insight, type Replay } from './model.js';
 import { attemptsView } from './attempts.js';
 import { read } from './live.js';
@@ -10,24 +11,21 @@ import type { createAnalysis } from '../src/viewer/client/features.js';
 export function analysisView(
   ws: Workspace,
   feature: Feature | undefined,
+  tab: string,
   params: URLSearchParams,
   sections: ReturnType<typeof createAnalysis>,
   signal: AbortSignal,
 ) {
-  const target = feature ? featureUrl(feature.code) : '#/insights';
   const repo =
     feature?.repo ??
     ws.repos.find((r) => r === params.get('repo')) ??
     ws.repos[0];
-  const tab = params.get('tab') ?? (feature ? 'overview' : 'insights');
   const names = feature
     ? ['overview', 'attempts', 'insights', 'replays']
     : ['insights', 'attempts', 'replays'];
   function href(key: string, value: string) {
-    const query = new URLSearchParams();
-    if (key !== names[0]) query.set('tab', key);
-    if (!feature) query.set('repo', value);
-    return target + (query.size ? '?' + query.toString() : '');
+    if (!feature) return insightsUrl(key, value);
+    return featureUrl(feature.code) + (key === 'overview' ? '' : '/' + key);
   }
   const tabs = el('nav', 'analysis-nav');
   tabs.setAttribute(
@@ -79,7 +77,7 @@ export function analysisView(
         : { insights, replays };
       if (feature && !data[key].length) {
         const more = link(
-          '#/insights?repo=' + encodeURIComponent(repo) + '&tab=' + key,
+          insightsUrl(key, repo),
           'text-link',
           'View repository ' + key,
         );

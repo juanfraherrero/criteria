@@ -1,8 +1,9 @@
+import { featureUrl, runUrl } from './routes.js';
 import { Search, X, Route, Layers } from 'lucide';
 import type { Workspace } from '../src/criteria/workspace.js';
 import { searchSessions } from '../src/viewer/search.js';
-import { matchingFeatures, runUrl } from './model.js';
-import { el, featureUrl, icon, link } from './ui.js';
+import { matchingFeatures } from './model.js';
+import { el, icon, link } from './ui.js';
 
 export function workspaceSearch(ws: Workspace, input: string) {
   type Item = Pick<

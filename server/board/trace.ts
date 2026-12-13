@@ -1,3 +1,4 @@
+import { picker } from './picker.js';
 import { Activity, ChevronRight, MessageSquare, TextQuote } from 'lucide';
 import type { Workspace } from '../src/criteria/workspace.js';
 import type { GraphMotion } from './motion.js';
@@ -92,31 +93,34 @@ function timeline(ws: Workspace, turn: Turn, motion: GraphMotion) {
   return el('div', 'timeline', ...tracePlayback(graph, motion), graph);
 }
 
-export function traceView(ws: Workspace, turns: Turn[], motion: GraphMotion) {
+export function traceView(
+  ws: Workspace,
+  turns: Turn[],
+  motion: GraphMotion,
+  previous?: string,
+) {
   const page = el('div', 'trace-page');
   if (!turns.length) {
     page.append(el('p', 'empty', 'No events recorded.'));
     return page;
   }
   const surface = el('div', 'trace-surface');
-  const initial = Math.max(
-    0,
-    turns.findIndex((t) => t.prompt),
-  );
+  const initial =
+    previous && turns[Number(previous)]
+      ? Number(previous)
+      : Math.max(
+          0,
+          turns.findIndex((t) => t.prompt),
+        );
   if (turns.length > 1) {
-    const pick = el('select', 'turn-select');
-    turns.forEach((_, i) =>
-      pick.add(
-        new Option(
-          'Turn ' + (i + 1) + ' of ' + turns.length,
-          String(i),
-          false,
-          i === initial,
-        ),
-      ),
+    const options = turns.map((_, i) => ({
+      label: 'Turn ' + (i + 1) + ' of ' + turns.length,
+      value: String(i),
+    }));
+    const pick = picker('Trace turn', options, String(initial), (value) =>
+      show(turns[Number(value)]),
     );
-    pick.setAttribute('aria-label', 'Trace turn');
-    pick.onchange = () => show(turns[pick.selectedIndex]);
+    pick.classList.add('turn-select');
     page.append(pick);
   }
   show(turns[initial]);

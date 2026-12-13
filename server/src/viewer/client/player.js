@@ -1,4 +1,4 @@
-export function createPlayer({ $, el, api, icon }, usd) {
+export function createPlayer({ $, el, api, icon, picker }, usd) {
   // ---- The side-by-side player: two sessions replayed on one clock ----
   let raf = null,
     playbackRequest;
@@ -45,14 +45,15 @@ export function createPlayer({ $, el, api, icon }, usd) {
     const sides = ['without', 'with'];
     for (const side of sides) {
       const name = side === 'with' ? 'With Thought' : 'Without Thought';
-      const select = el('select');
-      select.setAttribute(
-        'aria-label',
-        'Run ' + (side === 'with' ? 'with' : 'without') + ' Thought',
+      const select = picker(
+        name + ' · Run',
+        runs[side].map((run, i) => ({
+          value: String(i),
+          label: 'Run ' + run.run,
+        })),
+        '0',
+        load,
       );
-      for (const run of runs[side])
-        select.add(new Option('Run ' + run.run, String(run.run)));
-      select.onchange = load;
       picks[side] = select;
       const term = el('div', 'term');
       term.tabIndex = 0;
@@ -152,7 +153,7 @@ export function createPlayer({ $, el, api, icon }, usd) {
       if (
         event.code === 'Space' &&
         !event.repeat &&
-        !event.target.closest('select,button')
+        !event.target.closest('button')
       ) {
         event.preventDefault();
         pause.click();
@@ -168,7 +169,9 @@ export function createPlayer({ $, el, api, icon }, usd) {
       seek.value = '0';
       elapsed.textContent = '';
       sum.textContent = 'Loading recordings…';
-      const chosen = sides.map((side) => runs[side][picks[side].selectedIndex]);
+      const chosen = sides.map(
+        (side) => runs[side][Number(picks[side].dataset.value)],
+      );
       for (const r of chosen) {
         const { term, status, model } = terms[r.side];
         term.replaceChildren();

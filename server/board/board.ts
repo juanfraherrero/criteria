@@ -1,3 +1,4 @@
+import { featureUrl } from './routes.js';
 import {
   stages,
   type Feature,
@@ -6,15 +7,7 @@ import {
 } from '../src/criteria/workspace.js';
 import type { GraphMotion } from './motion.js';
 import { featureTraces, matchingFeatures, owners } from './model.js';
-import {
-  amount,
-  avatar,
-  el,
-  featureUrl,
-  heading,
-  link,
-  stageIcon,
-} from './ui.js';
+import { amount, avatar, el, heading, link, stageIcon } from './ui.js';
 
 let searchTerm = '';
 

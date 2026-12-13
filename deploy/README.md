@@ -130,11 +130,21 @@ serves the same page at `http://127.0.0.1:4183/criteria/`. It forwards the
 viewer routes and scopes the cookie to `/criteria/`. Sign in once at each
 address. Both use the same master password. The viewer is off until configured.
 
-Open a feature to see its traces, attempts, insights and replays. Board and
-Compare remain at `#/board` and `#/compare`. Traces refresh every three seconds.
-Insights shows one repository at a time. Filter by category and expand the
-sources for an insight. Replays compares runs with and without Thought on a
-shared timeline. Drag the slider to pause and inspect both recordings.
+Each workspace link starts with `/ui` or `/criteria`. Open a link directly or
+use the browser's Back and Forward controls. A refresh keeps the current page.
+
+| Section | Path after the workspace prefix |
+|---|---|
+| Features | `/features`, `/features/launched` |
+| Feature details | `/features/:code` and its `/attempts`, `/insights`, `/replays`, `/contributors` and `/contributors/traces` pages |
+| Traces | `/traces`, `/traces/:id`, `/traces/:id/turns`, `/traces/:id/events` |
+| Repository insights | `/insights`, `/insights/attempts`, `/insights/replays` with the repository in the `repo` query parameter |
+| Board and comparison | `/board`, `/compare`, `/compare/:left/:right` |
+
+Circle size shows the number of traces. Hover over a circle or focus it with
+the keyboard to highlight the corresponding feature in the list. Select a
+count to open the trace links. Traces refresh every three seconds.
+On Replays, drag the slider to pause and inspect both recordings.
 
 The server requests public GitHub photos for repository owners from
 `avatars.githubusercontent.com`. Only the account name and image size go

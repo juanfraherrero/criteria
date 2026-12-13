@@ -3,28 +3,16 @@
 .owner-photo::after { content:''; position:absolute; inset:0; border-radius:50%; box-shadow:inset 0 0 0 1px #80808030; }
 .feature-ref { display:flex; align-items:center; font-weight:400; gap:6px; flex-wrap:wrap; overflow-wrap:anywhere; }
 .feature-ref .owner-photo { height:16px; width:16px; font-size:10px; }
-.index-row,.feature-table .people { overflow-wrap:anywhere; }
 .subtitle .owner-photo { margin-right:7px; vertical-align:middle; }
-.repo-picker { max-width:100%; min-width:0; }
-.repo-trigger,.repo-options a,.repo-name { display:flex; align-items:center; gap:10px; min-width:0; }
-.repo-trigger { justify-content:space-between; gap:22px; padding:7px 10px; width:100%; max-width:min(420px,100%); background:var(--surface); border:1px solid var(--outline); border-radius:8px; box-shadow:0 1px 2px #00000008; anchor-name:--repository; }
-.repo-trigger:hover,.repo-picker:has(:popover-open) .repo-trigger { background:var(--subtle); border-color:var(--quiet); }
-.repo-name { gap:6px; font-size:13px; }
+.repo-picker { --minimum:314px; max-width:min(420px,100%); }
+.repo-picker .picker-trigger { gap:22px; }
+.repo-picker .picker-menu { left:auto; right:anchor(right); }
+.repo-name { display:flex; align-items:center; min-width:0; gap:6px; font-size:13px; }
 .repo-name .owner-photo { margin-right:3px; }
 .repo-owner,.repo-title { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .repo-owner { color:var(--muted); flex-shrink:2; }
 .repo-title { font-weight:550; }
 .slash { color:var(--quiet); }
-.repo-options { position:absolute; position-anchor:--repository; inset:anchor(bottom) anchor(right) auto auto; margin:6px 0 0; width:max(314px,anchor-size(width)); max-width:calc(100% - 32px); max-height:min(55dvh,380px); overflow:auto; padding:5px; background:var(--surface); border:1px solid var(--line); border-radius:12px; box-shadow:0 4px 22px #0001,0 2px 5px #0001; color:var(--text); }
-.repo-options p { margin:5px 9px; font-size:12px; font-weight:500; color:var(--muted); }
-.repo-options a { justify-content:space-between; padding:10px 9px; border-radius:7px; }
-.repo-options a .ui-icon { color:var(--text); }
-.repo-options a[aria-current] { background:var(--canvas); }
-.repo-options a:is(:hover,:focus-visible) { background:var(--subtle); outline-offset:-2px; }
 @media(max-width:590px) {
-  .repo-picker,.repo-trigger { width:100%; max-width:none; }
-  .repo-options { width:anchor-size(width); }
-}
-@media(prefers-reduced-motion:no-preference) {
-  .repo-options:popover-open { animation:workspace-enter var(--motion-fast) var(--ease-out); }
+  .repo-picker { width:100%; max-width:none; --minimum:0px; }
 }

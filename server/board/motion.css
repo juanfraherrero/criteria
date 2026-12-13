@@ -14,7 +14,7 @@
   ::view-transition-new(workspace) { animation: workspace-enter var(--motion-panel) var(--ease-out) both; }
 
   /* Feedback uses color on links and a small lift on cards and buttons. */
-  :where(a, button, summary, input, select), .lane, .trace-node, .index-row::after {
+  :where(a, button, summary, input), .lane, .trace-node {
     transition: color var(--motion-fast), background-color var(--motion-fast),
       border-color var(--motion-fast), box-shadow var(--motion-fast), opacity var(--motion-fast),
       translate var(--motion-fast) var(--ease-out);

@@ -1,3 +1,4 @@
+import { runUrl } from './routes.js';
 import { LineCurve, MathUtils, Vector2 } from 'three';
 import { GraphMotion, inspectMarks } from './motion.js';
 import type { Feature, Workspace } from '../src/criteria/workspace.js';
@@ -7,7 +8,6 @@ import {
   featuredTrace,
   number,
   owners,
-  runUrl,
   traceLabel,
 } from './model.js';
 import { teamUrl } from './detail.js';
@@ -23,13 +23,13 @@ interface GraphNode {
 export function contributorView(
   ws: Workspace,
   f: Feature,
+  mode: 'agent' | 'trace',
   params: URLSearchParams,
   motion: GraphMotion,
 ) {
   const runs = featureTraces(ws, f.code);
   const ids = actorIds(runs);
   const devs = owners(ws, runs);
-  const mode = params.get('view') === 'trace' ? 'trace' : 'agent';
   const url = teamUrl(f);
   const selectedId = params.get('agent') ?? params.get('dev');
   const related = runs.filter((r) =>
@@ -42,7 +42,7 @@ export function contributorView(
     featured && link(runUrl(featured), 'button primary', 'View trace');
   const traceOption =
     featured &&
-    link(url + '?view=trace', mode === 'trace' ? 'selected' : '', 'Traces');
+    link(url + '/traces', mode === 'trace' ? 'selected' : '', 'Traces');
   const switcher = el(
     'nav',
     'segmented',

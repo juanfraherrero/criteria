@@ -1,3 +1,4 @@
+import { address } from './routes.js';
 import type {
   Feature,
   Stage,
@@ -136,12 +137,9 @@ export function fromViewer(
   return ws;
 }
 
-export function endpoint(path: string) {
-  return location.pathname.replace(/\/$/, '') + '/' + path;
-}
 export class SignInRequired extends Error {}
 export async function read<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(endpoint('api/' + path), {
+  const response = await fetch(address('api/' + path), {
     cache: 'no-store',
     signal,
   });
@@ -225,7 +223,7 @@ export function signIn(error: unknown, target: HTMLElement) {
     button.textContent = 'Signing in…';
     status.textContent = '';
     try {
-      const result = await fetch(endpoint('login'), {
+      const result = await fetch(address('login'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

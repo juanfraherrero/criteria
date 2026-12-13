@@ -39,8 +39,7 @@
 .trace-context a { display:inline-flex; align-items:center; gap:6px; max-width:100%; font-weight:500; font-size:13px; }
 .trace-context a:hover { text-decoration:underline; }
 .trace-context .ui-icon { width:14px; height:14px; }
-.trace-page .turn-select { margin-bottom:14px; }
-#traces .session-id code { max-width:min(45vw,360px); }
+.trace-page .turn-select { width:fit-content; margin-bottom:14px; }
 #traces .byline .ui-icon,#traces .badge .ui-icon { color:inherit; }
 @media(max-width:960px) {
   #find kbd { display:none; }
@@ -54,7 +53,6 @@
   #finder a .ui-icon { grid-row:1/3; }
   #finder small { margin-left:0; max-width:100%; }
   .analysis-nav { font-size:13px; gap:16px; }
-  #traces .session-id code { max-width:46vw; }
 }
 @media(max-width:640px) {
   #traces { height:calc(100dvh - 56px); }
@@ -69,5 +67,5 @@
   .topbar nav { gap:7px; }
   #logout { margin-left:-8px; }
   .analysis-nav { gap:0; justify-content:space-between; font-size:12px; }
-  #traces .segmented button { font-size:12px; padding-inline:4px; }
+  #traces .segmented a { font-size:12px; padding-inline:4px; }
 }
