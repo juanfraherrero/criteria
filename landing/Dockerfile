@@ -9,7 +9,7 @@ WORKDIR /site
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=4188 DATA_DIR=/data
 RUN install -d -o node -g node -m 0700 /data
 COPY --from=build /site/public/ public/
-COPY server.mjs leads.mjs ./
+COPY server.mjs leads.mjs signup.mjs schema.sql ./
 COPY credits/ credits/
 USER node
 EXPOSE 4188

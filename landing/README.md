@@ -13,7 +13,31 @@ npm start
 
 Open [English](http://127.0.0.1:4188/) or [Spanish](http://127.0.0.1:4188/es.html). Edit copy in `build.mjs`. Run `npm run build` to regenerate the HTML, sitemap and robots.txt. The startup script runs this step too. The payment retry is an illustrative example. The five pairs in `trials.json` describe a separate search experiment. The scores refer only to those ten sessions.
 
-## Deploy
+## Production on Cloudflare
+
+The production landing runs on Cloudflare Workers. Only `public/` and the Worker bundle ship. The waitlist is stored in D1. The app at `app.criteria.ar` uses a separate Cloudflare Tunnel to the workspace proxy on the VPS. The Workers deployment is independent from the app's deployment job.
+
+From this directory, use Wrangler 4 with the Cloudflare account that owns `criteria.ar`. If you have multiple accounts, set `CLOUDFLARE_ACCOUNT_ID` to the matching account. Keep the D1 database configured in `wrangler.jsonc` across deployments.
+
+```sh
+wrangler login
+npm test
+npm run build
+wrangler deploy --dry-run
+wrangler deploy
+```
+
+The production schema is already installed. For a fresh database, update its name and ID, then run `wrangler d1 execute criteria-landing-waitlist --remote --file=schema.sql` with the new name before deploying. To test locally, use `wrangler d1 execute criteria-landing-waitlist --local --file=schema.sql` and `wrangler dev --local`.
+
+Use an authorized Wrangler login to export production contacts locally. Keep exports outside `public/` and out of Git.
+
+```sh
+umask 077
+node --no-warnings leads.mjs --d1 > requests-waitlist.csv
+node --no-warnings leads.mjs --d1 --pilots > requests-pilots.csv
+```
+
+## Optional self-hosted deployment
 
 The workspace deployment job only ships the API and the workspace. Run this Compose project separately from a checkout of the reviewed revision. It listens on the server's loopback interface. Set `LANDING_PORT` to change the host port.
 
@@ -33,7 +57,7 @@ Suggested [Cloudflare Tunnel routes](https://developers.cloudflare.com/cloudflar
 
 Use the workspace proxy for the app. Keep the Postgres and ingestion services outside these routes. Verify the landing, a signup, and the workspace login over HTTPS. Submit `https://criteria.ar/sitemap.xml` to Google Search Console once DNS and HTTPS work. Only the two public language variants are listed.
 
-## Manage signups
+## Manage self-hosted signups
 
 The server stores email, optional company, language and UTC timestamp in SQLite. Each normalized email counts once per purpose. The public waitlist endpoint returns only the total. Email verification and follow-up are manual. The named volume `signups` persists across container replacement. Back up that volume before moving hosts.
 

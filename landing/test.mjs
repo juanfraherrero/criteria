@@ -9,6 +9,7 @@ import {once} from 'node:events'
 import {get as httpGet} from 'node:http'
 import {fileURLToPath} from 'node:url'
 import './build.mjs'
+import worker from './worker.mjs'
 process.chdir(fileURLToPath(new URL('.',import.meta.url)))
 
 test('local landing, both languages and the two contact flows',async t=>{
@@ -94,4 +95,46 @@ test('fifty saved queries, five pairs, outcomes derived from matches',()=>{
     if(found.length)totals[i]++
   })
   assert.deepEqual(totals,[0,4])
+})
+
+test('Cloudflare hosts, signup storage and private responses',async t=>{
+  const db=new DatabaseSync(':memory:')
+  t.after(()=>db.close())
+  db.exec(readFileSync('schema.sql','utf8'))
+  const env={
+    ASSETS:{fetch:async req=>new Response(new URL(req.url).pathname)},
+    SIGNUPS:{limit:async()=>({success:true})},
+    DB:{
+      prepare(sql){
+        const stmt=db.prepare(sql)
+        return {
+          first:col=>stmt.get()[col],
+          bind:(...args)=>({run:()=>stmt.run(...args)}),
+          all:()=>stmt.all()
+        }
+      },
+      batch:([insert,count])=>[insert.run(),{results:count.all()}]
+    }
+  }
+  const visit=(url,options)=>worker.fetch(new Request(url,options),env)
+  const api='https://criteria.ar/api/waitlist'
+  const submit=(email,purpose='access')=>visit(purpose==='access'?api:'https://criteria.ar/api/access',{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,locale:'en',purpose})
+  })
+  assert.equal((await visit('https://www.criteria.ar/es.html?q=1')).headers.get('location'),'https://criteria.ar/es.html?q=1')
+  assert.equal((await visit('http://criteria.ar/')).status,308)
+  assert.equal(await (await visit('https://criteria.ar/')).text(),'/index.html')
+  assert.equal(await (await visit('https://criteria.ar/es.html')).text(),'/es.html')
+  assert.equal((await submit('oops')).status,422)
+  for(const address of ['Worker@example.com',' worker@example.com ']){
+    assert.deepEqual(await (await submit(address)).json(),{ok:true,count:1})
+  }
+  assert.deepEqual(await (await submit('example@example.com','pilot')).json(),{ok:true})
+  const res=await visit(api)
+  assert.equal(res.headers.get('cache-control'),'no-store')
+  assert.deepEqual(await res.json(),{count:1})
+  db.exec("DELETE FROM requests WHERE purpose='access'")
+  assert.deepEqual(await (await visit(api)).json(),{count:0})
+  env.SIGNUPS.limit=async()=>({success:false})
+  assert.equal((await submit('another@example.com')).status,429)
 })

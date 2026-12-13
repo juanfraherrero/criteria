@@ -1,0 +1,41 @@
+{
+  "name": "criteria-landing-ar",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-06-01",
+  "workers_dev": false,
+  "dev": { "host": "localhost" },
+  "preview_urls": false,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "run_worker_first": true
+  },
+  "routes": [
+    {
+      "pattern": "criteria.ar",
+      "custom_domain": true
+    },
+    {
+      "pattern": "www.criteria.ar",
+      "custom_domain": true
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "criteria-landing-waitlist",
+      "database_id": "42fe11b8-4a4b-4a2d-944c-0e29351db4ea"
+    }
+  ],
+  "ratelimits": [
+    {
+      "name": "SIGNUPS",
+      "namespace_id": "418801",
+      "simple": {
+        "limit": 30,
+        "period": 60
+      }
+    }
+  ]
+}

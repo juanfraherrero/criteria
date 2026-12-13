@@ -8,3 +8,6 @@ requests*.csv
 /public/es.html
 /public/robots.txt
 /public/sitemap.xml
+
+.wrangler/
+.dev.vars*

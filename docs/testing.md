@@ -818,6 +818,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 |---|---|
 | `local landing, both languages and the two contact flows` | Both pages build with assets, canonical links, a sitemap, and a www redirect. The signup count deduplicates email addresses under concurrent submissions. Team pilots stay separate, including in the CSV exports. |
 | `fifty saved queries, five pairs, outcomes derived from matches` | Each pair has two sets of five queries. Recorded matches refer to submitted queries and yield the displayed 0/5 and 4/5 totals. |
+| `Cloudflare hosts, signup storage and private responses` | The Worker redirects www and HTTP, serves both languages, deduplicates signups, keeps pilots out of the count, updates it after deletion, omits private data and enforces the submission limit. |
 <!-- catalog:end -->
 
 ### Checks in CI that aren't test functions
@@ -839,6 +840,7 @@ path and variable names.
 
 | Date | What | How | Versions | Result |
 |---|---|---|---|---|
+| 2026-12-13 | Landing Worker | Tested both pages, assets, signup and duplicate, pilot, invalid input and counter with local D1. Deployed the same assets to Workers with a new D1 database. | Wrangler 4.172.1 | Local checks passed. Cloudflare accepted the apex and www custom domains. Public DNS was pending at deploy time. |
 | 2026-12-13 | Criteria landing | Checked desktop and phone layouts from 320 to 1440 px, demo navigation and signup confirmation in Chrome. Registered a test address against an isolated Compose volume and restarted the container. | Node 24.24.0, Docker Compose | Both languages rendered. The count survived restart and the www redirect kept the path and query. |
 | 2026-12-13 | Criteria rename | Tested a fresh Compose stack and a separate database with an installation, a session and an event. Ran the schema step twice. Tested both CLI builds with temporary homes. Checked both workspace paths at 320, 390 and 1280 px. | Go 1.27.5, Node 24, PostgreSQL 18.7, Chromium 148 | The original event, logins and grants survived. Both clients sent Claude and Codex events once. The API rejected an extra version field. Sign-in, navigation, refresh, cookie paths and sign-out passed on both paths. |
 | 2026-12-13 | Three workspace tabs | Checked Impact, Insights and Traces at 58 widths. Checked keyboard navigation, direct Features links, active tabs, search and sign-out. | Playwright 1.60, axe-core 4.14, Node 26 | All 348 layout checks and 48 screen and route combinations passed. Five accessibility scans found no violations. |
