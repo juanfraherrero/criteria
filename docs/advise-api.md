@@ -36,7 +36,7 @@ thought doesn't ask for blank prompts or the harness's own (starting with
 |---|---|---|
 | 200 | `{"additionalContext": "[thought] …"}` | prints it as the hook's `hookSpecificOutput.additionalContext` (at most 4000 bytes) |
 | 200 with `""`, 204, 404 | — | nothing (no advice; 404 = a server without this endpoint) |
-| anything else, or no answer in 2 s | — | nothing, and logs it in `errors.log` |
+| anything else, or no answer in 5 s | — | nothing, and logs it in `errors.log` |
 
 The prompt always goes on: thought never blocks it.
 
@@ -57,7 +57,8 @@ The prompt always goes on: thought never blocks it.
 
 ## Rules for the server
 
-- Answer in well under 2 s: only lookups and one embedding, no LLM call.
+- Answer within 5 s (thought's limit): lookups and one embedding, plus the live
+  path's Haiku call when stage D has one.
 - Mark what it adds with `[thought]`, keep it short (≈10 lines), and only
   include what has evidence; below a similarity threshold, answer `""`.
 - The injected text reaches the transcript as an attachment, so the analysis

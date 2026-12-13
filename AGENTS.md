@@ -53,7 +53,7 @@ internal/config/           server URL + token (config.json), installation ID
 internal/sender/           `thought flush`: sends the spool to the ingest API in batches, empties it
 internal/gitref/           repo (owner/name of origin), branch, commit of a directory; sent with
                            SessionStart and UserPromptSubmit hooks (server: session_refs)
-internal/advise/           Claude UserPromptSubmit: asks POST /v1/advise (2 s max) what the agent
+internal/advise/           Claude UserPromptSubmit: asks POST /v1/advise (5 s max) what the agent
                            should know, printed as additionalContext (docs/advise-api.md)
 internal/settings/         JSON object that keeps key order (never reorder the user's files)
 internal/lock/             cross-process file lock (hooks of one session run in parallel)
@@ -108,7 +108,7 @@ turns/<id>/prompt-answer.v1.<id>.json      Codex: answer, parent_id = prompt's e
 - **thought never talks to Postgres.** Hooks append to the spool; a detached
   `thought flush` sends it to the ingest API in `server/`
   (docs/ingest-api.md). A hook never waits for the network, except Claude's
-  UserPromptSubmit asking `POST /v1/advise`: at most 2 s, after the record is
+  UserPromptSubmit asking `POST /v1/advise`: at most 5 s, after the record is
   spooled, and any failure means no advice (`THOUGHT_ADVISE=0` turns it off). Without
   `--server`, records stay in the spool. A record's `seq` is its identity on
   the server: never reuse one.

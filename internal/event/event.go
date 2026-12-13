@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -17,6 +18,26 @@ const (
 	KindTranscript = "transcript"
 	KindTurn       = "turn" // a Codex turn record (internal/agent/codex)
 )
+
+// Eval says this session replays session Of, with ("with") or without
+// ("without") thought's advice.
+type Eval struct {
+	Of   string `json:"of"`
+	Side string `json:"side"`
+}
+
+// EvalFromEnv reads THOUGHT_EVAL_OF and THOUGHT_EVAL_SIDE: nil unless both are
+// set and the side is with or without.
+func EvalFromEnv() *Eval {
+	of, side := strings.TrimSpace(os.Getenv("THOUGHT_EVAL_OF")), strings.TrimSpace(os.Getenv("THOUGHT_EVAL_SIDE"))
+	if of == "" || (side != "with" && side != "without") {
+		return nil
+	}
+	if r := []rune(of); len(r) > 200 {
+		of = string(r[:200])
+	}
+	return &Eval{Of: of, Side: side}
+}
 
 // Record is one stored row. The raw payload or line is kept whole, so nothing
 // the agent sent is lost before a backend decides what to keep.
@@ -40,6 +61,9 @@ type Record struct {
 	// Git is where Cwd stood in git when the hook ran (SessionStart and
 	// UserPromptSubmit only): how the server links sessions to pull requests.
 	Git *gitref.Ref `json:"git,omitempty"`
+	// Eval marks a session replayed for an evaluation (SessionStart and
+	// UserPromptSubmit only, from THOUGHT_EVAL_OF and THOUGHT_EVAL_SIDE).
+	Eval *Eval `json:"eval,omitempty"`
 
 	// Payload is the hook's stdin JSON, as received (kind "hook").
 	Payload json.RawMessage `json:"payload,omitempty"`

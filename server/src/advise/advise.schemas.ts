@@ -9,5 +9,7 @@ export const adviseRequestSchema = z.strictObject({
   repo: z.string().max(300).optional(),
   branch: z.string().max(300).optional(),
   prompt: z.string().max(100_000),
+  // THOUGHT_ADVISE_MODE: whether the advice asks the developer or assumes.
+  mode: z.enum(['ask', 'assume']).default('ask'),
 });
 export type AdviseRequest = z.infer<typeof adviseRequestSchema>;

@@ -22,7 +22,7 @@ Last reviewed: 2026-12-13.
 |---|---|---|
 | Tune `ADVISE_MIN_SIMILARITY` | 0.35 comes from a handful of prompts on the demo repo: recheck with `advice_log` on real prompts | [advise-api.md](advise-api.md) |
 | Advice for Codex | Codex's `UserPromptSubmit` output format for added context isn't checked yet | `internal/agent/codex` |
-| Measure the prompt hook's wait | It's now sync: git (≤ 0.5 s) + the request (≤ 2 s). Measure on real sessions | [advise-api.md](advise-api.md) |
+| Measure the prompt hook's wait | It's now sync: git (≤ 0.5 s) + the request (≤ 5 s). Measure on real sessions | [advise-api.md](advise-api.md) |
 
 ## Codex
 
