@@ -206,4 +206,36 @@ describe('pricing', () => {
     ).toBeCloseTo(1.25 + 0.125 + 10, 8);
     expect(estimateCost('nope', { input: 1, cached: 0, output: 1 })).toBeNull();
   });
+
+  it('prices the GPT-6 family from the official page', () => {
+    expect(priceFor('gpt-6.3-astra')).toEqual({
+      input: 8,
+      cachedInput: 0.4,
+      output: 40,
+    });
+    expect(priceFor('gpt-6.2-sol')).toEqual({
+      input: 2,
+      cachedInput: 0.1,
+      output: 10,
+    });
+    expect(priceFor('gpt-6.1-terra')).toEqual({
+      input: 1,
+      cachedInput: 0.05,
+      output: 5,
+    });
+    expect(priceFor('gpt-6-sol')?.cachedInput).toBe(0.2);
+    expect(priceFor('gpt-6-astra')?.input).toBe(10);
+    expect(priceFor('gpt-6-luna')?.output).toBe(0.5);
+  });
+
+  it('matches GPT-6 ids by exact id, dated suffix or provider prefix', () => {
+    expect(priceFor('gpt-6.1-terra-2026-12-13')?.input).toBe(1);
+    expect(priceFor('openai/gpt-6.2-sol')?.input).toBe(2);
+    expect(priceFor('GPT-6.3-Astra')?.input).toBe(8);
+    // a version/family the page does not list is unknown, never a neighbour
+    expect(priceFor('gpt-6.3-sol')).toBeNull();
+    expect(priceFor('gpt-6.2-terra')).toBeNull();
+    expect(priceFor('gpt-6.2')).toBeNull();
+    expect(priceFor('gpt-6.2-sol / gpt-6.3-astra')).toBeNull();
+  });
 });

@@ -104,4 +104,31 @@ describe('Session usage', () => {
       costUsd: null,
     });
   });
+
+  it('prices each Codex record with the model of the latest turn_context', () => {
+    const usage = new SessionUsage();
+    const turn = (model: string) =>
+      usage.record('codex.rollout', 'turn_context', { payload: { model } });
+    const rec = (id: string) =>
+      usage.record('codex.rollout', 'token_usage_record', {
+        payload: {
+          response_id: id,
+          usage: {
+            input_tokens: 1_000_000,
+            cached_input_tokens: 0,
+            output_tokens: 1_000_000,
+            total_tokens: 2_000_000,
+          },
+        },
+      });
+    turn('gpt-6.2-sol');
+    rec('a');
+    turn('gpt-6.3-astra');
+    rec('b');
+    // sol: 2 + 10, astra: 8 + 40
+    expect(usage.estimatedCost()).toBeCloseTo(12 + 48, 8);
+    turn('mystery-1');
+    rec('c');
+    expect(usage.estimatedCost()).toBeNull();
+  });
 });
