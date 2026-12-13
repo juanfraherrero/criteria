@@ -202,7 +202,7 @@ export class ExtractService {
       let p = digests.get(id);
       if (!p) {
         p = this.store
-          .eventsOf(infos.get(id)!.sessionIds)
+          .eventsOf(infos.get(id)!.parts)
           .then((events) => digest(events));
         digests.set(id, p);
       }

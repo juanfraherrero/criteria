@@ -74,6 +74,7 @@ export class IngestService {
           repo: git.repo ?? null,
           branch: git.branch ?? null,
           commit: git.commit ?? null,
+          subagentId: p.subagentId ?? null,
         });
       }
     }

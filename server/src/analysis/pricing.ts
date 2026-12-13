@@ -92,3 +92,56 @@ export function estimateCost(
     1_000_000;
   return Math.round(usd * 1e8) / 1e8;
 }
+
+// Claude: estimate a part of a session that has no reported total of its
+// own (a subagent's events alone, see link.ts), from each assistant message's
+// usage. List prices, USD per 1M tokens (Anthropic API, cached 2026-11-03):
+// cache writes at 1.25x input (5-minute TTL), cache reads as listed. Haiku
+// 5.5's long-prompt rate (> 100K) is ignored. Not a bill.
+export interface ClaudePrice {
+  input: number;
+  cacheWrite: number;
+  cacheRead: number;
+  output: number;
+}
+
+const c = (input: number, cacheRead: number, output: number): ClaudePrice => ({
+  input,
+  cacheWrite: input * 1.25,
+  cacheRead,
+  output,
+});
+
+export const CLAUDE_PRICES: Record<string, ClaudePrice> = {
+  'claude-fable-5-2': c(8, 0.2, 40),
+  'claude-opus-5-5': c(4, 0.2, 20),
+  'claude-sonnet-5-5': c(2, 0.1, 10),
+  'claude-haiku-5-5': c(0.1, 0.01, 0.5),
+};
+
+export interface ClaudeTokens {
+  input: number; // uncached
+  cacheWrite: number;
+  cacheRead: number;
+  output: number;
+}
+
+// USD, rounded to 8 decimals; null for a model not in the table.
+export function estimateClaudeCost(
+  model: string | null | undefined,
+  t: ClaudeTokens,
+): number | null {
+  const id = (model ?? '').toLowerCase();
+  const key = Object.keys(CLAUDE_PRICES).find(
+    (k) => id === k || id.startsWith(k + '-') || id.startsWith(k + '['),
+  );
+  if (!key) return null;
+  const p = CLAUDE_PRICES[key];
+  const usd =
+    (t.input * p.input +
+      t.cacheWrite * p.cacheWrite +
+      t.cacheRead * p.cacheRead +
+      t.output * p.output) /
+    1_000_000;
+  return Math.round(usd * 1e8) / 1e8;
+}

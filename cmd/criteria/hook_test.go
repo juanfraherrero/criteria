@@ -447,21 +447,23 @@ func TestHookRecordsWhereTheSessionStandsInGit(t *testing.T) {
 			t.Fatalf("git %v: %v\n%s", args, err, out)
 		}
 	}
-	for _, name := range []string{"SessionStart", "UserPromptSubmit", "PreToolUse"} {
-		b, _ := json.Marshal(map[string]string{"session_id": "s1", "hook_event_name": name, "cwd": repo, "prompt": "p"})
+	// A subagent's hooks carry its own cwd (its worktree, on its own
+	// branch): SubagentStart and SubagentStop say where it stands.
+	for _, name := range []string{"SessionStart", "UserPromptSubmit", "SubagentStart", "SubagentStop", "PreToolUse"} {
+		b, _ := json.Marshal(map[string]string{"session_id": "s1", "hook_event_name": name, "cwd": repo, "prompt": "p", "agent_id": "a1"})
 		runHook([]string{"claude"}, strings.NewReader(string(b)))
 	}
 	recs := spool(t, home)
-	if len(recs) != 3 {
+	if len(recs) != 5 {
 		t.Fatalf("%d records", len(recs))
 	}
-	for _, r := range recs[:2] {
+	for _, r := range recs[:4] {
 		if r.Git == nil || r.Git.Repo != "acme/shop" || r.Git.Branch != "feat/export" || len(r.Git.Commit) != 40 {
 			t.Errorf("%s: git %+v", r.Event, r.Git)
 		}
 	}
-	if recs[2].Git != nil {
-		t.Errorf("PreToolUse must not run git, got %+v", recs[2].Git)
+	if recs[4].Git != nil {
+		t.Errorf("PreToolUse must not run git, got %+v", recs[4].Git)
 	}
 }
 

@@ -157,6 +157,9 @@ export const sessionRefs = pgTable(
     repo: text('repo'), // owner/name
     branch: text('branch'),
     commit: text('commit'),
+    // Set when a subagent's hook (SubagentStart/SubagentStop) reported its
+    // own cwd: that subagent alone stood on this branch.
+    subagentId: text('subagent_id'),
   },
   (t) => [
     primaryKey({ columns: [t.installationId, t.seq] }),
@@ -202,8 +205,11 @@ export const attemptSessions = pgTable(
     sessionId: uuid('session_id')
       .notNull()
       .references(() => sessions.id),
+    // '' = the whole session; otherwise only this subagent's events belong
+    // to the attempt (an orchestrator's subagent working on its own branch).
+    subagentId: text('subagent_id').notNull().default(''),
   },
-  (t) => [primaryKey({ columns: [t.attemptId, t.sessionId] })],
+  (t) => [primaryKey({ columns: [t.attemptId, t.sessionId, t.subagentId] })],
 );
 
 // Vectors for similarity search (pgvector): a feature's intent, an insight's
@@ -358,7 +364,9 @@ export const groups = pgTable(
       onDelete: 'cascade',
     }),
     depth: integer('depth').notNull(), // the root of a category is 0
-    centroid: vector('centroid', { dimensions: EMBEDDING_DIMENSIONS }).notNull(),
+    centroid: vector('centroid', {
+      dimensions: EMBEDDING_DIMENSIONS,
+    }).notNull(),
     members: integer('members').notNull(),
     name: text('name'),
     noFit: jsonb('no_fit').notNull().default([]), // attempt ids that fit no child

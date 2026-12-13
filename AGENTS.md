@@ -53,7 +53,7 @@ internal/store/            Store interface; jsonl.go = the spool, Criteria's out
 internal/config/           server URL + token (config.json), installation ID
 internal/sender/           `criteria flush`: sends the spool to the ingest API in batches, empties it
 internal/gitref/           repo (owner/name of origin), branch, commit of a directory; sent with
-                           SessionStart and UserPromptSubmit hooks (server: session_refs)
+                           SessionStart, UserPromptSubmit, SubagentStart/Stop hooks (server: session_refs)
 internal/advise/           Claude and Codex UserPromptSubmit: asks POST /v1/advise (5 s max) what the agent
                            should know, printed as additionalContext (docs/advise-api.md)
 internal/eval/             `criteria eval`: seed client, worktrees at the base commit, shadow runner

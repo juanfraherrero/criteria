@@ -204,7 +204,7 @@ export class ViewerService {
                   i.evidence @> jsonb_build_array(jsonb_build_object('attempt',a.branch))) as categories,
              aa.category, aa.output->>'intent' as intent,
              (select json_agg(json_build_object('id', s.id, 'agent', s.agent, 'externalId', s.external_id,
-                        'startedAt', s.started_at) order by s.started_at)
+                        'startedAt', s.started_at, 'subagentId', nullif(x.subagent_id, '')) order by s.started_at)
                 from attempt_sessions x join sessions s on s.id = x.session_id
                where x.attempt_id = a.id) as sessions
       from attempts a
@@ -217,12 +217,12 @@ export class ViewerService {
     // Read provider counters in one batch. Do not fetch prompts, tool output
     // or full transcripts. Session usage can arrive after the last branch sync.
     const measurements = await this.rows(sql`
-      select e.session_id,e.source,e.type,
+      select e.session_id,e.subagent_id,e.source,e.type,
         jsonb_build_object(
           'synthetic', e.data->'synthetic',
           'totalCostUSD',e.data->'totalCostUSD',
           'nativeUsageUsdMicros',e.data->'nativeUsageUsdMicros',
-          'message',jsonb_build_object('id',e.data#>'{message,id}','usage',e.data#>'{message,usage}'),
+          'message',jsonb_build_object('id',e.data#>'{message,id}','model',e.data#>'{message,model}','usage',e.data#>'{message,usage}'),
           'payload',jsonb_build_object(
             'type', e.data#>'{payload,type}', 'response_id',e.data#>'{payload,response_id}',
             'usage',e.data#>'{payload,usage}',

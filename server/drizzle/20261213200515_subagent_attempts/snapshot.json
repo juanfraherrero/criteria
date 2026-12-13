@@ -1,0 +1,114 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "7884c8cd-d14d-4c08-96fa-7353ae691feb",
+  "prevIds": [
+    "48ce5950-adfe-41f4-8b92-514aca1f6d44"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "attempt_sessions",
+        "subagent_id"
+      ],
+      "writes": [
+        "s|col|public.attempt_sessions.subagent_id",
+        "n|col|public.attempt_sessions.subagent_id",
+        "e|col|public.attempt_sessions.subagent_id"
+      ],
+      "reads": [
+        "n|tbl|public.attempt_sessions",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "session_refs",
+        "subagent_id"
+      ],
+      "writes": [
+        "s|col|public.session_refs.subagent_id",
+        "n|col|public.session_refs.subagent_id",
+        "e|col|public.session_refs.subagent_id"
+      ],
+      "reads": [
+        "n|tbl|public.session_refs",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "alter_pk",
+      "statementTarget": [
+        "table",
+        "public",
+        "attempt_sessions"
+      ],
+      "writes": [
+        "s|pk|public.attempt_sessions"
+      ],
+      "reads": [
+        "n|tbl|public.attempt_sessions",
+        "n|sch|public",
+        "n|col|public.attempt_sessions.attempt_id",
+        "n|col|public.attempt_sessions.session_id",
+        "n|col|public.attempt_sessions.subagent_id"
+      ],
+      "sharedWrites": [
+        "e|uniqueness|public.attempt_sessions.attempt_id.session_id"
+      ],
+      "sqlHash": "0cc83fd5a2b4ff92"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "attempt_sessions",
+        "name": "subagent_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "''",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "session_refs",
+        "name": "subagent_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "pks\u0000[\"public\",\"attempt_sessions\",\"attempt_sessions_pkey\"]",
+      "set": {
+        "columns": [
+          "attempt_id",
+          "session_id",
+          "subagent_id"
+        ]
+      }
+    }
+  ]
+}

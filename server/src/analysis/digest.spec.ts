@@ -1,4 +1,9 @@
-import { type DigestEvent, digest, renderDigest } from './digest.js';
+import {
+  asMainThread,
+  type DigestEvent,
+  digest,
+  renderDigest,
+} from './digest.js';
 
 let clock = Date.UTC(2026, 11, 13, 10);
 function ev(
@@ -176,6 +181,45 @@ describe('digest', () => {
       interruptions: 1,
       subagents: 1,
     });
+  });
+});
+
+describe('a subagent read as an attempt of its own', () => {
+  it("takes its prompt and steps as the attempt's, and estimates its cost from tokens", () => {
+    const sub = { subagentId: 'a1' };
+    const haiku = (id: string, blocks: object[]) =>
+      blocks.map((b) =>
+        ev(
+          'assistant',
+          {
+            isSidechain: true,
+            message: { id, model: 'claude-haiku-5-5', usage, content: [b] },
+          },
+          sub,
+        ),
+      );
+    const events = [
+      prompt('Implement issue #1: count endpoint', { isSidechain: true }),
+      ...haiku('m1', [toolUse('t1', 'Bash', { command: 'make check' })]),
+      result('t1', 'ok', false, sub),
+    ].map((e, i) => (i === 0 ? { ...e, ...sub } : e));
+
+    // As a lane of its parent, nothing is the attempt's own.
+    expect(digest(events).turns.map((t) => t.prompt)).not.toContain(
+      'Implement issue #1: count endpoint',
+    );
+
+    const d = digest(events.map(asMainThread));
+    expect(d.turns.map((t) => t.prompt)).toEqual([
+      'Implement issue #1: count endpoint',
+    ]);
+    expect(d.turns[0].steps).toEqual([
+      { tool: 'Bash', input: 'make check', ok: true },
+    ]);
+    // 10 input x $0.10 + 20 cache write x $0.125 + 100 cache read x $0.01
+    // + 5 output x $0.50, per 1M tokens
+    expect(d.metrics.costUsd).toBe(0.000007);
+    expect(d.metrics.costSource).toBe('estimated');
   });
 });
 

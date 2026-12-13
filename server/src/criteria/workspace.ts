@@ -29,7 +29,7 @@ export interface Attempt {
   metrics: {
     tokens?: { total?: number | null };
     costUsd?: number | null;
-    costSource?: 'reported' | null;
+    costSource?: 'reported' | 'estimated' | null;
     prompts?: number;
     durationMs?: number;
     failedToolCalls?: number;
@@ -41,6 +41,7 @@ export interface Attempt {
     model?: string | null;
   } | null;
   sessions: (Pick<SessionView, 'id' | 'externalId' | 'agent' | 'startedAt'> & {
+    subagentId?: string | null; // only this subagent's events are the attempt's
     usage?: Reading;
   })[];
 }

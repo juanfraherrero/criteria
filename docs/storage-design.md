@@ -172,10 +172,10 @@ the agent needed to know. They can be recomputed at any time, so unlike
 
 | Table | One row per | Key |
 |---|---|---|
-| `session_refs` | hook event that carried git (`SessionStart`, each prompt): repo, branch, commit. Insert-only, written at ingest | `(installation_id, seq)` → `events` |
+| `session_refs` | hook event that carried git (`SessionStart`, each prompt, a subagent's start and stop): repo, branch, commit, and `subagent_id` when a subagent's hook reported it. Insert-only, written at ingest | `(installation_id, seq)` → `events` |
 | `features` | pull request (merged, closed or open), synced from GitHub | `(repo, pr_number)` |
 | `attempts` | try at a feature: the sessions that worked on one branch of one repo; `outcome` is `merged`, `closed`, `abandoned` or `in_progress`; `feature_id` is null until linked | `(repo, branch)` |
-| `attempt_sessions` | session in an attempt | `(attempt_id, session_id)` |
+| `attempt_sessions` | session in an attempt: all of it (`subagent_id` `''`), or only one subagent's events | `(attempt_id, session_id, subagent_id)` |
 | `embeddings` | vector of a subject (a feature's intent, an insight, a prompt) for one model, searched by cosine distance (pgvector, HNSW index); `kind` says what was embedded (`attempt`: intent + first prompt, for advise; `task`: intent + PR text, for grouping; later `insight`) and `text` is the exact text, so an unchanged text is not embedded again | `(subject_type, subject_id, model, kind)` |
 | `groups` | node of the grouping tree (stage B): per repo and category, a root and its bisecting k-means children; `centroid`, `members`, Haiku `name`, `no_fit` attempt ids, `version` (bumped per rebuild). Node ids survive a rebuild | `id` |
 | `group_members` | attempt in a node; an attempt is a member of every node on its path | `(group_id, attempt_id)` |
@@ -194,6 +194,12 @@ and recomputes `attempts`; GitHub refusing (private repo, rate limit) is a 502:
 
 - every session seen on a branch (`session_refs`) belongs to that branch's
   attempt; a session that switched branches is in each;
+- a subagent seen on a branch its session's main thread never visited (an
+  orchestrator on `main` handing each issue to a subagent in its own
+  worktree) makes that branch's attempt **alone**: only its events, read as
+  the attempt's main thread, with its cost estimated from its tokens (its
+  session's reported total covers everything). A subagent counts on the last
+  branch it was seen on (`SubagentStop`), not its `worktree-agent-…` start;
 - the default branch and a detached `HEAD` are not attempts;
 - the latest pull request opened from the branch (same repo, not a fork)
   decides: merged → `merged`, closed → `closed`, open → `in_progress`;

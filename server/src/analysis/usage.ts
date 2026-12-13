@@ -1,4 +1,4 @@
-import { estimateCost } from './pricing.js';
+import { estimateClaudeCost, estimateCost } from './pricing.js';
 
 // Provider measurements only. Snapshot events are cumulative, and content
 // blocks can repeat the same usage. A missing reading is never a measured zero.
@@ -28,6 +28,9 @@ export class SessionUsage {
   // turn_context, so a session that switches models is costed per model.
   private codexCost = 0;
   private codexUnpriced = false;
+  private claudeCost = 0;
+  private claudeTokens = 0;
+  private claudeUnpriced = false;
   readonly parts = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 
   record(source: string, type: string, data: unknown) {
@@ -65,6 +68,18 @@ export class SessionUsage {
       this.parts.cacheRead += read;
       this.parts.cacheWrite += write;
       this.responses += input + output + read + write;
+      const cost = estimateClaudeCost(
+        typeof msg.model === 'string' ? msg.model : null,
+        {
+          input,
+          cacheWrite: write,
+          cacheRead: read,
+          output,
+        },
+      );
+      this.claudeTokens += input + output + read + write;
+      if (cost === null) this.claudeUnpriced = true;
+      else this.claudeCost += cost;
     }
     if (source !== 'codex.rollout') return;
     const payload = object(line.payload);
@@ -107,11 +122,17 @@ export class SessionUsage {
 
   // The insight pipeline can estimate a cost from rollout tokens when the
   // app server has no native dollar total. Keep it out of provider readings.
+  // From tokens and list prices, when the session reported no total: Codex
+  // rollouts, or Claude messages (a subagent's part has no cost-state line
+  // of its own). One unpriced model makes the whole estimate unknown.
   estimatedCost(): number | null {
-    if (this.synthetic || this.codex.input + this.codex.output === 0)
+    if (this.synthetic) return null;
+    const codex = this.codex.input + this.codex.output > 0;
+    const claude = this.claudeTokens > 0;
+    if (!codex && !claude) return null;
+    if ((codex && this.codexUnpriced) || (claude && this.claudeUnpriced))
       return null;
-    if (this.codexUnpriced) return null;
-    return Math.round(this.codexCost * 1e8) / 1e8;
+    return Math.round((this.codexCost + this.claudeCost) * 1e8) / 1e8;
   }
 
   reading(): Reading {

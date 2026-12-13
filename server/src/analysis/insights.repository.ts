@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import type { AttemptPart } from './link.js';
+import { toPart } from './analysis.repository.js';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
@@ -20,6 +22,7 @@ export interface AttemptRow {
   outcome: string;
   data: Record<string, unknown>;
   sessionIds: string[];
+  parts: AttemptPart[];
   pr: { title: string; body: string; files: string[] } | null;
 }
 
@@ -43,6 +46,7 @@ export class InsightsRepository {
         outcome: attempts.outcome,
         data: attempts.data,
         sessionId: attemptSessions.sessionId,
+        subagentId: attemptSessions.subagentId,
         title: features.title,
         featureData: features.data,
       })
@@ -64,6 +68,7 @@ export class InsightsRepository {
           outcome: r.outcome,
           data: r.data as Record<string, unknown>,
           sessionIds: [],
+          parts: [],
           pr: r.title
             ? {
                 title: r.title,
@@ -74,7 +79,8 @@ export class InsightsRepository {
         };
         by.set(r.id, a);
       }
-      a.sessionIds.push(r.sessionId);
+      if (!a.sessionIds.includes(r.sessionId)) a.sessionIds.push(r.sessionId);
+      a.parts.push(toPart(r));
     }
     return [...by.values()];
   }
