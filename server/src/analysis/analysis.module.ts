@@ -6,6 +6,9 @@ import { AnalysisController } from './analysis.controller.js';
 import { AnalysisRepository } from './analysis.repository.js';
 import { AnalysisService, GITHUB_CLIENT } from './analysis.service.js';
 import { GithubClient } from './github.js';
+import { InsightsRepository } from './insights.repository.js';
+import { InsightsService, LLM } from './insights.service.js';
+import { AnthropicLlm } from './llm.js';
 
 @Module({
   imports: [EnvModule],
@@ -13,7 +16,15 @@ import { GithubClient } from './github.js';
   providers: [
     AnalysisService,
     AnalysisRepository,
+    InsightsService,
+    InsightsRepository,
     IngestTokenGuard,
+    {
+      provide: LLM,
+      inject: [ENV],
+      useFactory: (env: Env) =>
+        env.ANTHROPIC_API_KEY ? new AnthropicLlm(env.ANTHROPIC_API_KEY) : null,
+    },
     {
       provide: GITHUB_CLIENT,
       inject: [ENV],

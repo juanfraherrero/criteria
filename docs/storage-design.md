@@ -201,7 +201,27 @@ before the first edit, files read and edited, subagents, duration, and the
 cost Claude itself reports (`cost-state` lines). `GET
 /v1/analysis/attempts/:id/digest` returns the digest: the metrics plus each
 turn's prompt and steps (tool, short input, OK or the failure), as JSON and as
-the text the LLM steps read. Codex rollouts aren't digested yet. pgvector comes with the
+the text the LLM steps read. Codex rollouts aren't digested yet.
+
+`POST /v1/analysis/insights {repo, force?}` (needs `ANTHROPIC_API_KEY`) runs
+the LLM analysis (`server/src/analysis/insights.*`, prompts in
+`insights.prompts.ts`):
+
+1. **Each attempt** with a developer prompt, once per prompt version
+   (`force` redoes them), with Claude Haiku 5.5 → `attempt_analyses`: its
+   category (ux, endpoint, tests, data, infra, docs, other), the intent, which
+   elements the **first** prompt carried (objective, location, pattern,
+   expected behaviour, verification, constraints, scope) and what arrived late:
+   facts the agent needed, from a later developer prompt or found by reading,
+   running or failing, with how much work they cost.
+2. **Each category** with two or more analysed attempts, with Claude Sonnet
+   5.5 → `insights`: what, in that category, is there when attempts are cheap
+   and missing when they're expensive. `repo` insights are facts to tell the
+   agent; `intent` insights are what only the developer knows, phrased as "if
+   the developer didn't say X, ask". Each has its evidence (attempts) and the
+   savings. A new synthesis deactivates the category's previous insights.
+
+`GET /v1/analysis/insights?repo=owner/name` lists the active ones. pgvector comes with the
 database image (`pgvector/pgvector:pg18`) and is enabled by a migration.
 
 ## Roadmap
