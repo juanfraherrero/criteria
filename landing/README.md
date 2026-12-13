@@ -13,6 +13,8 @@ npm start
 
 Open [English](http://127.0.0.1:4188/) or [Spanish](http://127.0.0.1:4188/es.html). Edit copy in `build.mjs`. Run `npm run build` to regenerate the HTML, sitemap and robots.txt. The startup script runs this step too. The edge case illustration introduces the search experiment. The scores refer only to the five pairs of sessions in `trials.json`.
 
+At 0:48 the demo compares the two sessions in pair 2. At 1:00 it summarizes the team-selected hint and at 1:10 it shows the outcomes for all ten sessions. The experiment details include the original search queries and the scoring rule. Link to a paused frame with a time in whole seconds, for example [English at 0:50](https://criteria.ar/#demo=50) or [Spanish at 0:50](https://criteria.ar/es.html#demo=50).
+
 ## Animated use cases
 
 Open [English](http://127.0.0.1:4188/#use-cases) or [Spanish](http://127.0.0.1:4188/es.html#use-cases). The diagrams show how guidance travels across sessions, developers and teams. Each diagram plays once for four seconds when scrolled into view. Use the comparison buttons to inspect either state or the controls on each card to pause and replay it. With reduced motion, the controls switch states immediately.

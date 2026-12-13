@@ -140,10 +140,28 @@ for(const lang of ['en','es']){
     </div>
     <div class="visual-bottom"><span class="stage-tag"></span><div class="step-bars" aria-hidden="true"><b></b><b></b><b></b></div></div>
   </div>`
-  const scoreRows=()=>[0,4].map((v,i)=>`<div class="result-row">
-      <div class="result-line"><strong>${i?l('With Criteria','Con Criteria'):l('Without Criteria','Sin Criteria')}</strong><span>${v}<em>/5</em></span></div>
-      <div class="meter" aria-hidden="true">${[0,1,2,3,4].map(j=>`<i class="${i&&j?'hit':''}" style="--j:${j}"></i>`).join('')}</div>
+  const groups=[l('Without Criteria','Sin Criteria'),l('With Criteria','Con Criteria')]
+  const hits=groups.map((_,i)=>trials.map(pair=>pair[i].found.length>0))
+  const scoreRows=()=>groups.map((group,i)=>`<div class="result-row">
+      <div class="result-line"><strong>${group}</strong><span>${hits[i].filter(Boolean).length}<em>/${trials.length}</em></span></div>
+      <div class="meter" aria-hidden="true">${hits[i].map((hit,j)=>`<i class="${hit?'hit':''}" style="--j:${j}"></i>`).join('')}</div>
     </div>`).join('')
+  // Show the same pair that opens by default in the experiment details.
+  const examplePair=1
+  const replay=`<div class="demo-pair" data-replay-pair="${examplePair+1}">
+    <div class="pair-agent">${mark('claude')}Claude Code</div>
+    <svg class="pair-fork" viewBox="0 0 400 60" preserveAspectRatio="none" aria-hidden="true">
+      <path pathLength="1" d="M200 0V10Q200 26 184 26H112Q96 26 96 42V60"/>
+      <path pathLength="1" d="M200 0V10Q200 26 216 26H288Q304 26 304 42V60"/>
+    </svg>
+    ${groups.map((group,i)=>{
+      const found=hits[i][examplePair]
+      return `<div class="pair-outcome${i?' guided':''}">
+        <span>${group}</span>
+        <strong>${icon(found?'check':'x')}${found?l('Bug found','Error detectado'):l('Bug missed','Error oculto')}</strong>
+      </div>`
+    }).join('')}
+  </div>`
   const resultTitle=l('Same model.<br>Same prompt.','Mismo modelo.<br>Mismo prompt.')
   const methodText=l('We asked Claude Code for five searches that might break a store’s search engine. In ten sessions, we counted how often at least one query exposed a known bug.','Le pedimos a Claude Code cinco búsquedas para poner a prueba una tienda. En diez sesiones contamos cuántas veces al menos una consulta expuso un error conocido.')
   const html=`<!doctype html>
@@ -278,16 +296,16 @@ for(const lang of ['en','es']){
     <dl><dt>${l('Original code','Código original')}</dt><dd>${l('No suggestion','Sin sugerencia')}</dd><dt>${l('After the fix','Con el arreglo')}</dt><dd>Granola Golden 1 kg</dd></dl>
    </div>
    <p>${l('Claude Code proposed five queries per session, with the same model and prompt. In five sessions Criteria added a team-selected tip from earlier Codex work. It suggested swapping letters in a plural and specifying a pack size.','Claude Code propuso cinco búsquedas por sesión con el mismo modelo y prompt. En cinco sesiones Criteria agregó una pista elegida por el equipo a partir de trabajos con Codex. Sugería invertir letras en un plural y pedir un tamaño específico.')}</p>
-   <div class="checks"><span>${l('Session','Sesión')}</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span>${[l('Without','Sin Criteria'),l('With Criteria','Con Criteria')].map((s,i)=>`<strong>${s}</strong>${Array.from({length:5},(_,j)=>`<b aria-label="${i&&j?l('Bug exposed','Expuso el error'):l('Missed','No detectado')}" class="${i&&j?'found':''}">${icon(i&&j?'check':'x')}</b>`).join('')}`).join('')}</div>
+   <div class="checks"><span>${l('Session','Sesión')}</span>${trials.map((_,i)=>`<span>${i+1}</span>`).join('')}${[l('Without','Sin Criteria'),groups[1]].map((s,i)=>`<strong>${s}</strong>${hits[i].map(hit=>`<b aria-label="${hit?l('Bug exposed','Expuso el error'):l('Missed','No detectado')}" class="${hit?'found':''}">${icon(hit?'check':'x')}</b>`).join('')}`).join('')}</div>
    <p class="fine">${l('A hit required a query with no suggestion before the fix and a suggestion after it in two catalogs, matching a single SKU in the full catalog. This measures test selection on one task. The model did not fix the code.','Contamos un acierto si la consulta pasó de ninguna sugerencia a una sugerencia en dos catálogos y seleccionó un único SKU en el catálogo completo. La prueba mide la selección de casos en una tarea. El modelo no corrigió el código.')}</p>
    </section>
    <section id="trials" hidden>
      <p>${l('These are the five searches each session proposed. Select a pair to compare the first responses. The highlighted query exposed the bug.','Estas son las cinco búsquedas que propuso cada sesión. Elegí un par para comparar las primeras respuestas. La consulta resaltada expuso el error.')}</p>
      <div class="pair-select" role="group" aria-label="${l('Select a pair','Elegí un par')}"><span>${l('Pair','Par')}</span>
-       ${trials.map((_,i)=>`<button type="button" aria-pressed="${i===1}" data-pair="${i}">${i+1}</button>`).join('')}
+       ${trials.map((_,i)=>`<button type="button" aria-pressed="${i===examplePair}" data-pair="${i}">${i+1}</button>`).join('')}
      </div>
      <div class="pair-details" aria-live="polite">
-       ${trials.map((pair,k)=>`<div class="pair-result"${k===1?'':' hidden'}>
+       ${trials.map((pair,k)=>`<div class="pair-result"${k===examplePair?'':' hidden'}>
        ${pair.map((group,i)=>`<div><h3>${i?l('With Criteria','Con Criteria'):l('Without Criteria','Sin Criteria')}</h3>
        <ol>${group.queries.map(q=>`<li class="${group.found.some(m=>m.query===q)?'matched':''}">${escapeHTML(q)}</li>`).join('')}</ol></div>`).join('')}
        <div class="pair-foot">${pair[1].found.length?icon('check')+l('Bug exposed','Error detectado')+' · '+escapeHTML(pair[1].found[0].product)+' · '+pair[1].found[0].sku:l('Neither session exposed the bug.','Ninguna de las dos sesiones expuso el error.')}</div></div>`).join('')}
@@ -303,9 +321,14 @@ for(const lang of ['en','es']){
    <div class="shot" hidden><h2>${l('Shared work.<br>Isolated sessions.','Una tarea.<br>Sesiones aisladas.')}</h2><div class="story-art" data-art="0"></div></div>
    <div class="shot" hidden><h2>${l('Compare<br>the attempts.','Compará los<br>intentos.')}</h2><div class="story-art" data-art="1"></div></div>
    <div class="shot" hidden><h2>${l('Pass the lesson<br>to the next agent.','Compartí la lección<br>con el próximo agente.')}</h2><div class="story-art" data-art="2"></div></div>
-   <div class="shot" hidden><h2>${l('269 passing tests.<br>One blind spot.','269 pruebas en verde.<br>Un punto ciego.')}</h2><div class="queries"></div></div>
-   <div class="shot" hidden><h2>${l('From Codex<br>to Claude Code.','De Codex<br>a Claude Code.')}</h2><div class="tip"><div>${mark('codex')} Codex ${icon('arrow')} ${mark('claude')} Claude Code</div><p>${l('Try swapping two letters in a plural word and ask for a specific pack size.','Probá invertir dos letras en un plural y pedir un tamaño específico.')}</p></div></div>
-   <div class="shot" hidden><h2>${resultTitle}</h2><div class="score">${scoreRows()}</div></div>
+   <div class="shot" hidden><h2>${l('Same prompt.<br>Different results.','Mismo pedido.<br>Otro resultado.')}</h2>${replay}</div>
+   <div class="shot" hidden><h2>${l('What changed?<br>One hint.','¿Qué cambió?<br>Una pista.')}</h2>
+     <div class="tip">
+       <div>${mark('codex')} Codex ${icon('arrow')} ${mark('claude')} Claude Code</div>
+       <p>${l('Try combining two cases that passed on their own.','Probá combinar dos casos que pasaron las pruebas por separado.')}</p>
+     </div>
+   </div>
+   <div class="shot" hidden><h2>${l('How often did it<br>find the bug?','¿Cuántas veces<br>detectó el error?')}</h2><div class="score">${scoreRows()}</div></div>
    <div class="shot night" hidden><h2>${l('One agent learns.<br>Every agent benefits.','Lo aprende uno.<br>Lo aprovechan todos.')}</h2>${dots()}</div>
  </div>
  <div class="subtitles" aria-live="polite"></div>

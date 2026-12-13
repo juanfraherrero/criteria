@@ -10,6 +10,7 @@ import {get as httpGet} from 'node:http'
 import {fileURLToPath} from 'node:url'
 import './build.mjs'
 import {animateCase} from './public/use-cases.js'
+import {demoPosition} from './public/player.js'
 import worker from './worker.mjs'
 process.chdir(fileURLToPath(new URL('.',import.meta.url)))
 
@@ -153,6 +154,33 @@ test('fifty saved queries, five pairs, outcomes derived from matches',()=>{
     if(found.length)totals[i]++
   })
   assert.deepEqual(totals,[0,4])
+})
+
+test('the demo compares one saved pair before showing all ten sessions',()=>{
+  const trials=JSON.parse(readFileSync('trials.json','utf8'))
+  for(const [file,miss,hit] of [['index.html','Bug missed','Bug found'],['es.html','Error oculto','Error detectado']]){
+    const html=readFileSync(join('public',file),'utf8')
+    const demo=html.split('<dialog id="demo"')[1]
+    const shots=demo.split('<div class="shot"')
+    const number=Number(shots[5].match(/data-replay-pair="(\d+)"/)[1])
+    assert.equal(number,2)
+    assert.ok(html.includes('aria-pressed="true" data-pair="'+(number-1)+'"'))
+    const labels=[...shots[5].matchAll(/<\/svg>([^<]+)<\/strong>/g)].map(m=>m[1])
+    assert.deepEqual(labels,trials[number-1].map(group=>group.found.length?hit:miss))
+    assert.match(shots[6],/Codex[\s\S]*Claude Code/)
+    const totals=[...shots[7].matchAll(/<span>(\d+)<em>\/(\d+)<\/em>/g)].map(m=>[+m[1],+m[2]])
+    assert.deepEqual(totals,[0,1].map(i=>[trials.filter(pair=>pair[i].found.length).length,trials.length]))
+    assert.match(demo,/type="range" min="0" max="90"/)
+    assert.doesNotMatch(demo,/269|garnolas|class="queries"/i)
+    assert.match(html.split('<dialog id="demo"')[0],/garnolas golden 1 kg/)
+  }
+})
+
+test('demo links accept only whole seconds within the walkthrough',()=>{
+  for(const seconds of [0,48,50,60,70,90])assert.equal(demoPosition('#demo='+seconds),seconds)
+  for(const hash of ['','#use-cases','#demo=','#demo=-1','#demo=1.5','#demo=91','#demo=50s']){
+    assert.equal(demoPosition(hash),null)
+  }
 })
 
 test('Cloudflare hosts, signup storage and private responses',async t=>{

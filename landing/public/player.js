@@ -1,4 +1,9 @@
 // A timed, text-led product walkthrough. All illustrations are native HTML and SVG.
+export function demoPosition(hash){
+  const match=/^#demo=(\d{1,2})$/.exec(hash)
+  return match&&+match[1]<=90?Number(match[1]):null
+}
+
 export function initDemo(show,l){
   const player=document.querySelector('#demo')
   const get=s=>player.querySelector(s)
@@ -15,12 +20,12 @@ export function initDemo(show,l){
       l('One agent tests each condition separately. Everything passes. The other combines them and exposes the bug. Criteria picks up on that difference.','Un agente prueba cada condición por separado y todo pasa. El otro las combina y encuentra el bug. Criteria identifica esa diferencia.')],
     [36,l('Guide','Guiar'),
       l('On the next similar task, Criteria adds the lesson to the first prompt. Another developer can benefit, even when they use a different agent.','En la próxima tarea similar, Criteria agrega la lección al primer prompt. Otro desarrollador puede aprovecharla, incluso si usa otro agente.')],
-    [48,l('The experiment','El experimento'),
-      l('Does shared context help? We tested it on a store’s search engine. It understood plurals and corrected typos. Combine them, and the product disappeared.','¿Sirve compartir contexto? Lo probamos en el buscador de una tienda. Entendía plurales y corregía errores de tipeo. Al combinarlos, el producto desaparecía.')],
-    [60,l('The handoff','La transferencia'),
-      l('We asked Claude Code for five test queries. Half the sessions received a tip the team selected from earlier Codex work.','Le pedimos cinco búsquedas de prueba a Claude Code. La mitad de las sesiones recibió una pista elegida por el equipo a partir del trabajo con Codex.')],
+    [48,l('Two sessions','Dos sesiones'),
+      l('In both sessions, Claude Code proposed tests for the same search engine. Only the tests from the session with Criteria exposed the bug.','En las dos sesiones, Claude Code propuso pruebas para el mismo buscador. Solo las de la sesión con Criteria revelaron el error.')],
+    [60,l('Shared context','Contexto compartido'),
+      l('The team picked a hint from an earlier Codex session. Criteria added it to Claude Code’s first prompt.','El equipo eligió una pista de una sesión anterior de Codex. Criteria la sumó al primer prompt de Claude Code.')],
     [70,l('Ten sessions','Diez sesiones'),
-      l('Without the tip, none of five sessions exposed the bug. With Criteria, four out of five did. Same model. Same prompt.','Sin la pista, ninguna de cinco sesiones expuso el error. Con Criteria, cuatro de cinco. Mismo modelo. Mismo prompt.')],
+      l('We ran ten sessions with the same model and prompt. Without the hint, none of five exposed the bug. With Criteria, four of five did.','Usamos el mismo modelo y el mismo pedido en diez sesiones. Sin la pista, ninguna de las cinco detectó el error. Con Criteria, cuatro de cinco.')],
     [80,l('Criteria','Criteria'),
       l('Your competitors can buy the same model. They can’t buy your team’s experience. Keep it working for every agent.','Tu competencia puede comprar el mismo modelo. Lo que no puede comprar es la experiencia de tu equipo. Lo aprende uno. Lo aprovechan todos.')]
   ]
@@ -29,7 +34,6 @@ export function initDemo(show,l){
     picture.hidden=false
     block.append(picture)
   }
-  get('.queries').append(document.querySelector('.sample').cloneNode(true))
   const label=seconds=>Math.floor(seconds/60)+':'+String(Math.floor(seconds%60)).padStart(2,'0')
   let position=0,start=0,current=-1,running=false,id
   const render=()=>{
@@ -68,12 +72,17 @@ export function initDemo(show,l){
     if(running)id=requestAnimationFrame(frame)
   }
   function toggle(){seek(position===90?0:position,!running)}
-  for(const btn of document.querySelectorAll('[data-demo]'))btn.addEventListener('click',()=>{
+  function openAt(seconds,auto){
     current=-1
-    show(player)
-    seek(0,true)
+    if(!player.open)show(player)
+    seek(seconds,auto)
     play.focus({preventScroll:true})
-  })
+  }
+  for(const btn of document.querySelectorAll('[data-demo]'))btn.addEventListener('click',()=>openAt(0,true))
+  function openLinkedScene(){
+    const seconds=demoPosition(location.hash)
+    if(seconds!==null)openAt(seconds,false)
+  }
   play.addEventListener('click',toggle)
   slider.addEventListener('input',()=>seek(+slider.value,false))
   get('[data-control=back]').addEventListener('click',()=>seek(cues[Math.max(0,current-1)][0]))
@@ -86,6 +95,12 @@ export function initDemo(show,l){
       seek(position+(e.code==='ArrowRight'?5:-5))
     }
   })
-  player.addEventListener('close',()=>{running=false;cancelAnimationFrame(id)})
+  player.addEventListener('close',()=>{
+    running=false
+    cancelAnimationFrame(id)
+    if(demoPosition(location.hash)!==null)history.replaceState(history.state,'',location.pathname+location.search)
+  })
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&running)seek(position,false)})
+  window.addEventListener('hashchange',openLinkedScene)
+  openLinkedScene()
 }
