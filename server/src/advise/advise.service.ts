@@ -1,43 +1,115 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { PROMPT_VERSION } from '../analysis/insights.schemas.js';
+import { LLM } from '../analysis/insights.service.js';
+import type { Llm } from '../analysis/llm.js';
 import {
   EMBEDDER,
   EMBEDDING_MODEL,
   type Embedder,
 } from '../analysis/voyage.js';
 import { ENV, type Env } from '../env/env.js';
+import {
+  buildBlock,
+  type DeliverableInsight,
+  type Fit,
+  fitFor,
+  type InsightKind,
+} from '../pipeline/deliver/block.js';
+import { cosine } from '../pipeline/grouping/kmeans.js';
 import { adviceText, pickCategory } from './advise.logic.js';
-import { AdviseRepository } from './advise.repository.js';
+import { liveIntent } from './advise.intent.js';
+import {
+  AdviseRepository,
+  type NodeInsight,
+  type RepoTree,
+} from './advise.repository.js';
 import type { AdviseRequest } from './advise.schemas.js';
+import {
+  deepestWithEvidence,
+  indexTree,
+  type TreeIndex,
+  walkPath,
+} from './advise.walk.js';
 
 export interface AdviseResult {
   additionalContext: string; // '' = nothing to add
+  reason: string; // why (docs/advise-api.md); thought's client ignores it
 }
 
-// Answers a prompt hook from what the analysis already computed: one
-// embedding of the prompt, a nearest-neighbour search, the picked category's
-// insights. No LLM on this path (docs/advise-api.md).
+// One decision, before it is logged.
+interface Answer {
+  text: string;
+  reason: string;
+  category: string | null;
+  similarity: number | null;
+  ids: string[];
+  nodeId: string | null;
+  fit: Fit | null;
+  kinds: string[];
+  intent: string | null;
+}
+
+const answer = (reason: string, rest: Partial<Answer> = {}): Answer => ({
+  text: '',
+  reason,
+  category: null,
+  similarity: null,
+  ids: [],
+  nodeId: null,
+  fit: null,
+  kinds: [],
+  intent: null,
+  ...rest,
+});
+
+export const TREE_TTL_MS = 60_000;
+
+const KINDS = new Set<string>(['fact', 'ask', 'playbook', 'done']);
+
+export function deliverable(i: NodeInsight): DeliverableInsight | null {
+  if (!i.deliverKind || !KINDS.has(i.deliverKind)) return null;
+  return {
+    id: i.id,
+    kind: i.deliverKind as InsightKind,
+    text: i.text,
+    evidence: i.evidenceCount,
+    savingUsd: i.savingUsd,
+    fresh: true, // freshness is a later step
+    steps: i.steps ?? undefined,
+  };
+}
+
+// The live path of stage D (docs/advise-api.md): first prompt only, one Haiku
+// call for the intent, one embedding, a walk down the repo's group tree, the
+// block built by the pure core in pipeline/deliver. Every answer is logged.
 @Injectable()
 export class AdviseService {
   private readonly logger = new Logger(AdviseService.name);
+  private readonly trees = new Map<
+    string,
+    { at: number; tree: RepoTree; index: TreeIndex }
+  >();
 
   constructor(
     private readonly repository: AdviseRepository,
     @Inject(EMBEDDER) private readonly embedder: Embedder | null,
+    @Inject(LLM) private readonly llm: Llm | null,
     @Inject(ENV) private readonly env: Env,
   ) {}
 
   async advise(req: AdviseRequest): Promise<AdviseResult> {
     const started = performance.now();
-    const answer = await this.decide(req).catch((err: unknown) => {
+    try {
+      if (await this.repository.hasAnswered(req.sessionId)) {
+        return { additionalContext: '', reason: 'not first prompt' };
+      }
+    } catch (err) {
+      this.logger.warn(`advise: ${(err as Error).message}`);
+      return { additionalContext: '', reason: 'error' };
+    }
+    const result = await this.decide(req).catch((err: unknown) => {
       this.logger.warn(`advise failed: ${(err as Error).message}`);
-      return {
-        text: '',
-        reason: 'error',
-        category: null,
-        similarity: null,
-        ids: [],
-      };
+      return answer('error');
     });
     await this.repository
       .log({
@@ -46,51 +118,131 @@ export class AdviseService {
         agent: req.agent,
         sessionId: req.sessionId,
         prompt: req.prompt,
-        category: answer.category,
-        similarity: answer.similarity,
-        insightIds: answer.ids,
-        injected: answer.text !== '',
-        reason: answer.reason,
+        category: result.category,
+        similarity: result.similarity,
+        insightIds: result.ids,
+        injected: result.text !== '',
+        reason: result.reason,
         latencyMs: performance.now() - started,
+        block: result.text,
+        nodeId: result.nodeId,
+        fit: result.fit,
+        kinds: result.kinds,
+        mode: req.mode,
+        intent: result.intent,
       })
       .catch((err: unknown) =>
         this.logger.warn(`advice log: ${(err as Error).message}`),
       );
-    return { additionalContext: answer.text };
+    return { additionalContext: result.text, reason: result.reason };
   }
 
-  private async decide(req: AdviseRequest) {
-    const none = (
-      reason: string,
-      category: string | null = null,
-      similarity: number | null = null,
-    ) => ({
-      text: '',
-      reason,
-      category,
+  private async decide(req: AdviseRequest): Promise<Answer> {
+    if (req.eval?.side === 'without') return answer('eval without');
+    if (req.eval?.side === 'with') {
+      // Exactly what the original session was given: no model, no walk.
+      const was = await this.repository.firstAnswer(req.eval.of);
+      if (!was) return answer('eval no original');
+      return answer('eval replay', {
+        text: was.block ?? '',
+        category: was.category,
+        similarity: was.similarity,
+        ids: was.insightIds,
+        nodeId: was.nodeId,
+        fit: was.fit as Fit | null,
+        kinds: was.kinds,
+      });
+    }
+    if (!req.repo) return answer('no repo');
+    if (!this.embedder) return answer('no embedder');
+
+    const { tree, index } = await this.treeOf(req.repo);
+    if (tree.nodes.length === 0) return this.legacy(req.repo, req.prompt);
+
+    const intent = await liveIntent(this.llm, req.prompt);
+    if (!intent.isTask) return answer('not a task', { intent: intent.text });
+    const [vector] = await this.embedder.embed([intent.text], 'query');
+
+    const path = walkPath(index, vector);
+    const node = deepestWithEvidence(
+      path,
+      (id) => tree.insights.get(id)?.length ?? 0,
+    );
+    if (!node) {
+      return answer('no insights', {
+        category: path[0]?.category ?? null,
+        similarity: path[0] ? cosine(vector, path[0].centroid) : null,
+        intent: intent.text,
+      });
+    }
+    const similarity = cosine(vector, node.centroid);
+    const fit = fitFor({
       similarity,
-      ids: [] as string[],
+      nodeDepth: node.depth,
+      nodeMembers: node.members,
     });
-    if (!req.repo) return none('no repo');
-    if (!this.embedder) return none('no embedder');
-    const [vector] = await this.embedder.embed([req.prompt], 'query');
+    const base = {
+      category: node.category,
+      similarity,
+      nodeId: node.id,
+      fit,
+      intent: intent.text,
+    };
+    if (fit === 'none') return answer('no match', base);
+    const block = buildBlock({
+      nodeName: node.name ?? node.category,
+      attempts: node.members,
+      fit,
+      mode: req.mode,
+      insights: (tree.insights.get(node.id) ?? [])
+        .map(deliverable)
+        .filter((i): i is DeliverableInsight => i !== null),
+    });
+    if (!block) return answer('no insights', base);
+    return answer('injected', {
+      ...base,
+      text: block.text,
+      ids: block.insightIds,
+      kinds: block.kinds,
+    });
+  }
+
+  // The repo's nodes and insights, kept for a minute: the hot path must not
+  // read every centroid on every prompt.
+  private async treeOf(repo: string) {
+    const hit = this.trees.get(repo);
+    if (hit && Date.now() - hit.at < TREE_TTL_MS) return hit;
+    const tree = await this.repository.tree(repo);
+    const entry = { at: Date.now(), tree, index: indexTree(tree.nodes) };
+    this.trees.set(repo, entry);
+    return entry;
+  }
+
+  // A repo without groups yet: the earlier behaviour (nearest analysed
+  // attempts, category vote, the category's legacy insights; no LLM).
+  private async legacy(repo: string, prompt: string): Promise<Answer> {
+    const [vector] = await this.embedder!.embed([prompt], 'query');
     const near = await this.repository.nearest(
-      req.repo,
+      repo,
       vector,
       EMBEDDING_MODEL,
       PROMPT_VERSION,
     );
     const pick = pickCategory(near, this.env.ADVISE_MIN_SIMILARITY);
-    if (!pick) return none('no match', null, near[0]?.similarity ?? null);
-    const found = await this.repository.activeInsights(req.repo, pick.category);
-    if (!found.length)
-      return none('no insights', pick.category, pick.similarity);
-    return {
+    if (!pick)
+      return answer('no match', { similarity: near[0]?.similarity ?? null });
+    const found = await this.repository.activeInsights(repo, pick.category);
+    if (!found.length) {
+      return answer('no insights', {
+        category: pick.category,
+        similarity: pick.similarity,
+      });
+    }
+    return answer('injected', {
       text: adviceText(pick.category, found),
-      reason: 'injected',
       category: pick.category,
       similarity: pick.similarity,
       ids: found.map((i) => i.id),
-    };
+    });
   }
 }

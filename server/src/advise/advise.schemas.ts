@@ -9,5 +9,15 @@ export const adviseRequestSchema = z.strictObject({
   repo: z.string().max(300).optional(),
   branch: z.string().max(300).optional(),
   prompt: z.string().max(100_000),
+  // THOUGHT_ADVISE_MODE: whether the advice asks the developer or assumes.
+  mode: z.enum(['ask', 'assume']).default('ask'),
+  // Set when this session replays another for an evaluation (the same marker
+  // the ingest API takes): with = the original's advice, without = none.
+  eval: z
+    .strictObject({
+      of: z.string().max(200),
+      side: z.enum(['with', 'without']),
+    })
+    .optional(),
 });
 export type AdviseRequest = z.infer<typeof adviseRequestSchema>;

@@ -176,7 +176,15 @@ the agent needed to know. They can be recomputed at any time, so unlike
 | `features` | pull request (merged, closed or open), synced from GitHub | `(repo, pr_number)` |
 | `attempts` | try at a feature: the sessions that worked on one branch of one repo; `outcome` is `merged`, `closed`, `abandoned` or `in_progress`; `feature_id` is null until linked | `(repo, branch)` |
 | `attempt_sessions` | session in an attempt | `(attempt_id, session_id)` |
-| `embeddings` | vector of a subject (a feature's intent, an insight, a prompt) for one model, searched by cosine distance (pgvector, HNSW index) | `(subject_type, subject_id, model)` |
+| `embeddings` | vector of a subject (a feature's intent, an insight, a prompt) for one model, searched by cosine distance (pgvector, HNSW index); `kind` says what was embedded (`attempt`: intent + first prompt, for advise; `task`: intent + PR text, for grouping; later `insight`) and `text` is the exact text, so an unchanged text is not embedded again | `(subject_type, subject_id, model, kind)` |
+| `groups` | node of the grouping tree (stage B): per repo and category, a root and its bisecting k-means children; `centroid`, `members`, Haiku `name`, `no_fit` attempt ids, `version` (bumped per rebuild). Node ids survive a rebuild | `id` |
+| `group_members` | attempt in a node; an attempt is a member of every node on its path | `(group_id, attempt_id)` |
+| `category_models` | the softmax classifier (TnT-LLM) of a repo: `model`, `labels`, `unsure_rate` of the last run | `repo` |
+
+`insights` also carries the pipeline's columns: `node_id`, `source` (`legacy`,
+`friction`, `pattern`, `contrast`), `deliver_kind` (`fact`, `ask`, `playbook`,
+`done`), `steps`, `evidence_count`, `saving_usd`. Rows from before have
+`source='legacy'`.
 
 `repo` is `owner/name`. Vectors have 1024 dimensions.
 
@@ -222,6 +230,17 @@ the LLM analysis (`server/src/analysis/insights.*`, prompts in
    savings. A category is synthesised again only when it has new analyses, no
    insights yet, or the run is forced; a new synthesis deactivates its
    previous insights.
+
+`POST /v1/analysis/pipeline {repo, minSplit?, minLeaf?}` (needs
+`VOYAGE_API_KEY`; names need `ANTHROPIC_API_KEY`) builds the grouping tree
+(`server/src/pipeline/grouping/`): embeds each analysed attempt's task text
+(intent + PR title and body) when it changed; trains the classifier once two
+labels have 3 examples (Haiku's label stays when it is unsure); builds a tree
+per category (`minSplit` 10, `minLeaf` 5) with ids inherited from the stored
+one; names new or changed nodes with Haiku; replaces `groups` and
+`group_members` in one transaction. It answers
+`{categories: [{category, attempts, nodes, depth}], unsureRate, alarms:
+{newCategory, noFit: [{nodeId, items}]}}`; `newCategory` is `unsureRate > 0.3`.
 
 `GET /v1/analysis/insights?repo=owner/name` lists the active ones. With
 `VOYAGE_API_KEY`, the same run embeds each analysed attempt (intent + first

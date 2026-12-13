@@ -18,7 +18,9 @@ import (
 )
 
 // Timeout bounds the whole request: past it the prompt goes on without advice.
-const Timeout = 2 * time.Second
+// It is above the live path's Haiku call and below the hook timeout thought
+// install registers for UserPromptSubmit (15 s, internal/agent/claude).
+const Timeout = 5 * time.Second
 
 // MaxContext caps what is added to the agent's context, whatever the server says.
 const MaxContext = 4000
@@ -32,6 +34,17 @@ type Request struct {
 	Repo           string `json:"repo,omitempty"`   // owner/name, from the origin remote
 	Branch         string `json:"branch,omitempty"` // current branch
 	Prompt         string `json:"prompt"`
+	Mode           string `json:"mode"` // "ask" or "assume" (THOUGHT_ADVISE_MODE)
+	// Eval is set when this session replays another for an evaluation
+	// (THOUGHT_EVAL_OF/SIDE): the server answers with the original's advice
+	// ("with") or none ("without").
+	Eval *Eval `json:"eval,omitempty"`
+}
+
+// Eval mirrors event.Eval: the replayed session and the side.
+type Eval struct {
+	Of   string `json:"of"`
+	Side string `json:"side"`
 }
 
 type response struct {
@@ -41,6 +54,14 @@ type response struct {
 // Enabled is false when THOUGHT_ADVISE=0: the hook records as usual but never
 // asks (one side of a with/without comparison, or to turn it off).
 func Enabled() bool { return os.Getenv("THOUGHT_ADVISE") != "0" }
+
+// Mode is THOUGHT_ADVISE_MODE: "assume" or, for anything else, "ask".
+func Mode() string {
+	if strings.TrimSpace(os.Getenv("THOUGHT_ADVISE_MODE")) == "assume" {
+		return "assume"
+	}
+	return "ask"
+}
 
 // Worth says whether a prompt is the developer's: the harness also submits
 // prompts of its own, such as <task-notification> when a background subagent ends.

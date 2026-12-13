@@ -23,7 +23,8 @@ it, [../deploy/README.md](../deploy/README.md).
   select, never update or delete. `events` is append-only, and idempotent on
   `(installation_id, seq)`: insert with `on conflict do nothing`. A new table the
   writer needs gets its `GRANT` in the same migration. The derived tables
-  (`features`, `attempts`, `attempt_sessions`, `embeddings`) are the exception:
+  (`features`, `attempts`, `attempt_sessions`, `embeddings`, `groups`,
+  `group_members`, `category_models`) are the exception:
   recomputed from events and GitHub, so the writer may also update and delete
   them. `session_refs` is not derived that way: insert-only, written at ingest.
 - **Every input is validated with Zod.** The environment at startup
@@ -43,10 +44,14 @@ it, [../deploy/README.md](../deploy/README.md).
   service behind `POST /v1/analysis/sync` and `GET /v1/analysis/attempts/:id/digest`;
   `insights.*` (the LLM steps behind `POST`/`GET /v1/analysis/insights`:
   `llm.ts` wraps the Anthropic SDK behind the `Llm` interface, which tests fake).
-- `src/advise/` answers `POST /v1/advise` (docs/advise-api.md): embed the
-  prompt (Voyage, `analysis/voyage.ts`), nearest analysed attempts, a category
-  vote (`advise.logic.ts`, pure), its insights; each answer in `advice_log`.
-  No LLM on this path.
+- `src/advise/` answers `POST /v1/advise` (docs/advise-api.md): first prompt of
+  a session only, eval shadows replay the original block, Haiku intent
+  (`advise.intent.ts`, 2.5 s, raw prompt as fallback), Voyage embedding, a walk
+  down the repo's group tree (`advise.walk.ts`, pure; nodes cached 60 s) and
+  `pipeline/deliver`'s `buildBlock`; a repo without groups keeps the legacy
+  vote (`advise.logic.ts`). Each answer is a row of `advice_log` with its block.
+- `src/eval/` answers `GET /v1/eval/seed/:sessionId` (docs/eval.md): a session's repo, base commit, first prompt and merged feature with its test files, for `thought eval`.
+- `src/pipeline/` holds the insight pipeline's stages, one folder each: `grouping`, `complexity`, `extract` and `deliver`, each with a pure core and unit tests. `pipeline.module.ts` wires stages B and C. Stage B: `POST /v1/analysis/pipeline {repo, minSplit?, minLeaf?, minCount?}` (ingest token) runs `grouping/grouping.service.ts` (task embeddings, classifier, tree per category, Haiku names) over `grouping.repository.ts` and stores `groups`, `group_members` and `category_models`. Stage C: `POST /v1/analysis/pipeline/extract {repo, minCount?}` (also run after grouping) runs `extract/extract.service.ts` per node (friction, pattern, contrast; Haiku and Sonnet; skips a node whose `groups.extract_hash` is unchanged) and replaces the node's non-legacy `insights`. `minCount` (default 10) is how many same-complexity attempts a level needs for an expected cost; the repo level falls back to `min(3, minCount)`, so a small repo still rates its attempts. See [../docs/insight-pipeline.md](../docs/insight-pipeline.md).
 - `src/viewer/` serves one page at `/ui` and the Criteria proxy serves the
   same page at `/criteria/`. Build the local workspace in `board/` with
   `npm run build:workspace`. Keep the nonce CSP, render data as text and
@@ -58,6 +63,7 @@ it, [../deploy/README.md](../deploy/README.md).
   read `/ui/api/{repos,features,insights,replays}` (
   comparisons, insights, attempts) and `/ui/api/sessions/:id/playback`
   (`playback.ts`, pure: a session as timed lines for the side-by-side player).
+  Groups and Impact read `/ui/api/{groups,impact}?repo=` (`groups.ts`: tree per category with its insights and the new-category alarm; `impact.ts`: cost per success and test rates from `replay_runs`; both pure, shaped by the service from read-only SQL).
 - Never log request bodies.
 - The data is sensitive (prompts, file contents, secrets): no telemetry to
   third-party services. The scaffold's `@nestjs/observe` was removed on purpose.

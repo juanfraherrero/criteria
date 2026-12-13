@@ -1,0 +1,103 @@
+# The insight pipeline
+
+How thought turns recorded traces into advice for the next session, and how it
+proves the advice helps. Each stage is a folder under `server/src/pipeline/`
+with a **pure core** (plain functions, no I/O, unit-tested) and, where it needs
+them, a thin service and repository. A stage can be replaced without touching
+the others as long as its types hold.
+
+```
+traces ─► A. attempts ─► B. group ─► C. extract ─► D. deliver ─► E. measure
+          (analysis/)    (grouping/)  (extract/)    (deliver/)    (eval)
+```
+
+## A. Attempts (exists: `src/analysis/`)
+
+GitHub sync turns pull requests into features and the sessions on each branch
+into attempts. `digest.ts` turns an attempt's transcript into turns, steps and
+metrics. Haiku analyses each attempt: intent, category, prompt elements, late
+facts.
+
+## B. Group: a tree per repository (`pipeline/grouping/`)
+
+- **Category (TnT-LLM).** An LLM writes the category list from a sample and
+  labels a sample with it. A classifier on the embeddings
+  (`classifier.ts`, softmax regression) labels everything else. Haiku is only
+  the fallback when the classifier is unsure.
+- **Inside each category, bisecting k-means** (`kmeans.ts`, `tree.ts`):
+  - a node splits in two while it is large enough and the halves are tighter;
+  - new attempts are inserted online by walking down the closer centroid.
+- **Alarms (signals of new kinds of work):**
+  - the classifier is unsure about many attempts → a new task type;
+  - an attempt fits no child → it goes to the node's "no fit" bucket.
+- **Linear cost:**
+  - inserting an attempt costs one comparison per child per level;
+  - the tree is rebuilt nightly without an LLM, and each new node keeps the
+    id of the old node it shares the most members with.
+
+## C. Extract: three questions per node (`pipeline/extract/`)
+
+**Wired:** `extract.service.ts` runs it per node, deepest first, after grouping in `POST /v1/analysis/pipeline` or alone with `POST /v1/analysis/pipeline/extract {repo, minCount?}` (both endpoints take `minCount`, default 10: the same-complexity attempts a level needs for an expected cost; the repo level falls back to `min(3, minCount)` so a small repo still rates its attempts); a node whose members and analyses are unchanged (`groups.extract_hash`) is skipped.
+
+- **Friction (`friction.ts`): what did it cost?**
+  - The signals are a developer correction, a failed tool followed by a change
+    of course, exploration before the first useful edit, and redone work.
+  - An LLM keeps a fact only if it could have been known at the start.
+  - A fact that recurs in 2 or more sessions becomes an insight.
+- **Pattern (`pattern.ts`): what repeats?**
+  - Uses the node's good attempts, with each step normalised to action + target.
+  - Aligns the step sequences (longest common subsequence) into a playbook and
+    a definition of done.
+- **Contrast (`contrast.ts`): what made the difference?**
+  - Each attempt is labelled good, costly or failed by its efficiency index.
+  - Pairs: same-feature winner vs losers first, then each good attempt vs its
+    closest bad twin.
+  - An LLM attributes each pair's gap to the initial context, an agent
+    decision, verification or chance.
+  - A difference becomes an insight when it recurs in 3 or more pairs, always
+    in the same direction.
+- **Complexity and efficiency (`pipeline/complexity/`):**
+  - a deterministic complexity score per task;
+  - efficiency index = cost / median cost of that complexity, the median taken
+    from the smallest level with enough attempts (node → parent → category → repo).
+
+Every insight carries its evidence (attempts and steps), the node it came from,
+its kind (`fact`, `ask`, `playbook`, `done`) and an estimated saving.
+
+## D. Deliver: the session's first prompt only (`pipeline/deliver/`)
+
+- **Live path:**
+  1. Haiku turns the prompt into an intent.
+  2. The intent is embedded.
+  3. The walk goes down the tree to the deepest node with enough evidence.
+- **What is injected depends on the fit (`block.ts`):**
+  - strong fit → facts, playbook, done list and questions;
+  - weak fit → repo facts and the done list;
+  - no fit → nothing about the task.
+- **Questions:**
+  - by default they tell the agent to ask the developer before starting;
+  - `THOUGHT_ADVISE_MODE=assume` (headless runs, shadows) tells it to assume
+    the most reasonable answer and say so.
+- **Later prompts get nothing.** What the developer adds later is the clean
+  signal of what was missing.
+- **Logging:** `advice_log` keeps the exact block injected, its node, the fit
+  and each insight's kind.
+
+## E. Measure and show
+
+- **Shadows:**
+  - start from the merged feature's base commit and its first prompt;
+  - run with and without the exact block the real session got;
+  - the agent is Sonnet in both sides, in `assume` mode, marked
+    `THOUGHT_EVAL_OF` so they never feed stage C.
+- **Quality:**
+  - the merged PR's own tests are applied as hidden tests;
+  - a blind pairwise judge compares the results;
+  - the efficiency index.
+- **Where shadows run:** locally first (`thought eval`); later on the server,
+  in an isolated container per run.
+- **The workspace shows:**
+  - cost per success, with and without thought;
+  - the efficiency index;
+  - each feature's side-by-side replay;
+  - each insight's lift and violations.

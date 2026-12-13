@@ -121,3 +121,26 @@ func TestEnabledAndWorth(t *testing.T) {
 		t.Error("only the developer's prompts are worth advice")
 	}
 }
+
+func TestModeDefaultsToAskAndSendsTheMode(t *testing.T) {
+	for env, want := range map[string]string{"": "ask", "ask": "ask", "assume": "assume", " assume ": "assume", "bogus": "ask"} {
+		t.Setenv("THOUGHT_ADVISE_MODE", env)
+		if got := Mode(); got != want {
+			t.Errorf("THOUGHT_ADVISE_MODE=%q: got %q, want %q", env, got, want)
+		}
+	}
+	var got Request
+	cfg := server(t, func(w http.ResponseWriter, r *http.Request) {
+		json.NewDecoder(r.Body).Decode(&got)
+		w.WriteHeader(http.StatusNoContent)
+	})
+	if _, err := Ask(context.Background(), nil, cfg, Request{Prompt: "x", Mode: "assume"}); err != nil || got.Mode != "assume" {
+		t.Fatalf("server got mode %q, %v", got.Mode, err)
+	}
+}
+
+func TestTimeoutLeavesRoomForTheLiveLLMCall(t *testing.T) {
+	if Timeout != 5*time.Second {
+		t.Fatalf("Timeout is %v, want 5s", Timeout)
+	}
+}

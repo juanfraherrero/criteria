@@ -4,6 +4,8 @@ import { type SQL, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { QueryResult } from 'pg';
 import { attemptViews } from './attempts.js';
+import { categoryTrees } from './groups.js';
+import { impact } from './impact.js';
 import { type Playback, playback } from './playback.js';
 import { type Role, summarize } from './summarize.js';
 
@@ -240,6 +242,64 @@ export class ViewerService {
       session: r.session ?? null,
       advice: text(r.advice), // injected | no match | … for the "with" side
     }));
+  }
+
+  // The repo's tree of groups per category, each node with the insights the
+  // pipeline extracted for it.
+  async groups(repo: string) {
+    const groups = await this.rows(sql`
+      select id, category, parent_id, depth, members, name, no_fit
+      from groups where repo = ${repo} order by category, depth, id`);
+    const insights = await this.rows(sql`
+      select id, node_id, coalesce(deliver_kind, kind) as kind, source, text, steps,
+             evidence_count, saving_usd
+      from insights where repo = ${repo} and active and node_id is not null
+      order by created_at`);
+    const [model] = await this.rows(sql`
+      select unsure_rate from category_models where repo = ${repo}`);
+    return categoryTrees(
+      groups.map((r) => ({
+        id: String(r.id),
+        category: String(r.category),
+        parentId: text(r.parent_id),
+        depth: Number(r.depth),
+        members: Number(r.members),
+        name: text(r.name),
+        noFit: r.no_fit,
+      })),
+      insights.map((r) => ({
+        id: String(r.id),
+        nodeId: String(r.node_id),
+        kind: String(r.kind),
+        source: String(r.source),
+        text: String(r.text),
+        steps: r.steps,
+        evidenceCount: Number(r.evidence_count),
+        savingUsd: r.saving_usd == null ? null : Number(r.saving_usd),
+      })),
+      model ? Number(model.unsure_rate) : 0,
+    );
+  }
+
+  // Runs with and without thought, aggregated per experiment, task and overall.
+  async impact(repo: string) {
+    const rows = await this.rows(sql`
+      select experiment, task, left(prompt, 300) as prompt, side, cost_usd,
+             patch_lines, check_passed, evaluation
+      from replay_runs where repo = ${repo}
+      order by experiment, task, side desc, run`);
+    return impact(
+      rows.map((r) => ({
+        experiment: String(r.experiment),
+        task: String(r.task),
+        prompt: String(r.prompt),
+        side: String(r.side),
+        costUsd: r.cost_usd == null ? null : Number(r.cost_usd),
+        patchLines: Number(r.patch_lines),
+        checkPassed: Boolean(r.check_passed),
+        evaluation: r.evaluation ?? null,
+      })),
+    );
   }
 
   // One session as a timeline for the side-by-side player (playback.ts).

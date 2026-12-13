@@ -1,0 +1,260 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "ec6d3f8d-def8-4bdf-9bd4-024e98eeea3d",
+  "prevIds": [
+    "beed9366-b8dd-4ec6-a5f9-2d1a7a25fc2e"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "advice_log",
+        "block"
+      ],
+      "writes": [
+        "s|col|public.advice_log.block",
+        "n|col|public.advice_log.block",
+        "e|col|public.advice_log.block"
+      ],
+      "reads": [
+        "n|tbl|public.advice_log",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "advice_log",
+        "node_id"
+      ],
+      "writes": [
+        "s|col|public.advice_log.node_id",
+        "n|col|public.advice_log.node_id",
+        "e|col|public.advice_log.node_id"
+      ],
+      "reads": [
+        "n|tbl|public.advice_log",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "advice_log",
+        "fit"
+      ],
+      "writes": [
+        "s|col|public.advice_log.fit",
+        "n|col|public.advice_log.fit",
+        "e|col|public.advice_log.fit"
+      ],
+      "reads": [
+        "n|tbl|public.advice_log",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "advice_log",
+        "kinds"
+      ],
+      "writes": [
+        "s|col|public.advice_log.kinds",
+        "n|col|public.advice_log.kinds",
+        "e|col|public.advice_log.kinds"
+      ],
+      "reads": [
+        "n|tbl|public.advice_log",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "advice_log",
+        "mode"
+      ],
+      "writes": [
+        "s|col|public.advice_log.mode",
+        "n|col|public.advice_log.mode",
+        "e|col|public.advice_log.mode"
+      ],
+      "reads": [
+        "n|tbl|public.advice_log",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "advice_log",
+        "intent"
+      ],
+      "writes": [
+        "s|col|public.advice_log.intent",
+        "n|col|public.advice_log.intent",
+        "e|col|public.advice_log.intent"
+      ],
+      "reads": [
+        "n|tbl|public.advice_log",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "advice_log",
+        "advice_log_session"
+      ],
+      "writes": [
+        "s|idx|public.advice_log_session",
+        "n|idx|public.advice_log_session",
+        "e|idx|public.advice_log_session",
+        "n|rel|public.advice_log_session"
+      ],
+      "reads": [
+        "n|tbl|public.advice_log",
+        "n|sch|public",
+        "n|col|public.advice_log.session_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "advice_log",
+        "name": "block",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "advice_log",
+        "name": "node_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "advice_log",
+        "name": "fit",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "advice_log",
+        "name": "kinds",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'[]'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "advice_log",
+        "name": "mode",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "advice_log",
+        "name": "intent",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "advice_log",
+        "name": "advice_log_session",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "session_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

@@ -16,6 +16,7 @@ const pullSchema = z.looseObject({
   merged_at: z.string().nullable(),
   closed_at: z.string().nullable(),
   updated_at: z.string(),
+  merge_commit_sha: z.string().nullable().optional(), // the merge (or squash) commit once merged
   head: z.looseObject({
     ref: z.string(),
     sha: z.string(),

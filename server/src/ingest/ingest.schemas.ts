@@ -32,6 +32,13 @@ export const ingestEventSchema = z.strictObject({
       commit: z.string().max(64).optional(),
     })
     .optional(),
+  // Set on sessions replayed for an evaluation: stored in sessions.data.eval.
+  eval: z
+    .strictObject({
+      of: z.string().max(200), // the original session's id
+      side: z.enum(['with', 'without']),
+    })
+    .optional(),
   payload: z.json(), // raw: the hook's stdin, a transcript line, a turn record
 });
 

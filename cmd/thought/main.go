@@ -38,7 +38,9 @@ usage:
   thought uninstall [--agent claude|codex] [--scope user|project] [--settings PATH]
   thought status    [--agent claude|codex] [--scope user|project] [--settings PATH]
   thought flush            send the spool to the server now (hooks start it on their own)
-  thought hook <agent>     (run by the agent on every event; reads its JSON on stdin)
+  thought eval --session ID [--runs 3] [--model claude-sonnet-5-5] [--check "make check"] [--repo-dir PATH]
+                           replay a recorded session with and without advice (docs/eval.md)
+  thought hook <agent>    (run by the agent on every event; reads its JSON on stdin)
   thought version
 
 THOUGHT_HOME sets where thought keeps its data (default ~/.thought).
@@ -58,6 +60,11 @@ func main() {
 		os.Exit(runHook(args, os.Stdin))
 	case "flush":
 		if err := runFlush(args, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "thought:", err)
+			os.Exit(1)
+		}
+	case "eval":
+		if err := runEval(args, os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, "thought:", err)
 			os.Exit(1)
 		}

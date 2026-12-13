@@ -49,7 +49,7 @@ export interface InsightsResult {
 export const attemptText = (a: { intent: string; firstPrompt: string }) =>
   `${a.intent}\n${a.firstPrompt}`;
 
-async function inPool<T>(
+export async function inPool<T>(
   items: T[],
   size: number,
   fn: (item: T) => Promise<void>,

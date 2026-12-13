@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Joaco-gavernet/thought/internal/advise"
 	"github.com/Joaco-gavernet/thought/internal/config"
 	"github.com/Joaco-gavernet/thought/internal/event"
 	"github.com/Joaco-gavernet/thought/internal/sender"
@@ -410,5 +411,107 @@ func TestHookRecordsWhereTheSessionStandsInGit(t *testing.T) {
 	}
 	if recs[2].Git != nil {
 		t.Errorf("PreToolUse must not run git, got %+v", recs[2].Git)
+	}
+}
+
+func TestPromptHookSendsTheAdviseMode(t *testing.T) {
+	for env, want := range map[string]string{"": "ask", "assume": "assume"} {
+		home := t.TempDir()
+		t.Setenv("THOUGHT_HOME", home)
+		t.Setenv("THOUGHT_ADVISE", "")
+		t.Setenv("THOUGHT_ADVISE_MODE", env)
+		var mode string
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var in struct {
+				Mode string `json:"mode"`
+			}
+			json.NewDecoder(r.Body).Decode(&in)
+			mode = in.Mode
+			w.WriteHeader(http.StatusNoContent)
+		}))
+		t.Cleanup(s.Close)
+		t.Setenv("THOUGHT_SERVER", s.URL)
+		t.Setenv("THOUGHT_TOKEN", "0123456789abcdef0123456789abcdef")
+		orig := spawnFlush
+		spawnFlush = func() error { return nil }
+		t.Cleanup(func() { spawnFlush = orig })
+		runHook([]string{"claude"}, strings.NewReader(promptPayload("UserPromptSubmit", "add a button")))
+		if mode != want {
+			t.Errorf("THOUGHT_ADVISE_MODE=%q: server got mode %q, want %q", env, mode, want)
+		}
+	}
+}
+
+func TestPromptHookSendsTheEvalMarkerToAdvise(t *testing.T) {
+	cases := map[string]struct {
+		of, side string
+		want     *advise.Eval
+	}{
+		"with":    {"orig-1", "with", &advise.Eval{Of: "orig-1", Side: "with"}},
+		"invalid": {"orig-1", "both", nil},
+		"unset":   {"", "", nil},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("THOUGHT_HOME", t.TempDir())
+			t.Setenv("THOUGHT_ADVISE", "")
+			t.Setenv("THOUGHT_EVAL_OF", c.of)
+			t.Setenv("THOUGHT_EVAL_SIDE", c.side)
+			var got advise.Request
+			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				json.NewDecoder(r.Body).Decode(&got)
+				w.WriteHeader(http.StatusNoContent)
+			}))
+			t.Cleanup(s.Close)
+			t.Setenv("THOUGHT_SERVER", s.URL)
+			t.Setenv("THOUGHT_TOKEN", "0123456789abcdef0123456789abcdef")
+			orig := spawnFlush
+			spawnFlush = func() error { return nil }
+			t.Cleanup(func() { spawnFlush = orig })
+			runHook([]string{"claude"}, strings.NewReader(promptPayload("UserPromptSubmit", "add a button")))
+			if (got.Eval == nil) != (c.want == nil) || (c.want != nil && *got.Eval != *c.want) {
+				t.Errorf("server got eval %+v, want %+v", got.Eval, c.want)
+			}
+		})
+	}
+}
+
+func TestHookAttachesTheEvalMarkerOnlyWhenBothVarsAreValid(t *testing.T) {
+	cases := map[string]struct {
+		of, side string
+		want     *event.Eval
+	}{
+		"with":         {"orig-1", "with", &event.Eval{Of: "orig-1", Side: "with"}},
+		"without":      {"orig-1", "without", &event.Eval{Of: "orig-1", Side: "without"}},
+		"no of":        {"", "with", nil},
+		"no side":      {"orig-1", "", nil},
+		"invalid side": {"orig-1", "both", nil},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("THOUGHT_HOME", home)
+			t.Setenv("THOUGHT_SERVER", "")
+			t.Setenv("THOUGHT_TOKEN", "")
+			t.Setenv("THOUGHT_ADVISE", "0")
+			t.Setenv("THOUGHT_EVAL_OF", c.of)
+			t.Setenv("THOUGHT_EVAL_SIDE", c.side)
+			for _, ev := range []string{"SessionStart", "UserPromptSubmit", "PreToolUse"} {
+				runHook([]string{"claude"}, strings.NewReader(promptPayload(ev, "p")))
+			}
+			recs := spool(t, home)
+			if len(recs) != 3 {
+				t.Fatalf("%d records", len(recs))
+			}
+			for _, r := range recs {
+				want := c.want
+				if r.Event == "PreToolUse" {
+					want = nil
+				}
+				if (r.Eval == nil) != (want == nil) || (want != nil && *r.Eval != *want) {
+					t.Errorf("%s: eval %+v, want %+v", r.Event, r.Eval, want)
+				}
+			}
+		})
 	}
 }

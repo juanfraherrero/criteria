@@ -1,15 +1,41 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, ne, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import {
   adviceLog,
   attemptAnalyses,
   attempts,
   embeddings,
+  groups,
   insights,
 } from '../db/schema.js';
 import type { AdviceInsight, Neighbour } from './advise.logic.js';
+import type { TreeNode } from './advise.walk.js';
+
+export interface LoggedAnswer {
+  block: string | null;
+  category: string | null;
+  similarity: number | null;
+  insightIds: string[];
+  nodeId: string | null;
+  fit: string | null;
+  kinds: string[];
+}
+
+export interface NodeInsight {
+  id: string;
+  deliverKind: string | null;
+  text: string;
+  steps: string[] | null;
+  evidenceCount: number;
+  savingUsd: number | null;
+}
+
+export interface RepoTree {
+  nodes: TreeNode[];
+  insights: Map<string, NodeInsight[]>; // by node id
+}
 
 @Injectable()
 export class AdviseRepository {
@@ -42,6 +68,7 @@ export class AdviseRepository {
       .where(
         and(
           eq(embeddings.subjectType, 'attempt'),
+          eq(embeddings.kind, 'attempt'),
           eq(embeddings.model, model),
           eq(attempts.repo, repo),
         ),
@@ -51,6 +78,7 @@ export class AdviseRepository {
     return rows.map((r) => ({ ...r, similarity: Number(r.similarity) }));
   }
 
+  // Legacy path only: pipeline insights (any other source) hang from group nodes.
   activeInsights(repo: string, category: string): Promise<AdviceInsight[]> {
     return this.db
       .select({ id: insights.id, kind: insights.kind, text: insights.text })
@@ -60,9 +88,90 @@ export class AdviseRepository {
           eq(insights.repo, repo),
           eq(insights.category, category),
           eq(insights.active, true),
+          eq(insights.source, 'legacy'),
         ),
       )
       .orderBy(insights.createdAt);
+  }
+
+  // Advice is for a session's first prompt: any row means it was answered.
+  async hasAnswered(sessionId: string): Promise<boolean> {
+    const rows = await this.db
+      .select({ id: adviceLog.id })
+      .from(adviceLog)
+      .where(eq(adviceLog.sessionId, sessionId))
+      .limit(1);
+    return rows.length > 0;
+  }
+
+  // What the first prompt of a session was answered with.
+  async firstAnswer(sessionId: string): Promise<LoggedAnswer | null> {
+    const [row] = await this.db
+      .select({
+        block: adviceLog.block,
+        category: adviceLog.category,
+        similarity: adviceLog.similarity,
+        insightIds: adviceLog.insightIds,
+        nodeId: adviceLog.nodeId,
+        fit: adviceLog.fit,
+        kinds: adviceLog.kinds,
+      })
+      .from(adviceLog)
+      .where(eq(adviceLog.sessionId, sessionId))
+      .orderBy(adviceLog.createdAt)
+      .limit(1);
+    return row
+      ? {
+          ...row,
+          insightIds: row.insightIds as string[],
+          kinds: row.kinds as string[],
+        }
+      : null;
+  }
+
+  // The repo's group nodes and the pipeline insights hanging from them.
+  async tree(repo: string): Promise<RepoTree> {
+    const nodes = await this.db
+      .select({
+        id: groups.id,
+        category: groups.category,
+        parentId: groups.parentId,
+        depth: groups.depth,
+        centroid: groups.centroid,
+        members: groups.members,
+        name: groups.name,
+      })
+      .from(groups)
+      .where(eq(groups.repo, repo))
+      .orderBy(groups.depth, groups.id);
+    if (nodes.length === 0) return { nodes, insights: new Map() };
+    const rows = await this.db
+      .select({
+        id: insights.id,
+        nodeId: insights.nodeId,
+        deliverKind: insights.deliverKind,
+        text: insights.text,
+        steps: insights.steps,
+        evidenceCount: insights.evidenceCount,
+        savingUsd: insights.savingUsd,
+      })
+      .from(insights)
+      .where(
+        and(
+          eq(insights.repo, repo),
+          eq(insights.active, true),
+          ne(insights.source, 'legacy'),
+          isNotNull(insights.nodeId),
+        ),
+      )
+      .orderBy(insights.id);
+    const byNode = new Map<string, NodeInsight[]>();
+    for (const r of rows) {
+      const list = byNode.get(r.nodeId!) ?? [];
+      list.push({ ...r, steps: r.steps as string[] | null });
+      byNode.set(r.nodeId!, list);
+    }
+    return { nodes, insights: byNode };
   }
 
   async log(row: typeof adviceLog.$inferInsert): Promise<void> {

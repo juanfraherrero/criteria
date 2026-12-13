@@ -70,6 +70,10 @@ func runHook(args []string, stdin io.Reader) (code int) {
 			rec.Git = &ref
 		}
 	}
+	// Which side of an eval replay this session is (THOUGHT_EVAL_OF/SIDE).
+	if rec.Event == "SessionStart" || rec.Event == "UserPromptSubmit" {
+		rec.Eval = event.EvalFromEnv()
+	}
 	recs := []event.Record{rec}
 
 	// After events that write to the transcript, store its new lines too.
@@ -136,10 +140,14 @@ func adviseClaude(h string, rec event.Record) {
 	if rec.Git != nil {
 		ref = *rec.Git
 	}
-	text, err := advise.Ask(context.Background(), nil, cfg, advise.Request{
+	req := advise.Request{
 		InstallationID: inst, Agent: rec.Agent, SessionID: rec.SessionID,
-		Cwd: rec.Cwd, Repo: ref.Repo, Branch: ref.Branch, Prompt: in.Prompt,
-	})
+		Cwd: rec.Cwd, Repo: ref.Repo, Branch: ref.Branch, Prompt: in.Prompt, Mode: advise.Mode(),
+	}
+	if rec.Eval != nil {
+		req.Eval = &advise.Eval{Of: rec.Eval.Of, Side: rec.Eval.Side}
+	}
+	text, err := advise.Ask(context.Background(), nil, cfg, req)
 	if err != nil {
 		logError(h, err)
 		return

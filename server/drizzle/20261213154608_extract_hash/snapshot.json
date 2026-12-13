@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "b2cda60d-5572-4e02-8117-0d2eee4e8d2f",
+  "prevIds": [
+    "beed9366-b8dd-4ec6-a5f9-2d1a7a25fc2e"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "groups",
+        "extract_hash"
+      ],
+      "writes": [
+        "s|col|public.groups.extract_hash",
+        "n|col|public.groups.extract_hash",
+        "e|col|public.groups.extract_hash"
+      ],
+      "reads": [
+        "n|tbl|public.groups",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "groups",
+        "name": "extract_hash",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

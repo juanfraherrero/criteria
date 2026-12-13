@@ -5,8 +5,10 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { ENV, type Env } from './env/env.js';
 import { AdviseModule } from './advise/advise.module.js';
 import { AnalysisModule } from './analysis/analysis.module.js';
+import { EvalModule } from './eval/eval.module.js';
 import { EnvModule } from './env/env.module.js';
 import { HealthController } from './health.controller.js';
+import { PipelineModule } from './pipeline/pipeline.module.js';
 import { IngestModule } from './ingest/ingest.module.js';
 import { ViewerModule } from './viewer/viewer.module.js';
 
@@ -25,6 +27,8 @@ import { ViewerModule } from './viewer/viewer.module.js';
     ViewerModule,
     AnalysisModule,
     AdviseModule,
+    PipelineModule,
+    EvalModule,
   ],
   controllers: [HealthController],
   // Every parameter that declares a Zod schema is validated: 400 when it doesn't match.

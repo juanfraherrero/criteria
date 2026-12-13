@@ -19,7 +19,7 @@ trap cleanup EXIT
 cleanup
 
 tables=$(q "$ADMIN_URL" "select string_agg(tablename, ',' order by tablename) from pg_tables where schemaname='public'")
-[ "$tables" = "advice_log,attempt_analyses,attempt_sessions,attempts,channel_sessions,channels,embeddings,events,features,insights,installations,replay_runs,session_refs,sessions,workspaces" ] || fail "tables: $tables"
+[ "$tables" = "advice_log,attempt_analyses,attempt_sessions,attempts,category_models,channel_sessions,channels,embeddings,events,features,group_members,groups,insights,installations,replay_runs,session_refs,sessions,workspaces" ] || fail "tables: $tables"
 echo "ok   tables: $tables"
 
 [ "$(q "$ADMIN_URL" "select name from workspaces where id='00000000-0000-0000-0000-000000000000'")" = default ] || fail "no default workspace"
