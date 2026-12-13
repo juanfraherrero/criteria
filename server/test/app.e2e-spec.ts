@@ -58,6 +58,7 @@ describe('App (e2e)', () => {
         sessionId: 'e2e-session',
         readAt,
         git: { repo: 'acme/shop', branch: 'feat/export', commit: 'abc123' },
+        eval: { of: 'orig-session', side: 'with' },
         payload: {
           session_id: 'e2e-session',
           hook_event_name: 'SessionStart',
@@ -115,7 +116,7 @@ describe('App (e2e)', () => {
     expect(JSON.stringify(res.body.message)).toContain('seq');
   });
 
-  it('stores the valid events, and where the session stood in git, and reports the invalid one', async () => {
+  it('stores the valid events, the eval marker, and where the session stood in git, and reports the invalid one', async () => {
     const res = await post(batch).expect(200);
     expect(res.body).toEqual({
       accepted: 2,
@@ -149,6 +150,7 @@ describe('App (e2e)', () => {
     expect(session).toMatchObject({
       agent: 'claude',
       externalId: 'e2e-session',
+      data: { eval: { of: 'orig-session', side: 'with' } }, // the replay marker
     });
     expect(session.startedAt).toEqual(new Date('2026-12-13T01:00:00.000Z')); // the earliest captured_at
 

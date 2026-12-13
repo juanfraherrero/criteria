@@ -27,6 +27,9 @@ export class AdviseService {
     @Inject(ENV) private readonly env: Env,
   ) {}
 
+  // req.mode ("ask" | "assume") is carried to where the block is built:
+  // stage D's block builder uses it (docs/insight-pipeline.md); not yet used,
+  // and not stored in advice_log (that would need a migration).
   async advise(req: AdviseRequest): Promise<AdviseResult> {
     const started = performance.now();
     const answer = await this.decide(req).catch((err: unknown) => {

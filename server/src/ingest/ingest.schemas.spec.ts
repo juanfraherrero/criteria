@@ -36,6 +36,44 @@ describe('ingestBatchSchema', () => {
     }
   });
 
+  it('accepts the eval marker of a replayed session', () => {
+    for (const side of ['with', 'without']) {
+      expect(
+        ingestBatchSchema.safeParse({
+          installation,
+          events: [{ ...event, eval: { of: 'o'.repeat(200), side } }],
+        }).success,
+      ).toBe(true);
+    }
+  });
+
+  it.each([
+    [
+      'an eval marker with a side that is neither with nor without',
+      { installation, events: [{ ...event, eval: { of: 'a', side: 'both' } }] },
+    ],
+    [
+      'an eval marker with an id over 200 characters',
+      {
+        installation,
+        events: [{ ...event, eval: { of: 'a'.repeat(201), side: 'with' } }],
+      },
+    ],
+    [
+      'an eval marker with an unknown field',
+      {
+        installation,
+        events: [{ ...event, eval: { of: 'a', side: 'with', x: 1 } }],
+      },
+    ],
+    [
+      'an eval marker without its side',
+      { installation, events: [{ ...event, eval: { of: 'a' } }] },
+    ],
+  ])('rejects %s', (_, batch) => {
+    expect(ingestBatchSchema.safeParse(batch).success).toBe(false);
+  });
+
   it.each([
     [
       'an unknown git field',

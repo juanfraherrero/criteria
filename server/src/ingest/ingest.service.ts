@@ -44,6 +44,13 @@ export class IngestService {
       } else if (p.capturedAt < known.startedAt) {
         known.startedAt = p.capturedAt;
       }
+      // An evaluation replay's marker (SessionStart / prompt hooks): kept in
+      // the session's data. Sessions are insert-only, so a session stored by an
+      // earlier batch keeps what it had.
+      if (event.eval) {
+        const s = sessionsById.get(session)!;
+        s.data = { ...(s.data as object | null), eval: event.eval };
+      }
       rows.push({
         installationId: installation.id,
         seq: event.seq,
