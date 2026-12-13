@@ -221,7 +221,10 @@ the LLM analysis (`server/src/analysis/insights.*`, prompts in
    the developer didn't say X, ask". Each has its evidence (attempts) and the
    savings. A new synthesis deactivates the category's previous insights.
 
-`GET /v1/analysis/insights?repo=owner/name` lists the active ones. pgvector comes with the
+`GET /v1/analysis/insights?repo=owner/name` lists the active ones. With
+`VOYAGE_API_KEY`, the same run embeds each analysed attempt (intent + first
+prompt) into `embeddings`, which `POST /v1/advise` searches
+([advise-api.md](advise-api.md)); every answer is logged in `advice_log`. pgvector comes with the
 database image (`pgvector/pgvector:pg18`) and is enabled by a migration.
 
 ## Roadmap

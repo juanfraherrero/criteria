@@ -1,11 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import {
   attemptAnalyses,
   attempts,
   attemptSessions,
+  embeddings,
   features,
   insights,
 } from '../db/schema.js';
@@ -115,6 +116,52 @@ export class InsightsRepository {
       .onConflictDoUpdate({
         target: [attemptAnalyses.attemptId, attemptAnalyses.promptVersion],
         set: { category, output, usage, model: usage.model },
+      });
+  }
+
+  // Attempts (of these) that have no embedding for the model yet.
+  async withoutEmbedding(
+    attemptIds: string[],
+    model: string,
+  ): Promise<string[]> {
+    if (!attemptIds.length) return [];
+    const have = await this.db
+      .select({ id: embeddings.subjectId })
+      .from(embeddings)
+      .where(
+        and(
+          eq(embeddings.subjectType, 'attempt'),
+          eq(embeddings.model, model),
+          inArray(embeddings.subjectId, attemptIds),
+        ),
+      );
+    const done = new Set(have.map((h) => h.id));
+    return attemptIds.filter((id) => !done.has(id));
+  }
+
+  async saveEmbeddings(
+    model: string,
+    rows: { attemptId: string; text: string; vector: number[] }[],
+  ): Promise<void> {
+    if (!rows.length) return;
+    await this.db
+      .insert(embeddings)
+      .values(
+        rows.map((r) => ({
+          subjectType: 'attempt',
+          subjectId: r.attemptId,
+          model,
+          text: r.text,
+          embedding: r.vector,
+        })),
+      )
+      .onConflictDoUpdate({
+        target: [
+          embeddings.subjectType,
+          embeddings.subjectId,
+          embeddings.model,
+        ],
+        set: { text: sql`excluded.text`, embedding: sql`excluded.embedding` },
       });
   }
 

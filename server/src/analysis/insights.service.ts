@@ -5,6 +5,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { AnalysisRepository } from './analysis.repository.js';
+import { EMBEDDER, EMBEDDING_MODEL, type Embedder } from './voyage.js';
 import { digest, type Metrics, renderDigest } from './digest.js';
 import {
   ATTEMPT_SYSTEM,
@@ -41,7 +42,12 @@ export interface InsightsResult {
   skipped: number; // attempts without a developer prompt
   categories: Record<string, { attempts: number; insights: number }>;
   usage: { model: string; inputTokens: number; outputTokens: number }[];
+  embedded: number; // attempts newly embedded (none without an embedder)
 }
+
+// What an attempt is embedded as: what advise compares a new prompt with.
+export const attemptText = (a: { intent: string; firstPrompt: string }) =>
+  `${a.intent}\n${a.firstPrompt}`;
 
 async function inPool<T>(
   items: T[],
@@ -62,6 +68,7 @@ export class InsightsService {
     private readonly events: AnalysisRepository,
     private readonly store: InsightsRepository,
     @Inject(LLM) private readonly llm: Llm | null,
+    @Inject(EMBEDDER) private readonly embedder: Embedder | null,
   ) {}
 
   // Analyse the repo's attempts (each once per prompt version, unless
@@ -164,6 +171,34 @@ export class InsightsService {
       byCategory.set(r.category, [...(byCategory.get(r.category) ?? []), item]);
     }
 
+    // Embeddings of the analysed attempts, for advise to find similar ones.
+    let embedded = 0;
+    if (this.embedder) {
+      const missing = new Set(
+        await this.store.withoutEmbedding(
+          rows.map((r) => r.attemptId),
+          EMBEDDING_MODEL,
+        ),
+      );
+      const todo = rows
+        .filter((r) => req.force || missing.has(r.attemptId))
+        .map((r) => ({
+          attemptId: r.attemptId,
+          text: attemptText(r.output as StoredAnalysis),
+        }));
+      if (todo.length) {
+        const vectors = await this.embedder.embed(
+          todo.map((t) => t.text),
+          'document',
+        );
+        await this.store.saveEmbeddings(
+          EMBEDDING_MODEL,
+          todo.map((t, i) => ({ ...t, vector: vectors[i] })),
+        );
+        embedded = todo.length;
+      }
+    }
+
     const categories: InsightsResult['categories'] = {};
     for (const [category, items] of byCategory) {
       if (items.length < 2) {
@@ -207,6 +242,7 @@ export class InsightsService {
       skipped,
       categories,
       usage: [...totals].map(([model, t]) => ({ model, ...t })),
+      embedded,
     };
   }
 

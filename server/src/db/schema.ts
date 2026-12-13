@@ -5,6 +5,7 @@ import {
   type AnyPgColumn,
   bigint,
   boolean,
+  doublePrecision,
   foreignKey,
   index,
   integer,
@@ -271,4 +272,25 @@ export const insights = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('insights_repo_category').on(t.repo, t.category, t.active)],
+);
+
+// Every answer of POST /v1/advise: what was injected into a prompt and why.
+export const adviceLog = pgTable(
+  'advice_log',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    repo: text('repo'),
+    branch: text('branch'),
+    agent: text('agent').notNull(),
+    sessionId: text('session_id').notNull(), // the agent's session_id
+    prompt: text('prompt').notNull(),
+    category: text('category'),
+    similarity: doublePrecision('similarity'),
+    insightIds: jsonb('insight_ids').notNull().default([]),
+    injected: boolean('injected').notNull(),
+    reason: text('reason').notNull(), // injected | no repo | no match | no insights | …
+    latencyMs: doublePrecision('latency_ms').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('advice_log_repo').on(t.repo, t.createdAt)],
 );

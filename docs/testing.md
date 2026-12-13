@@ -269,6 +269,21 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `insights prompts > give the attempt step the pull request and the digest, or say there is none` | The attempt prompt carries the pull request (title, body, files) and the digest; without one it says so. |
 | `insights prompts > give the synthesis each attempt with its metrics, elements and late facts` | The synthesis prompt lists each attempt's metrics, which first-prompt elements were present or missing, and what arrived late with its source and cost. |
 
+### Server unit: `server/src/analysis/voyage.spec.ts` (embeddings)
+
+| Test | Guarantees |
+|---|---|
+| `VoyageEmbedder > sends the texts with the key and returns the vectors in order` | The request carries the model, the input type and the key; vectors come back in input order. |
+| `VoyageEmbedder > fails on an error status` | A non-2xx is an error. |
+
+### Server unit: `server/src/advise/advise.logic.spec.ts` (picking advice)
+
+| Test | Guarantees |
+|---|---|
+| `pickCategory > lets the neighbours above the threshold vote with their similarity` | Neighbours below the threshold don't vote; the category with the highest summed similarity wins. |
+| `pickCategory > picks nothing when no neighbour is similar enough` | No neighbour above the threshold → no advice. |
+| `adviceText > marks the advice, puts repo facts before questions, and caps it` | The text starts with `[thought]`, lists repo facts before intent questions, at most 8. |
+
 ### Server unit: `server/src/analysis/github.spec.ts` (the GitHub client)
 
 | Test | Guarantees |
@@ -287,6 +302,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `Analysis sync (e2e) > syncs again without duplicating, and without refetching unchanged files` | A second sync updates in place: same attempts and links, no new file requests for unchanged pull requests. |
 | `Analysis sync (e2e) > analyses each attempt once and writes the insights of each category` | Attempts with a developer prompt are analysed (by a fake LLM), the rest skipped; a category with one attempt gets no insights; a second run analyses nothing again. |
 | `Analysis sync (e2e) > writes insights once a category has two analysed attempts, and lists them` | Two analysed attempts in a category produce its insights, listed by `GET /v1/analysis/insights`; running again replaces them instead of adding. |
+| `Analysis sync (e2e) > advises a similar prompt with its category insights, and logs every answer` | A prompt similar to an analysed attempt gets its category's insights; an unrelated prompt or one without a repo gets nothing; each answer is in `advice_log` with its reason. |
 | `Analysis sync (e2e) > refuses a bad repo name and a missing token` | 400 for a repo that isn't `owner/name`, 401 without the token. |
 
 ### Server e2e: `server/test/viewer.e2e-spec.ts` (the viewer over real Postgres)
@@ -310,7 +326,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `gofmt`, `go vet` | Go code is formatted and vetted. |
 | `release-snapshot` | Every release binary builds; the Linux archive's binary runs; `install.sh` and `install.ps1` parse. |
 | Migrations twice | Every migration applies on an empty database, and applying again changes nothing (each deploy re-runs them). |
-| `deploy/smoke.sh` | The thirteen tables exist, the `default` workspace is there, `events.data` is lz4; `thought_writer` appends and a retry is a no-op, but it can't update, delete or create a workspace; pgvector is installed; the writer can update and delete derived tables, and a cosine search returns the nearest vector; the migrations are recorded. |
+| `deploy/smoke.sh` | The fourteen tables exist, the `default` workspace is there, `events.data` is lz4; `thought_writer` appends and a retry is a no-op, but it can't update, delete or create a workspace; pgvector is installed; the writer can update and delete derived tables, and a cosine search returns the nearest vector; the migrations are recorded. |
 | `npm run lint`, `npm run build`, `docker build` | The server lints, compiles, and its image builds. |
 
 ## Checks run by hand
