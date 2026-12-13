@@ -40,6 +40,21 @@ thought doesn't ask for blank prompts or the harness's own (starting with
 
 The prompt always goes on: thought never blocks it.
 
+## How the server answers
+
+1. No `repo`, or no `VOYAGE_API_KEY` on the server: nothing to add.
+2. The prompt is embedded with Voyage (`voyage-4-lite`, as a query) and
+   compared (cosine, pgvector) with the repo's analysed attempts, each
+   embedded as its intent and first prompt when `POST /v1/analysis/insights`
+   ran.
+3. The 7 nearest at or above `ADVISE_MIN_SIMILARITY` (0.5 by default) vote
+   with their similarity for a category; none → nothing to add.
+4. The category's active insights (at most 8, repo facts first, then what to
+   ask) go back as `additionalContext`, under a `[thought]` line.
+5. Every answer, injected or not, is a row of `advice_log`: prompt, category,
+   similarity, insight ids, reason (`injected`, `no repo`, `no embedder`,
+   `no match`, `no insights`, `error`) and latency. An error answers `""`.
+
 ## Rules for the server
 
 - Answer in well under 2 s: only lookups and one embedding, no LLM call.

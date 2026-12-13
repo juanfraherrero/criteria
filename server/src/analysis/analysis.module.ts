@@ -9,6 +9,7 @@ import { GithubClient } from './github.js';
 import { InsightsRepository } from './insights.repository.js';
 import { InsightsService, LLM } from './insights.service.js';
 import { AnthropicLlm } from './llm.js';
+import { embedderProvider } from './voyage.js';
 
 @Module({
   imports: [EnvModule],
@@ -19,6 +20,7 @@ import { AnthropicLlm } from './llm.js';
     InsightsService,
     InsightsRepository,
     IngestTokenGuard,
+    embedderProvider,
     {
       provide: LLM,
       inject: [ENV],

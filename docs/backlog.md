@@ -21,7 +21,7 @@ Last reviewed: 2026-12-13.
 
 | Item | Why | Where |
 |---|---|---|
-| Server side of `POST /v1/advise` | thought already asks on Claude's `UserPromptSubmit`; until the server has the endpoint it answers 404 and nothing is added | [advise-api.md](advise-api.md) |
+| Tune `ADVISE_MIN_SIMILARITY` | 0.5 is a first guess: check `advice_log` (similarity of what was and wasn't injected) on real prompts | [advise-api.md](advise-api.md) |
 | Advice for Codex | Codex's `UserPromptSubmit` output format for added context isn't checked yet | `internal/agent/codex` |
 | Measure the prompt hook's wait | It's now sync: git (≤ 0.5 s) + the request (≤ 2 s). Measure on real sessions | [advise-api.md](advise-api.md) |
 

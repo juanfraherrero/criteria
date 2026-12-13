@@ -43,6 +43,10 @@ it, [../deploy/README.md](../deploy/README.md).
   service behind `POST /v1/analysis/sync` and `GET /v1/analysis/attempts/:id/digest`;
   `insights.*` (the LLM steps behind `POST`/`GET /v1/analysis/insights`:
   `llm.ts` wraps the Anthropic SDK behind the `Llm` interface, which tests fake).
+- `src/advise/` answers `POST /v1/advise` (docs/advise-api.md): embed the
+  prompt (Voyage, `analysis/voyage.ts`), nearest analysed attempts, a category
+  vote (`advise.logic.ts`, pure), its insights; each answer in `advice_log`.
+  No LLM on this path.
 - `src/viewer/` is the trace viewer (`/ui`): one page (`page.ts`, no build,
   no third-party code, every value through `textContent`, a nonce CSP), its
   sign-in (scrypt hash of one master password, an HMAC-signed cookie, 5

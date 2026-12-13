@@ -1,0 +1,13 @@
+import { z } from 'zod';
+
+// What thought's prompt hook sends (docs/advise-api.md, internal/advise).
+export const adviseRequestSchema = z.strictObject({
+  installationId: z.string().max(200),
+  agent: z.string().max(40),
+  sessionId: z.string().max(200),
+  cwd: z.string().max(4096).optional(),
+  repo: z.string().max(300).optional(),
+  branch: z.string().max(300).optional(),
+  prompt: z.string().max(100_000),
+});
+export type AdviseRequest = z.infer<typeof adviseRequestSchema>;

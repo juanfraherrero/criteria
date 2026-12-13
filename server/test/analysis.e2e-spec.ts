@@ -13,12 +13,15 @@ import { AppModule } from './../src/app.module.js';
 import { attempts, attemptSessions, features } from './../src/db/schema.js';
 import { LLM } from './../src/analysis/insights.service.js';
 import type { Llm } from './../src/analysis/llm.js';
+import { EMBEDDER, type Embedder } from './../src/analysis/voyage.js';
+import { adviceLog } from './../src/db/schema.js';
 import { configureApp } from './../src/setup.js';
 
 // Needs a migrated database, as thought_writer (see app.e2e-spec.ts). GitHub
 // is a local fake. Each run uses its own repo name, so runs don't collide.
 const token = process.env.INGEST_TOKEN!;
 const repo = `acme/shop-${randomUUID().slice(0, 8)}`;
+const adviseSession = `s-advise-${randomUUID()}`;
 
 const pull = (
   number: number,
@@ -84,6 +87,15 @@ describe('Analysis sync (e2e)', () => {
     },
   };
   const saved = { ...process.env };
+  // A fake embedder: texts about "export" point one way, the rest another.
+  const fakeEmbedder: Embedder = {
+    embed: async (texts) =>
+      texts.map((t) => {
+        const v = Array.from({ length: 1024 }, () => 0);
+        v[/export/i.test(t) ? 0 : 1] = 1;
+        return v;
+      }),
+  };
 
   beforeAll(async () => {
     github = createServer((req, res) => {
@@ -131,6 +143,8 @@ describe('Analysis sync (e2e)', () => {
     })
       .overrideProvider(LLM)
       .useValue(fakeLlm)
+      .overrideProvider(EMBEDDER)
+      .useValue(fakeEmbedder)
       .compile();
     app = configureApp(
       module.createNestApplication<NestExpressApplication>(),
@@ -430,6 +444,52 @@ describe('Analysis sync (e2e)', () => {
       .set('Authorization', auth)
       .expect(200);
     expect(again.body).toHaveLength(1);
+  });
+
+  it('advises a similar prompt with its category insights, and logs every answer', async () => {
+    const advise = (body: object) =>
+      request(app.getHttpServer())
+        .post('/v1/advise')
+        .set('Authorization', auth)
+        .send({
+          installationId: 'i',
+          agent: 'claude',
+          sessionId: adviseSession,
+          ...body,
+        })
+        .expect(200);
+    const similar = await advise({
+      repo,
+      branch: 'feat/x',
+      prompt: 'add a CSV export to the table',
+    });
+    expect(similar.body.additionalContext).toMatch(
+      /^\[thought\] What earlier ux tasks/,
+    );
+    expect(similar.body.additionalContext).toContain(
+      '- Run the tests with make check',
+    );
+
+    const unrelated = await advise({
+      repo,
+      prompt: 'refactor the database layer',
+    });
+    expect(unrelated.body).toEqual({ additionalContext: '' });
+    const noRepo = await advise({ prompt: 'add a CSV export' });
+    expect(noRepo.body).toEqual({ additionalContext: '' });
+
+    const logged = await db
+      .select()
+      .from(adviceLog)
+      .where(eq(adviceLog.sessionId, adviseSession));
+    expect(logged).toHaveLength(3);
+    expect(logged.map((l) => [l.reason, l.injected, l.category])).toEqual(
+      expect.arrayContaining([
+        ['injected', true, 'ux'],
+        ['no match', false, null],
+        ['no repo', false, null],
+      ]),
+    );
   });
 
   it('refuses a bad repo name and a missing token', async () => {
