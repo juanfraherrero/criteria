@@ -228,7 +228,7 @@ a.cost-row:hover { background: var(--canvas); }
   .task-costs td:last-child { grid-column: 1/-1; text-align: left; }
 }
 
-.explained { cursor: help; }
+.explained:not(a *) { cursor: default; }
 .explained:focus-visible { outline-offset: 2px; border-radius: 5px; }
 .show-tip { anchor-name: --metric; }
 .metric-tip {

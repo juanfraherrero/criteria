@@ -828,6 +828,7 @@ and add it to the PR's test plan.
 
 | Date | What | How | Versions | Result |
 |---|---|---|---|---|
+| 2026-12-13 | Metric pointer | Checked the cursor on Impact, repository rows and Task costs with local sample data. Hovered over the cost reduction. | In-app browser, Node 26 | Metrics used the standard arrow and links kept the hand pointer. The explanation appeared on hover. |
 | 2026-12-13 | Three workspace tabs | Checked Impact, Insights and Traces at 58 widths. Checked keyboard navigation, direct Features links, active tabs, search and sign-out. | Playwright 1.60, axe-core 4.14, Node 26 | All 348 layout checks and 48 screen and route combinations passed. Five accessibility scans found no violations. |
 | 2026-12-13 | Impact metric explanations | Used sample data to check hover, keyboard focus, Escape, touch, navigation and tooltip placement at five sizes from 320 to 1280 px. Checked light and dark themes. | Playwright 1.60, axe-core 4.14, Node 26 | All 108 interaction checks passed. Two accessibility scans found no violations. |
 | 2026-12-13 | Floating navigation | Checked both workspace paths at 58 widths from 320 to 1920 px. Checked scrolling, feature and trace controls, active links, keyboard search, sign-out retry and the sign-in screen with local sample data. | Playwright 1.60, axe-core 4.14, Node 26 | All 348 layout checks and 48 additional page and screen size combinations passed, including landscape layouts. Five accessibility scans found no violations. |
