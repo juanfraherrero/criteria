@@ -22,7 +22,7 @@ describe('Session usage', () => {
       0.750001,
     );
     usage.record('codex.hook', 'UserPromptSubmit', { synthetic: true });
-    expect(usage.reading().costUsd).toBeNull();
+    expect(usage.reading().costUsd).toBe(0.250001);
   });
 
   it('deduplicates Codex responses and cumulative snapshots', () => {
@@ -82,7 +82,7 @@ describe('Session usage', () => {
     expect(usage.reading()).toEqual({
       synthetic: true,
       tokens: null,
-      costUsd: null,
+      costUsd: 0,
     });
   });
 
