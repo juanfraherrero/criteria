@@ -93,4 +93,32 @@ describe('planAttempts', () => {
       ['feat/b', ['s1']],
     ]);
   });
+
+  it("links an orchestrator's subagents to their own branches, each alone", () => {
+    const plans = planAttempts(
+      [
+        seen('s1', 'main', 1, 9), // the orchestrator's main thread
+        // a1 starts on its worktree's branch, then pushes feat/issue-1
+        { ...seen('s1', 'worktree-agent-a1', 2, 9), subagentId: 'a1' },
+        { ...seen('s1', 'feat/issue-1', 3, 9), subagentId: 'a1' },
+        { ...seen('s1', 'feat/issue-2', 2, 9), subagentId: 'a2' },
+        // a subagent on its parent's branch adds nothing: the session is whole
+        seen('s2', 'feat/issue-3', 1, 4),
+        { ...seen('s2', 'feat/issue-3', 2, 4), subagentId: 'a3' },
+      ],
+      [
+        pr('f1', 7, 'feat/issue-1', 'merged'),
+        pr('f2', 8, 'feat/issue-2', 'merged'),
+        pr('f3', 9, 'feat/issue-3', 'closed'),
+      ],
+      options,
+    );
+    expect(
+      plans.map((p) => [p.branch, p.featureId, p.outcome, p.parts]),
+    ).toEqual([
+      ['feat/issue-1', 'f1', 'merged', [{ sessionId: 's1', subagentId: 'a1' }]],
+      ['feat/issue-2', 'f2', 'merged', [{ sessionId: 's1', subagentId: 'a2' }]],
+      ['feat/issue-3', 'f3', 'closed', [{ sessionId: 's2', subagentId: null }]],
+    ]);
+  });
 });

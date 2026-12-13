@@ -2,7 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, eq, inArray, ne, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { AnalysisRepository } from '../../analysis/analysis.repository.js';
+import {
+  AnalysisRepository,
+  sessionIdsOf,
+  toPart,
+} from '../../analysis/analysis.repository.js';
+import type { AttemptPart } from '../../analysis/link.js';
 import type { DigestEvent } from '../../analysis/digest.js';
 import { PROMPT_VERSION } from '../../analysis/insights.schemas.js';
 import {
@@ -27,6 +32,7 @@ export interface AttemptInfo {
   closes: number[]; // issues the feature's pull request closes
   files: PrFile[] | null; // null: no pull request
   sessionIds: string[];
+  parts: AttemptPart[];
   costUsd: number | null; // as stored by the sync; null: read it from the events
   analyzedAt: string; // ISO, when its analysis was written
 }
@@ -57,7 +63,7 @@ export interface InsightDraft {
 export interface ExtractStore {
   attempts(repo: string): Promise<AttemptInfo[]>;
   nodes(repo: string): Promise<NodeInfo[]>;
-  eventsOf(sessionIds: string[]): Promise<DigestEvent[]>;
+  eventsOf(parts: AttemptPart[]): Promise<DigestEvent[]>;
   taskVectors(
     attemptIds: string[],
     model: string,
@@ -105,15 +111,16 @@ export class ExtractRepository implements ExtractStore {
       .select({
         attemptId: attemptSessions.attemptId,
         sessionId: attemptSessions.sessionId,
+        subagentId: attemptSessions.subagentId,
       })
       .from(attemptSessions)
       .innerJoin(attempts, eq(attempts.id, attemptSessions.attemptId))
       .where(eq(attempts.repo, repo));
-    const sessionsOf = new Map<string, string[]>();
+    const partsOf = new Map<string, AttemptPart[]>();
     for (const s of sessions) {
-      sessionsOf.set(s.attemptId, [
-        ...(sessionsOf.get(s.attemptId) ?? []),
-        s.sessionId,
+      partsOf.set(s.attemptId, [
+        ...(partsOf.get(s.attemptId) ?? []),
+        toPart(s),
       ]);
     }
     return rows.map((r) => {
@@ -140,7 +147,8 @@ export class ExtractRepository implements ExtractStore {
                 status: f.status ?? 'modified',
               }))
             : null,
-        sessionIds: sessionsOf.get(r.id) ?? [],
+        sessionIds: sessionIdsOf(partsOf.get(r.id) ?? []),
+        parts: partsOf.get(r.id) ?? [],
         costUsd: typeof cost === 'number' ? cost : null,
         analyzedAt: r.analyzedAt.toISOString(),
       };
@@ -179,8 +187,8 @@ export class ExtractRepository implements ExtractStore {
     }));
   }
 
-  eventsOf(sessionIds: string[]): Promise<DigestEvent[]> {
-    return this.events.eventsOf(sessionIds);
+  eventsOf(parts: AttemptPart[]): Promise<DigestEvent[]> {
+    return this.events.eventsOf(parts);
   }
 
   async taskVectors(

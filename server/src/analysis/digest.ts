@@ -128,6 +128,19 @@ function resultText(content: unknown): string {
   return '';
 }
 
+// A subagent's events read as an attempt of their own: its transcript is a
+// sidechain whose first user message is the prompt its parent gave it.
+// Re-rooted, the digest takes that prompt as the attempt's and its tool
+// calls as the attempt's own steps (not marked subagent).
+export function asMainThread(e: DigestEvent): DigestEvent {
+  const line = obj(e.data);
+  return {
+    ...e,
+    subagentId: null,
+    data: line.isSidechain ? { ...line, isSidechain: false } : e.data,
+  };
+}
+
 export function digest(events: DigestEvent[]): Digest {
   const sorted = [...events].sort(
     (a, b) => a.capturedAt.getTime() - b.capturedAt.getTime(),

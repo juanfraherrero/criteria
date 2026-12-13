@@ -59,7 +59,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `TestCodexPromptHookPrintsAdviceAndStillRecords` | On Codex's `UserPromptSubmit` the advice is printed in the same `hookSpecificOutput.additionalContext` JSON (docs: learn.chatgpt.com/docs/hooks), and the prompt is recorded as before. |
 | `TestCodexPromptHookStaysSilentWithoutAdviceOrOnOtherEvents` | Codex hooks print nothing with no advice, with `CRITERIA_ADVISE=0`, or on any event but `UserPromptSubmit` (Stop rejects plain stdout); the server is not asked on those events. |
 | `TestPromptHookWithTheServerDown` | An unreachable server: exit 0, nothing printed, the failure in `errors.log`. |
-| `TestHookRecordsWhereTheSessionStandsInGit` | `SessionStart` and `UserPromptSubmit` records carry the repo (`owner/name`), branch and commit of `cwd`; other hooks don't run git. |
+| `TestHookRecordsWhereTheSessionStandsInGit` | `SessionStart`, `UserPromptSubmit`, `SubagentStart` and `SubagentStop` records carry the repo (`owner/name`), branch and commit of `cwd` (a subagent's own worktree); other hooks don't run git. |
 | `TestCriteriaHome` | The CLI uses `~/.criteria` by default and uses the directory set in `CRITERIA_HOME` when specified. |
 | `TestReinstallKeepsTheSavedToken` | Running `criteria install --server URL` again without `--token` keeps the saved token instead of failing; a first install without a token is still refused. |
 | `TestCodexTurnRecordsAreSpooled` | Codex turn records also go to the spool (`kind: turn`, with a seq): the prompt once, despite a retried submit, then its answer. |
@@ -245,6 +245,12 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `Impact > compares only fully priced task pairs in the same repository and experiment` | The summary drops prompts and excludes tasks with missing prices or different run counts, even if task names repeat. |
 | `Impact > pools costs including failures and divides by successful runs across repositories` | Costs and success counts add across repositories before division. A failure still costs money. |
 
+### Server unit: `server/src/viewer/attempts.spec.ts` (attempts in the workspace)
+
+| Test | Guarantees |
+|---|---|
+| `attemptViews > costs a subagent's attempt from its own tokens and the whole session from its report` | An attempt made by one subagent shows only that subagent's tokens and estimated cost, never its session's reported total; a whole-session attempt keeps the reported total. |
+
 ### Server unit: `server/src/viewer/summarize.spec.ts` (one line per event)
 
 | Test | Guarantees |
@@ -343,6 +349,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `planAttempts > skips the default branch and a detached HEAD` | Neither is an attempt. |
 | `planAttempts > lets the latest pull request from a branch decide` | A branch reused for several pull requests links to the latest. |
 | `planAttempts > puts a session that switched branches in each attempt` | A session seen on two branches belongs to both attempts. |
+| `planAttempts > links an orchestrator's subagents to their own branches, each alone` | A subagent on a branch its session's main thread never visited makes that branch's attempt alone (a part with its `subagentId`), counted on the last branch it was seen on (not its `worktree-agent-…` start); a subagent on its parent's branch adds nothing, the session is whole. |
 
 ### Server unit: `server/src/analysis/digest.spec.ts` (an attempt's digest)
 
@@ -353,6 +360,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `digest > measures the tokens spent before the first edit` | Tokens up to and including the first Edit/Write message. |
 | `digest > takes the cost from Claude's cost-state, the latest per session, summed across sessions` | The cost is Claude's own figure, not an estimate; none recorded is `null`. |
 | `digest > puts subagents' steps in the turn that launched them, and notes interruptions` | A subagent's steps are marked and its prompt isn't the developer's; `[Request interrupted by user]` marks the turn. |
+| `a subagent read as an attempt of its own > takes its prompt and steps as the attempt's, and estimates its cost from tokens` | Re-rooted with `asMainThread`, a subagent's sidechain prompt and tool calls become the attempt's own, and its cost is estimated from its messages' tokens (Claude list prices), `costSource: estimated`. |
 | `renderDigest > writes one line per step, marks failures, and truncates` | The LLM's text: the prompt, numbered steps, `FAILED:` lines, and a cap. |
 
 ### Server unit: `server/src/analysis/insights.prompts.spec.ts` (the LLM prompts)
@@ -751,6 +759,12 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `Analysis sync (e2e) > writes insights once a category has two analysed attempts, keeps them until something changes, and lists them` | Two analysed attempts in a category produce its insights, listed by `GET /v1/analysis/insights`; a rerun with nothing new keeps them (no synthesis call); a forced rerun replaces them instead of adding. |
 | `Analysis sync (e2e) > advises a similar prompt with its category insights, and logs every answer` | A prompt similar to an analysed attempt gets its category's insights; an unrelated prompt or one without a repo gets nothing; each answer is in `advice_log` with its reason. |
 | `Analysis sync (e2e) > refuses a bad repo name and a missing token` | 400 for a repo that isn't `owner/name`, 401 without the token. |
+
+### Server e2e: `server/test/subagents.e2e-spec.ts` (an orchestrator's subagents as attempts)
+
+| Test | Guarantees |
+|---|---|
+| `Subagents as attempts (e2e) > links each subagent's branch to its pull request with only its events and its own cost` | An orchestrator on `main` with two subagents, each on its own branch with a merged PR: two merged attempts, each linked to its subagent only (`attempt_sessions.subagent_id`), with its own estimated cost (not the session's reported $9) and a digest holding its prompt and not the other's. |
 
 ### Server e2e: `server/test/viewer.e2e-spec.ts` (the viewer over real Postgres)
 

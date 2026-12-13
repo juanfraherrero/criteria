@@ -1,6 +1,16 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, asc, eq, inArray, isNotNull, max, min, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  inArray,
+  isNotNull,
+  max,
+  min,
+  or,
+  sql,
+} from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import {
   attempts,
@@ -10,8 +20,13 @@ import {
   sessionRefs,
 } from '../db/schema.js';
 import { DEFAULT_WORKSPACE } from '../ingest/ingest.repository.js';
-import type { DigestEvent, Metrics } from './digest.js';
-import type { AttemptPlan, FeatureRef, SessionOnBranch } from './link.js';
+import { asMainThread, type DigestEvent, type Metrics } from './digest.js';
+import type {
+  AttemptPart,
+  AttemptPlan,
+  FeatureRef,
+  SessionOnBranch,
+} from './link.js';
 
 export type FeatureRow = typeof features.$inferInsert;
 
@@ -65,18 +80,24 @@ export class AnalysisRepository {
     }));
   }
 
-  // Every (session, branch) seen in a repo, with when the session was first
-  // on that branch and its latest event overall.
+  // Every (session, subagent, branch) seen in a repo, with when it was first
+  // on that branch and the session's latest event overall. subagentId is null
+  // for the main thread's refs.
   async sessionsOnBranches(repo: string): Promise<SessionOnBranch[]> {
     const seen = await this.db
       .select({
         sessionId: sessionRefs.sessionId,
+        subagentId: sessionRefs.subagentId,
         branch: sessionRefs.branch,
         firstSeen: min(sessionRefs.capturedAt),
       })
       .from(sessionRefs)
       .where(and(eq(sessionRefs.repo, repo), isNotNull(sessionRefs.branch)))
-      .groupBy(sessionRefs.sessionId, sessionRefs.branch);
+      .groupBy(
+        sessionRefs.sessionId,
+        sessionRefs.subagentId,
+        sessionRefs.branch,
+      );
     if (!seen.length) return [];
     const ids = [...new Set(seen.map((s) => s.sessionId))];
     const last = await this.db
@@ -87,24 +108,33 @@ export class AnalysisRepository {
     const lastBy = new Map(last.map((l) => [l.sessionId, l.at]));
     return seen.map((s) => ({
       sessionId: s.sessionId,
+      subagentId: s.subagentId,
       branch: s.branch!,
       firstSeen: s.firstSeen!,
       lastActivity: lastBy.get(s.sessionId) ?? s.firstSeen!,
     }));
   }
 
-  // A repo's attempts with their sessions.
+  // A repo's attempts with their sessions and parts.
   async attemptsOf(
     repo: string,
-  ): Promise<{ id: string; sessionIds: string[] }[]> {
+  ): Promise<{ id: string; sessionIds: string[]; parts: AttemptPart[] }[]> {
     const rows = await this.db
-      .select({ id: attempts.id, sessionId: attemptSessions.sessionId })
+      .select({
+        id: attempts.id,
+        sessionId: attemptSessions.sessionId,
+        subagentId: attemptSessions.subagentId,
+      })
       .from(attempts)
       .innerJoin(attemptSessions, eq(attemptSessions.attemptId, attempts.id))
       .where(eq(attempts.repo, repo));
-    const by = new Map<string, string[]>();
-    for (const r of rows) by.set(r.id, [...(by.get(r.id) ?? []), r.sessionId]);
-    return [...by].map(([id, sessionIds]) => ({ id, sessionIds }));
+    const by = new Map<string, AttemptPart[]>();
+    for (const r of rows) by.set(r.id, [...(by.get(r.id) ?? []), toPart(r)]);
+    return [...by].map(([id, parts]) => ({
+      id,
+      sessionIds: sessionIdsOf(parts),
+      parts,
+    }));
   }
 
   async attempt(id: string) {
@@ -114,16 +144,36 @@ export class AnalysisRepository {
       .where(eq(attempts.id, id));
     if (!row) return null;
     const links = await this.db
-      .select({ sessionId: attemptSessions.sessionId })
+      .select({
+        sessionId: attemptSessions.sessionId,
+        subagentId: attemptSessions.subagentId,
+      })
       .from(attemptSessions)
       .where(eq(attemptSessions.attemptId, id));
-    return { ...row, sessionIds: links.map((l) => l.sessionId) };
+    const parts = links.map(toPart);
+    return { ...row, sessionIds: sessionIdsOf(parts), parts };
   }
 
-  // Every event of these sessions, oldest first: the digest's input.
-  async eventsOf(sessionIds: string[]): Promise<DigestEvent[]> {
-    if (!sessionIds.length) return [];
-    return this.db
+  // Every event of these parts, oldest first: the digest's input. A whole
+  // session gives all its events; a subagent's part gives only that
+  // subagent's, read as the attempt's main thread (asMainThread).
+  async eventsOf(parts: AttemptPart[]): Promise<DigestEvent[]> {
+    if (!parts.length) return [];
+    const whole = new Set(
+      parts.filter((p) => p.subagentId === null).map((p) => p.sessionId),
+    );
+    const scope = [
+      ...(whole.size ? [inArray(events.sessionId, [...whole])] : []),
+      ...parts
+        .filter((p) => p.subagentId !== null)
+        .map((p) =>
+          and(
+            eq(events.sessionId, p.sessionId),
+            eq(events.subagentId, p.subagentId!),
+          ),
+        ),
+    ];
+    const rows = await this.db
       .select({
         sessionId: events.sessionId,
         source: events.source,
@@ -133,8 +183,9 @@ export class AnalysisRepository {
         data: events.data,
       })
       .from(events)
-      .where(inArray(events.sessionId, sessionIds))
+      .where(or(...scope))
       .orderBy(asc(events.capturedAt), asc(events.seq));
+    return rows.map((e) => (whole.has(e.sessionId) ? e : asMainThread(e)));
   }
 
   async setMetrics(attemptId: string, metrics: Metrics): Promise<void> {
@@ -162,6 +213,8 @@ export class AnalysisRepository {
             outcome: p.outcome,
             data: {
               sessions: p.sessionIds.length,
+              // subagents whose events alone make this attempt
+              subagents: p.parts.flatMap((x) => x.subagentId ?? []),
               firstActivity: p.firstActivity.toISOString(),
               lastActivity: p.lastActivity.toISOString(),
             },
@@ -180,12 +233,26 @@ export class AnalysisRepository {
         await tx
           .delete(attemptSessions)
           .where(eq(attemptSessions.attemptId, row.id));
-        await tx
-          .insert(attemptSessions)
-          .values(
-            p.sessionIds.map((sessionId) => ({ attemptId: row.id, sessionId })),
-          );
+        await tx.insert(attemptSessions).values(
+          p.parts.map((part) => ({
+            attemptId: row.id,
+            sessionId: part.sessionId,
+            subagentId: part.subagentId ?? '',
+          })),
+        );
       }
     });
   }
 }
+
+// attempt_sessions stores '' for a whole session.
+export const toPart = (r: {
+  sessionId: string;
+  subagentId: string;
+}): AttemptPart => ({
+  sessionId: r.sessionId,
+  subagentId: r.subagentId || null,
+});
+
+export const sessionIdsOf = (parts: AttemptPart[]): string[] =>
+  [...new Set(parts.map((p) => p.sessionId))].sort();

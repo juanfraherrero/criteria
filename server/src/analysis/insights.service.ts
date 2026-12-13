@@ -112,7 +112,7 @@ export class InsightsService {
       attempts.filter((a) => req.force || !done.has(a.id)),
       4,
       async (a) => {
-        const d = digest(await this.events.eventsOf(a.sessionIds));
+        const d = digest(await this.events.eventsOf(a.parts));
         metricsOf.set(a.id, d.metrics);
         if (!d.metrics.prompts) {
           skipped++;

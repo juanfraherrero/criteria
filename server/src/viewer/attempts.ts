@@ -56,19 +56,38 @@ export function categoryFor(
   };
 }
 
+// Usage of a whole session, or of one subagent's events in it (an attempt
+// made by that subagent alone: link.ts).
+const usageKey = (sessionId: string, subagentId?: unknown) =>
+  typeof subagentId === 'string' && subagentId
+    ? `${sessionId}\0${subagentId}`
+    : sessionId;
+
 export function attemptViews(rows: Row[], measurements: Row[]) {
   const usage = new Map<string, SessionUsage>();
+  const record = (key: string, row: Row) => {
+    const session = usage.get(key) ?? new SessionUsage();
+    session.record(String(row.source), String(row.type), row.reading);
+    usage.set(key, session);
+  };
   for (const row of measurements) {
     const id = String(row.session_id);
-    const session = usage.get(id) ?? new SessionUsage();
-    session.record(String(row.source), String(row.type), row.reading);
-    usage.set(id, session);
+    record(id, row);
+    if (row.subagent_id) record(usageKey(id, row.subagent_id), row);
   }
+  let estimated = false;
   return rows.map((r) => {
-    const sessions = ((r.sessions ?? []) as Attempt['sessions']).map((s) => ({
-      ...s,
-      usage: (usage.get(s.id) ?? new SessionUsage()).reading(),
-    }));
+    estimated = false;
+    const sessions = ((r.sessions ?? []) as Attempt['sessions']).map((s) => {
+      const u = usage.get(usageKey(s.id, s.subagentId)) ?? new SessionUsage();
+      let reading = u.reading();
+      // A subagent has no reported total of its own: estimate from tokens.
+      if (s.subagentId && reading.costUsd === null) {
+        reading = { ...reading, costUsd: u.estimatedCost() };
+        estimated ||= reading.costUsd !== null;
+      }
+      return { ...s, usage: reading };
+    });
     const totals = usageTotals(sessions.map((s) => s.usage));
     const files = (r.files ?? []) as {
       path: string;
@@ -102,7 +121,12 @@ export function attemptViews(rows: Row[], measurements: Row[]) {
         ...metrics,
         tokens: { total: totals.tokens },
         costUsd: totals.costUsd,
-        costSource: totals.costUsd === null ? null : 'reported',
+        costSource:
+          totals.costUsd === null
+            ? null
+            : estimated
+              ? 'estimated'
+              : 'reported',
       },
       sessions,
     } satisfies Attempt;

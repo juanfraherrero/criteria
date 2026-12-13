@@ -91,6 +91,7 @@ class FakeStore implements ExtractStore {
         closes: a.closes ?? [],
         files: null,
         sessionIds: [a.id],
+        parts: [{ sessionId: a.id, subagentId: null }],
         costUsd: a.cost,
         analyzedAt: this.analyzedAt.get(a.id)!,
       })),
@@ -109,7 +110,8 @@ class FakeStore implements ExtractStore {
       })),
     );
   }
-  eventsOf(sessionIds: string[]) {
+  eventsOf(parts: { sessionId: string }[]) {
+    const sessionIds = parts.map((p) => p.sessionId);
     this.eventCalls++;
     const plans = new Map(this.w.attempts.map((a) => [a.id, a.plan]));
     return Promise.resolve(

@@ -24,6 +24,8 @@ Last reviewed: 2026-12-13.
 | Advice for Codex | Codex's `UserPromptSubmit` output format for added context isn't checked yet | `internal/agent/codex` |
 | Measure the prompt hook's wait | It's now sync: git (≤ 0.5 s) + the request (≤ 5 s). Measure on real sessions | [advise-api.md](advise-api.md) |
 | Check Codex advice in a real session | Codex's docs say `UserPromptSubmit` stdout JSON `additionalContext` is added as developer context, and criteria now prints it, but it was only tested with a fake server (the real `codex` was not run). Verify with a trusted hook, and that the block appears in the rollout | [advise-api.md](advise-api.md) |
+| Advice for subagents | The advice goes to a session's first prompt only. An orchestrator's first prompt ("hand these issues to subagents") rarely matches a task, and each subagent's prompt (its Agent call) never reaches `UserPromptSubmit`, so the subagents doing the work get nothing. `SubagentStart` can return `additionalContext` (tested), but its payload has no prompt: match on the Agent call's prompt from `PreToolUse` (pairing by order is unsafe in parallel), or advise the orchestrator's prompt per issue | `internal/advise`, [advise-api.md](advise-api.md) |
+| Recheck the Claude price table | Subagent attempts' cost is estimated from tokens (`CLAUDE_PRICES`, list prices, cache writes at 1.25x input, Haiku 5.5's long-prompt rate ignored). Update when prices change or a model is added | `server/src/analysis/pricing.ts` |
 | Recheck the Codex price table | `analysis/pricing.ts` estimates cost from list prices; models the pricing page no longer lists use older published prices. Update when OpenAI changes them or Codex adds a model | [insight-pipeline.md](insight-pipeline.md) |
 
 ## Codex
@@ -54,6 +56,7 @@ Last reviewed: 2026-12-13.
 | Ephemeral machines | The sender runs detached after each hook; a CI runner or sandbox destroyed right after the last hook can lose the unsent tail. Add a flush on `SessionEnd` that waits, or a direct-send mode | [storage-design.md](storage-design.md#open-issues) |
 | Backups | None yet on the test server (a `pg_dump` command is in the deploy README) | [deploy/README.md](../deploy/README.md#not-done-yet) |
 | Size, retention, partitioning | `events` isn't partitioned; large payloads (`api-request-blob`, base64 images) stay in Postgres. Partition by `captured_at`, set retention, move blobs to object storage | [storage-design.md](storage-design.md#open-issues) |
+| Eval of a subagent's attempt | `criteria eval` seeds from a session (`GET /v1/eval/seed/:sessionId`): for an attempt made by one subagent it needs the subagent's prompt and its branch's base, not the orchestrator's first prompt | `server/src/eval/` |
 | Read views | The "chat" view per session, the subagent tree (from Agent calls), and picking one source when a hook and a transcript line say the same thing | [storage-design.md](storage-design.md#reading-a-session) |
 
 ## Tests

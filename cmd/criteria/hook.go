@@ -64,8 +64,12 @@ func runHook(args []string, stdin io.Reader) (code int) {
 		return 0
 	}
 	// Where the session stands in git, when it starts and at every prompt
-	// (both hooks are sync, so git runs before the agent goes on).
-	if rec.Event == "SessionStart" || rec.Event == "UserPromptSubmit" {
+	// (both hooks are sync, so git runs before the agent goes on). A
+	// subagent's hooks carry its own cwd, often a worktree on its own branch:
+	// its start and stop say which branch its work belongs to, so the server
+	// can link that subagent alone to the branch's pull request.
+	if rec.Event == "SessionStart" || rec.Event == "UserPromptSubmit" ||
+		rec.Event == "SubagentStart" || rec.Event == "SubagentStop" {
 		if ref := gitref.Read(rec.Cwd); !ref.Empty() {
 			rec.Git = &ref
 		}

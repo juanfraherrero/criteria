@@ -27,7 +27,7 @@ export class AnalysisService {
   async digestOf(id: string): Promise<{ digest: Digest; text: string }> {
     const attempt = await this.repository.attempt(id);
     if (!attempt) throw new NotFoundException('no such attempt');
-    const d = digest(await this.repository.eventsOf(attempt.sessionIds));
+    const d = digest(await this.repository.eventsOf(attempt.parts));
     return { digest: d, text: renderDigest(d) };
   }
 
@@ -104,7 +104,7 @@ export class AnalysisService {
     await this.repository.saveAttempts(repo, plans);
     // Each attempt's metrics, from its sessions' events (docs: digest.ts).
     for (const a of await this.repository.attemptsOf(repo)) {
-      const d = digest(await this.repository.eventsOf(a.sessionIds));
+      const d = digest(await this.repository.eventsOf(a.parts));
       await this.repository.setMetrics(a.id, d.metrics);
     }
 
