@@ -9,28 +9,6 @@ Supported agents are **Claude Code** and **Codex**. Claude Code is the default.
 
 ## Install
 
-For this private repository, build from the checkout with Go. Run the command
-for each agent you use.
-
-```sh
-make install AGENT=claude
-make install AGENT=codex
-```
-
-If you already record sessions, close the agents and flush pending events with
-your installed CLI first. Use that CLI to uninstall its hooks at each scope
-where you installed them. Keep the **entire** data directory together,
-including the installation ID, sequence counter, offsets and configuration.
-Set `CRITERIA_HOME` to its location before installing and in each agent's
-environment, or use `~/.criteria`. Do not run two recorders on the same data.
-After installation, restart the agents and review the new hooks in Codex.
-
-### Release installers
-
-Release downloads require a published version and access to
-`juanfraherrero/criteria`. Use the checkout instructions above until the
-repository name and release are available.
-
 **macOS and Linux**
 
 ```sh
@@ -46,19 +24,48 @@ irm https://raw.githubusercontent.com/juanfraherrero/criteria/main/install.ps1 |
 Both download the latest [release](https://github.com/juanfraherrero/criteria/releases)
 for your OS and CPU (amd64 or arm64), check its checksum, install the binary
 (`/usr/local/bin` or `~/.local/bin`; `%LOCALAPPDATA%\Programs\criteria` on
-Windows) and run `criteria install`, which registers the hooks.
+Windows) and run `criteria install`, which registers the Claude Code hooks.
+Records then stay in the local spool until you connect a server:
+
+```sh
+criteria install --server http://host:3000 --token TOKEN                 # Claude Code
+criteria install --agent codex --server http://host:3000 --token TOKEN   # Codex, if you use it
+```
+
+The installer prints `server reached, token accepted` when both work.
+Restart open agent sessions so they load the hooks.
 
 | Variable | Effect |
 |---|---|
-| `CRITERIA_VERSION=v0.1.0` | install that release instead of the latest |
+| `CRITERIA_VERSION=v0.2.1` | install that release instead of the latest |
 | `CRITERIA_INSTALL_DIR=DIR` | install the binary there |
 | `CRITERIA_NO_HOOKS=1` | install the binary only; run `criteria install` later |
 
 **With Go**: `go install github.com/juanfraherrero/criteria/cmd/criteria@latest`, then `criteria install`.
+**From a checkout**: `make install AGENT=claude` (or `AGENT=codex`).
 
-> While this repository is private, the scripts can't download releases
-> without authentication. Use the Go install (with access to the repository),
-> or download the release with `gh release download -R juanfraherrero/criteria`.
+### Updating or moving from another recorder
+
+Run the installer again to update the binary; the hooks point at its path and
+keep working. If you already record sessions, close the agents and flush pending events with
+your installed CLI first. Use that CLI to uninstall its hooks at each scope
+where you installed them. Keep the **entire** data directory together,
+including the installation ID, sequence counter, offsets and configuration.
+Set `CRITERIA_HOME` to its location before installing and in each agent's
+environment, or use `~/.criteria`. Do not run two recorders on the same data.
+After installation, restart the agents and review the new hooks in Codex.
+
+### Uninstall
+
+```sh
+criteria flush                     # send what's left in the spool first
+criteria uninstall                 # Claude Code hooks (add --scope project where you used it)
+criteria uninstall --agent codex   # Codex hooks
+rm "$(command -v criteria)"        # the binary
+```
+
+`uninstall` only removes the hooks. `~/.criteria` (spool, installation ID,
+server and token) stays; delete it only if you won't reinstall on this machine.
 
 ## Use
 
@@ -70,7 +77,9 @@ criteria install --server http://host:3000 --token TOKEN  # also send records to
 criteria status                  # which hooks are installed, the server, how many records
 criteria flush                   # send the spool to the server now
 criteria analyze                 # sync this repo's PRs, analyze new attempts, rebuild its insights, print the UI link
+criteria eval --session ID       # replay a recorded session with and without advice (docs/eval.md)
 criteria uninstall               # remove the Criteria hooks, nothing else
+criteria version
 ```
 
 `install` keeps everything else in the settings file (other hooks, keys and
@@ -82,6 +91,31 @@ The Claude hooks run `"<absolute path to criteria>" hook claude`. All of them ru
 the background except `SessionStart`, `UserPromptSubmit` and `SessionEnd`.
 Hooks exit with status 0. Only `UserPromptSubmit` can print advice.
 Errors go to `~/.criteria/errors.log`.
+
+### Analyze a repository
+
+Run `criteria analyze` from a clone whose `origin` is on GitHub (or pass
+`--repo owner/name`). It needs a server configured (`criteria install
+--server … --token …`) and works on pull requests: each branch that agents
+worked on and that became a PR is an *attempt* (merged, closed, abandoned or in
+progress). It runs three steps on the server:
+
+1. **sync**: reads the repository's pull requests and links them to the
+   recorded sessions by branch.
+2. **attempts**: a model summarizes what each new attempt did and how it went.
+   Attempts already analyzed are skipped, so running it again only pays for new ones.
+3. **pipeline**: groups the attempts by kind of task and writes the insights
+   of each group.
+
+It prints the counts of each step and the link to the insights UI
+(`https://app.criteria.ar/criteria/insights`; `CRITERIA_UI` changes it).
+`--min-split N` and `--min-leaf N` tune how groups split. A group needs a few
+attempts (2 to 3) before it gets insights, so a new repository shows more
+after several PRs. Each step can take minutes.
+
+The server needs `ANTHROPIC_API_KEY` and `VOYAGE_API_KEY` for steps 2 and 3,
+and `GITHUB_TOKEN` (or `GITHUB_OWNER_TOKENS`) to sync private repositories;
+public ones work without it. See [docs/insight-pipeline.md](docs/insight-pipeline.md).
 
 ### Codex
 
