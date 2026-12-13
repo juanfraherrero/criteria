@@ -11,10 +11,9 @@ import './style.css';
 import '../src/viewer/client/styles.css';
 import './workspace.css';
 import type { Workspace } from '../src/criteria/workspace.js';
-import type { EventView, SessionView } from '../src/viewer/viewer.service.js';
+import type { SessionView } from '../src/viewer/viewer.service.js';
 import { conversationEvents } from '../src/viewer/conversation.js';
 import { searchSessions } from '../src/viewer/search.js';
-import { traceTurns } from '../src/viewer/graph.js';
 import { createTraces } from '../src/viewer/client/traces.js';
 import { createAnalysis } from '../src/viewer/client/features.js';
 import { createPlayer } from '../src/viewer/client/player.js';
@@ -111,13 +110,7 @@ function workspace(ws: Workspace) {
         if (!features.length) box.append(el('small', '', 'No linked feature'));
         return box;
       },
-      turns: (events: EventView[], previous?: string) =>
-        traceView(
-          ws,
-          traceTurns(events, conversationEvents(events)),
-          motion,
-          previous,
-        ),
+      turns: () => traceView(ws, motion),
     },
     conversationEvents,
     searchSessions,

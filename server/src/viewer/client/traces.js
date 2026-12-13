@@ -8,6 +8,7 @@ export function createTraces(
     polling,
     timer,
     mode = 0;
+  const sections = ['', '/turns', '/events'];
   const mobile = matchMedia('(max-width: 760px)');
   const agentName = (s) =>
     ({ claude: 'Claude Code', codex: 'Codex' })[s.agent] || s.agent;
@@ -80,7 +81,7 @@ export function createTraces(
       if (active?.session.id === s.id)
         item.setAttribute('aria-current', 'true');
       else item.removeAttribute('aria-current');
-      item.href = runUrl(s);
+      item.href = runUrl(s) + sections[mode];
       if (nav.children[index] !== item)
         nav.insertBefore(item, nav.children[index] || null);
     }
@@ -151,7 +152,7 @@ export function createTraces(
       'All events',
     ].entries()) {
       const tab = el('a', mode === i ? 'selected' : '', label);
-      tab.href = runUrl(s) + ['', '/turns', '/events'][i];
+      tab.href = runUrl(s) + sections[i];
       if (mode === i) tab.setAttribute('aria-current', 'page');
       modes.append(tab);
     }
@@ -249,16 +250,16 @@ export function createTraces(
     const follow =
       !reset && tl.scrollHeight - tl.scrollTop - tl.clientHeight < 60;
     if (mode === 1) {
-      const previous = reset
-        ? undefined
-        : tl.querySelector('.turn-select')?.dataset.value;
-      const activity = !reset && tl.querySelector('.run-activity')?.open;
-      tl.replaceChildren(turns(state.events, previous));
-      if (activity && tl.querySelector('.run-activity'))
-        tl.querySelector('.run-activity').open = true;
+      if (reset || !state.thread) {
+        state.thread = turns();
+        tl.replaceChildren(state.thread.element);
+      }
+      state.thread.update(state.events);
       if (reset) tl.scrollTop = 0;
+      else if (follow) tl.scrollTop = tl.scrollHeight;
       return;
     }
+    state.thread = null;
     const shown = (
       mode === 0 ? conversationEvents(state.events) : state.events.slice()
     ).sort((a, b) => a.capturedAt.localeCompare(b.capturedAt) || a.seq - b.seq);
@@ -330,8 +331,8 @@ export function createTraces(
     clear: clearTraces,
     show(recent, session, section) {
       sessions = recent;
-      listSessions();
       mode = section === 'turns' ? 1 : section === 'events' ? 2 : 0;
+      listSessions();
       if (session || (!mobile.matches && sessions.length)) {
         const chosen = session ?? sessions[0];
         if (active?.session.id === chosen.id) {

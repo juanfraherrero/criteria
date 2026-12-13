@@ -33,13 +33,11 @@
 #detail { overflow:auto; }
 #detail > #bar { flex:none; }
 #timeline { min-height:min(220px,50dvh); }
-#timeline:has(.trace-page) { background:none; border:none; }
 #back { flex:none; }
 .trace-context { display:flex; flex-wrap:wrap; margin-top:6px; gap:8px; }
 .trace-context a { display:inline-flex; align-items:center; gap:6px; max-width:100%; font-weight:500; font-size:13px; }
 .trace-context a:hover { text-decoration:underline; }
 .trace-context .ui-icon { width:14px; height:14px; }
-.trace-page .turn-select { width:fit-content; margin-bottom:14px; }
 #traces .byline .ui-icon,#traces .badge .ui-icon { color:inherit; }
 @media(max-width:960px) {
   #find kbd { display:none; }

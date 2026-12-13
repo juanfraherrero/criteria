@@ -37,6 +37,16 @@ export function byline(ws: Workspace, id: string) {
 
 export const traceLabel = (run: Trace) => run.id.slice(0, 8);
 export type Turn = ReturnType<typeof traceTurns>[number];
+// Polling appends events. Reuse unchanged turns so focus and activity playback survive.
+export function sameTurn(a: Turn, b: Turn) {
+  return (
+    a.prompt === b.prompt &&
+    a.response === b.response &&
+    a.steps.length === b.steps.length &&
+    a.steps.every((event, index) => event === b.steps[index])
+  );
+}
+
 export function activityCounts(steps: Turn['steps']) {
   return {
     calls: steps.filter((event) => event.role === 'tool').length,

@@ -1,8 +1,10 @@
-import { picker } from './picker.js';
-import { Activity, ChevronRight, MessageSquare, TextQuote } from 'lucide';
+import { Activity, ChevronRight, User, Bot } from 'lucide';
+import type { EventView } from '../src/viewer/viewer.service.js';
+import { traceTurns } from '../src/viewer/graph.js';
+import { conversationEvents } from '../src/viewer/conversation.js';
 import type { Workspace } from '../src/criteria/workspace.js';
 import type { GraphMotion } from './motion.js';
-import { activityCounts, type Turn } from './model.js';
+import { activityCounts, sameTurn, type Turn } from './model.js';
 import { tracePlayback } from './trace-playback.js';
 import { amount, el, icon, svg } from './ui.js';
 
@@ -93,74 +95,102 @@ function timeline(ws: Workspace, turn: Turn, motion: GraphMotion) {
   return el('div', 'timeline', ...tracePlayback(graph, motion), graph);
 }
 
-export function traceView(
+const clock = new Intl.DateTimeFormat(undefined, {
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+function message(event: EventView) {
+  const user = event.role === 'user';
+  const stamp = new Date(event.capturedAt);
+  const time = el('time', '', clock.format(stamp));
+  time.dateTime = event.capturedAt;
+  time.title = stamp.toLocaleString();
+  return el(
+    'div',
+    'trace-message ' + (user ? 'prompt-message' : 'response-message'),
+    el(
+      'div',
+      'turn-author',
+      icon(user ? User : Bot),
+      el('strong', '', user ? 'User' : 'Assistant'),
+      time,
+    ),
+    el('p', '', event.text),
+  );
+}
+
+function renderTurn(
   ws: Workspace,
-  turns: Turn[],
+  turn: Turn,
   motion: GraphMotion,
-  previous?: string,
+  expanded: boolean,
 ) {
-  const page = el('div', 'trace-page');
-  if (!turns.length) {
-    page.append(el('p', 'empty', 'No events recorded.'));
-    return page;
+  const row = el('article', 'trace-turn');
+  if (turn.prompt) row.append(message(turn.prompt));
+  if (turn.response) row.append(message(turn.response));
+  else if (turn.prompt)
+    row.append(el('p', 'missing-response', 'No response recorded.'));
+  const { calls, subagents } = activityCounts(turn.steps);
+  const counts = [
+    calls ? amount(calls, 'tool call') : '',
+    subagents ? amount(subagents, 'sub-agent') : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const activity = el(
+    'details',
+    'run-activity',
+    el(
+      'summary',
+      '',
+      icon(Activity),
+      turn.prompt || turn.response ? 'Run activity' : 'Session activity',
+      el('small', 'activity-count', counts),
+      icon(ChevronRight),
+    ),
+  );
+  // Build the graph only for expanded turns, even on long sessions.
+  function showActivity() {
+    if (activity.open && activity.childElementCount === 1)
+      activity.append(timeline(ws, turn, motion));
   }
-  const surface = el('div', 'trace-surface');
-  const initial =
-    previous && turns[Number(previous)]
-      ? Number(previous)
-      : Math.max(
-          0,
-          turns.findIndex((t) => t.prompt),
-        );
-  if (turns.length > 1) {
-    const options = turns.map((_, i) => ({
-      label: 'Turn ' + (i + 1) + ' of ' + turns.length,
-      value: String(i),
-    }));
-    const pick = picker('Trace turn', options, String(initial), (value) =>
-      show(turns[Number(value)]),
-    );
-    pick.classList.add('turn-select');
-    page.append(pick);
+  activity.ontoggle = showActivity;
+  activity.open = expanded;
+  showActivity();
+  row.append(activity);
+  return row;
+}
+
+export function traceView(ws: Workspace, motion: GraphMotion) {
+  const element = el('div', 'trace-page');
+  const rows = new Map<string, { turn: Turn; row: HTMLElement }>();
+  function update(events: EventView[]) {
+    const turns = traceTurns(events, conversationEvents(events));
+    if (!turns.length) {
+      rows.clear();
+      element.replaceChildren(el('p', 'empty', 'No events recorded.'));
+      return;
+    }
+    element.querySelector('.empty')?.remove();
+    const remaining = new Set(rows.keys());
+    for (const [index, turn] of turns.entries()) {
+      remaining.delete(turn.key);
+      let item = rows.get(turn.key);
+      if (!item || !sameTurn(item.turn, turn)) {
+        const expanded = !!item?.row.querySelector('.run-activity[open]');
+        const row = renderTurn(ws, turn, motion, expanded);
+        item?.row.replaceWith(row);
+        item = { turn, row };
+        rows.set(turn.key, item);
+      }
+      if (element.children[index] !== item.row)
+        element.insertBefore(item.row, element.children[index] ?? null);
+    }
+    for (const key of remaining) {
+      rows.get(key)!.row.remove();
+      rows.delete(key);
+    }
   }
-  show(turns[initial]);
-  page.append(surface);
-  return page;
-  function show(turn: Turn) {
-    const { calls, subagents } = activityCounts(turn.steps);
-    const counts = [
-      calls ? amount(calls, 'tool call') : '',
-      subagents ? amount(subagents, 'sub-agent') : '',
-    ]
-      .filter(Boolean)
-      .join(' · ');
-    const activity = el(
-      'details',
-      'run-activity',
-      el(
-        'summary',
-        '',
-        icon(Activity),
-        el('strong', '', 'Run activity'),
-        el('small', 'activity-count', counts),
-        icon(ChevronRight),
-      ),
-      timeline(ws, turn, motion),
-    );
-    surface.replaceChildren(
-      el(
-        'section',
-        'trace-message prompt-message',
-        el('h2', '', icon(MessageSquare), 'User prompt'),
-        el('p', '', turn.prompt?.text ?? 'No prompt recorded.'),
-      ),
-      el(
-        'section',
-        'trace-message response-message',
-        el('h2', '', icon(TextQuote), 'Assistant response'),
-        el('p', '', turn.response?.text ?? 'No response recorded.'),
-      ),
-      activity,
-    );
-  }
+  return { element, update };
 }

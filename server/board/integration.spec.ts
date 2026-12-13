@@ -1,7 +1,9 @@
 import { address, featureUrl, insightsUrl, route, runUrl } from './routes.js';
 import { positions } from './feature-map.js';
 import { fromViewer } from './live.js';
-import { relatedFeatures, forFeature } from './model.js';
+import { traceTurns } from '../src/viewer/graph.js';
+import type { EventView } from '../src/viewer/viewer.service.js';
+import { relatedFeatures, forFeature, sameTurn } from './model.js';
 import { workspaceSearch } from './search.js';
 
 describe('Thought workspace', () => {
@@ -88,6 +90,45 @@ describe('Thought workspace', () => {
           expect(Math.hypot(q.x - p.x, q.y - p.y)).toBeGreaterThan(p.z + q.z);
       }
     }
+  });
+
+  it('keeps earlier exchanges stable when a reply or a later turn arrives', () => {
+    function message(seq: number, role: 'user' | 'assistant'): EventView {
+      return {
+        seq,
+        role,
+        installationId: 'test',
+        turnId: null,
+        subagentId: null,
+        callId: null,
+        capturedAt: new Date(seq).toISOString(),
+        source: 'claude.transcript',
+        type: role,
+        conversation: true,
+        text: 'Message ' + seq,
+      };
+    }
+    const events = [
+      message(1, 'user'),
+      message(2, 'assistant'),
+      message(3, 'user'),
+    ];
+    const before = traceTurns(events, events);
+    events.push(message(4, 'assistant'), message(5, 'user'));
+    const after = traceTurns(events, events);
+    expect(after.map((t) => [t.prompt?.seq, t.response?.seq])).toEqual([
+      [1, 2],
+      [3, 4],
+      [5, undefined],
+    ]);
+    expect(sameTurn(before[0], after[0])).toBe(true);
+    expect(sameTurn(before[1], after[1])).toBe(false);
+    const tool = {
+      ...message(6, 'assistant'),
+      role: 'tool' as const,
+      conversation: false,
+    };
+    expect(sameTurn(after[2], { ...after[2], steps: [tool] })).toBe(false);
   });
 
   it('finds branches and recent prompts and deduplicates archived traces', () => {
