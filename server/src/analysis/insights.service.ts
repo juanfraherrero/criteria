@@ -105,6 +105,7 @@ export class InsightsService {
     );
     const metricsOf = new Map<string, Metrics>();
     let analyzed = 0;
+    const changed = new Set<string>(); // categories with a new analysis
     let skipped = 0;
 
     await inPool(
@@ -141,6 +142,7 @@ export class InsightsService {
           u,
         );
         analyzed++;
+        changed.add(output.category);
       },
     );
 
@@ -199,10 +201,23 @@ export class InsightsService {
       }
     }
 
+    // A category is synthesised again only when it has new analyses, has no
+    // insights yet, or the run is forced: insights stay stable otherwise.
+    const existing = new Map<string, number>();
+    for (const i of await this.store.active(repo)) {
+      existing.set(i.category, (existing.get(i.category) ?? 0) + 1);
+    }
     const categories: InsightsResult['categories'] = {};
     for (const [category, items] of byCategory) {
       if (items.length < 2) {
         categories[category] = { attempts: items.length, insights: 0 };
+        continue;
+      }
+      if (!req.force && !changed.has(category) && existing.has(category)) {
+        categories[category] = {
+          attempts: items.length,
+          insights: existing.get(category)!,
+        };
         continue;
       }
       items.sort((x, y) => x.branch.localeCompare(y.branch));

@@ -47,7 +47,7 @@ The prompt always goes on: thought never blocks it.
    compared (cosine, pgvector) with the repo's analysed attempts, each
    embedded as its intent and first prompt when `POST /v1/analysis/insights`
    ran.
-3. The 7 nearest at or above `ADVISE_MIN_SIMILARITY` (0.5 by default) vote
+3. The 7 nearest at or above `ADVISE_MIN_SIMILARITY` (0.35 by default: on the demo repo, unrelated prompts scored 0.19–0.23, related ones 0.42–0.53) vote
    with their similarity for a category; none → nothing to add.
 4. The category's active insights (at most 8, repo facts first, then what to
    ask) go back as `additionalContext`, under a `[thought]` line.

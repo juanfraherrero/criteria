@@ -361,7 +361,7 @@ describe('Analysis sync (e2e)', () => {
     expect(llmCalls).toHaveLength(1);
   });
 
-  it('writes insights once a category has two analysed attempts, and lists them', async () => {
+  it('writes insights once a category has two analysed attempts, keeps them until something changes, and lists them', async () => {
     // bob's attempt gets a developer prompt too.
     const installation = {
       id: randomUUID(),
@@ -432,12 +432,21 @@ describe('Analysis sync (e2e)', () => {
       }),
     ]);
 
-    // Running again replaces the category's insights instead of adding to them.
+    // Nothing new: the category isn't synthesised again, its insights stay.
+    const sonnet = () => llmCalls.filter((m) => m.includes('sonnet')).length;
     await request(app.getHttpServer())
       .post('/v1/analysis/insights')
       .set('Authorization', auth)
       .send({ repo })
       .expect(200);
+    expect(sonnet()).toBe(1);
+    // Forced: synthesised again, and the new insights replace the old ones.
+    await request(app.getHttpServer())
+      .post('/v1/analysis/insights')
+      .set('Authorization', auth)
+      .send({ repo, force: true })
+      .expect(200);
+    expect(sonnet()).toBe(2);
     const again = await request(app.getHttpServer())
       .get('/v1/analysis/insights')
       .query({ repo })
