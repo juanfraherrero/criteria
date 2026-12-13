@@ -93,8 +93,25 @@ jobs:
         env:
           DATABASE_URL: ${{ env.WRITER_URL }}
           INGEST_TOKEN: ci-ingest-token-at-least-32-characters
-      - name: the image deploy runs builds
-        run: docker build -q -t thought-server .
+      - name: Deploy the API and Criteria to the isolated runner
+        working-directory: .
+        run: |
+          bash -n deploy/receive.sh
+          app="$RUNNER_TEMP/thought"
+          proxy="$RUNNER_TEMP/criteria"
+          mkdir -p "$app/deploy" "$proxy" "$RUNNER_TEMP/release"
+          git archive HEAD server deploy | tar -x -C "$RUNNER_TEMP/release"
+          sed -e 's/^THOUGHT_DB_PORT=.*/THOUGHT_DB_PORT=15432/' \
+              -e "s/^THOUGHT_UI_SESSION_SECRET=.*/THOUGHT_UI_SESSION_SECRET=$(openssl rand -hex 32)/" \
+              -e "s/^THOUGHT_UI_PASSWORD_HASH=.*/THOUGHT_UI_PASSWORD_HASH=$(openssl rand -hex 24 | node server/dist/viewer/hash-password.js)/" \
+              deploy/.env.example > "$app/deploy/.env"
+          echo 'CRITERIA_IMAGE=nginxinc/nginx-unprivileged@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03' > "$proxy/.env"
+          cd "$RUNNER_TEMP/release"
+          sha256sum "$app/deploy/.env" "$proxy/.env" > env.sha256
+          bash deploy/apply.sh "$app" "$proxy"
+          sha256sum -c env.sha256
+          curl -fsS http://127.0.0.1:3000/health
+          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:4183/criteria/api/sessions)" = 401
 
   # docs/testing.md must list every automated test, and only those.
   test-catalog:
