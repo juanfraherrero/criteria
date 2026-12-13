@@ -47,6 +47,7 @@ describe('EvalService.seed', () => {
       firstPrompt: async () => ({ seq: 3, prompt: 'add export' }),
       refAt: async () => ({ repo: 'a/b', commit: 'c0ffee' }),
       feature: async () => null,
+      adviceBlock: async () => null,
       ...over,
     }) as unknown as EvalRepository;
 
@@ -64,6 +65,11 @@ describe('EvalService.seed', () => {
       adviceBlock: null,
       feature: null,
     });
+  });
+
+  it('returns the block injected on the first prompt', async () => {
+    const s = new EvalService(repo({ adviceBlock: async () => '[thought] x' }));
+    expect((await s.seed('sid')).adviceBlock).toBe('[thought] x');
   });
 
   it('includes the linked pull request', async () => {

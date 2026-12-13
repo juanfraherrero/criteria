@@ -3,6 +3,7 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, asc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import {
+  adviceLog,
   attempts,
   attemptSessions,
   events,
@@ -20,6 +21,20 @@ export interface FeatureFacts {
 @Injectable()
 export class EvalRepository {
   constructor(@InjectDrizzle() private readonly db: NodePgDatabase) {}
+
+  // The block thought injected on the session's first prompt, as logged by
+  // POST /v1/advise (advice_log.block); null when nothing was injected.
+  async adviceBlock(externalId: string): Promise<string | null> {
+    const [row] = await this.db
+      .select({ block: adviceLog.block })
+      .from(adviceLog)
+      .where(
+        and(eq(adviceLog.sessionId, externalId), eq(adviceLog.injected, true)),
+      )
+      .orderBy(asc(adviceLog.createdAt))
+      .limit(1);
+    return row?.block ?? null;
+  }
 
   // The earliest session with that agent session id.
   async session(externalId: string): Promise<{ id: string } | null> {

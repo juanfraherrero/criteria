@@ -20,8 +20,8 @@ thought eval --session <id> [--runs 3] [--model claude-sonnet-5-5] \
    first developer prompt. `feature` is `null` unless the session's attempt is
    linked to a pull request; then it is `{prNumber, merged, mergeCommit,
    testFiles}` (`testFiles` = the PR's changed files that `isTestPath`
-   matches). `adviceBlock` is `null` until `advice_log` keeps the injected
-   text. 404 for an unknown session. `mergeCommit` comes from GitHub's
+   matches). `adviceBlock` is the block injected on
+   the session's first prompt (`advice_log.block`), or `null` when none was. 404 for an unknown session. `mergeCommit` comes from GitHub's
    `merge_commit_sha`, stored in `features.data` by `POST /v1/analysis/sync`
    (no migration: it is jsonb); run a sync once to fill it for older pull
    requests.

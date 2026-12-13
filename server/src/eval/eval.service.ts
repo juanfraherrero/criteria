@@ -37,9 +37,9 @@ export class EvalService {
       repo: ref?.repo ?? null,
       baseCommit: ref?.commit ?? null,
       prompt: first?.prompt ?? '',
-      // advice_log keeps the prompt, category and insight ids, not the text
-      // injected (docs/eval.md); until it does, there is no block to return.
-      adviceBlock: null,
+      // The exact block injected on the first prompt, so a "with" shadow
+      // gets what the real session got (advice_log.block).
+      adviceBlock: await this.repository.adviceBlock(externalId),
       feature: feature ? featureSeed(feature) : null,
     };
   }
