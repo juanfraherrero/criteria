@@ -55,6 +55,8 @@ server/                    NestJS service in front of Postgres: owns the schema 
                            server/drizzle/), POST /v1/events (ingest, Zod-validated),
                            GET /health. Has its own AGENTS.md
 docs/ingest-api.md         the ingest API contract thought's client follows
+docs/testing.md            test rules for every PR, the catalog of every test, checks run by hand
+scripts/test-catalog.mjs   CI check: the catalog lists exactly the tests in the code
 deploy/                    compose.yaml (Postgres 18 + migrate job), initdb roles, smoke.sh,
                            README (local run, server setup, SSH deploy)
 docs/storage-design.md     the schema, why, roadmap, open issues
@@ -151,8 +153,13 @@ make install AGENT=codex   # go install + thought install --agent $(AGENT)
 
 - Every change goes through a branch and a PR against `main`; never push to
   `main` directly. Merges are done by the team, not by agents.
-- Small PRs with a test plan. A behaviour change comes with a test that fails
-  without it.
+- Small PRs with a test plan (the PR template has it). A behaviour change
+  comes with a test that fails without it.
+- **[docs/testing.md](docs/testing.md) is the test catalog every PR meets:**
+  each automated test is listed there with what it guarantees, and CI's
+  `test-catalog` job fails when a test is missing from it or a row's test is
+  gone. Checks that can't be automated (real agent sessions, deploys) are
+  recorded there too, with date, versions and result.
 - Don't change agent behaviour (event lists, sync/async, turn records) as a
   side effect of another task: propose it in its own PR.
 

@@ -95,3 +95,20 @@ jobs:
           INGEST_TOKEN: ci-ingest-token-at-least-32-characters
       - name: the image deploy runs builds
         run: docker build -q -t thought-server .
+
+  # docs/testing.md must list every automated test, and only those.
+  test-catalog:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+        working-directory: server
+      - run: node scripts/test-catalog.mjs

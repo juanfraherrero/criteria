@@ -1,0 +1,190 @@
+# Testing
+
+What every pull request must pass, every automated test and what it
+guarantees, the checks that were run by hand, and what isn't tested yet.
+
+## The rules every PR meets
+
+1. **CI is green**: every job in `.github/workflows/ci.yml` (below).
+2. **A behaviour change comes with a test that fails without it.** Bug fixes
+   too: first the test that reproduces the bug.
+3. **Every automated test is in the catalog below**, with what it guarantees.
+   CI's `test-catalog` job compares the tests in the code with the catalog
+   both ways: a new test that isn't listed, or a listed test that no longer
+   exists, fails the PR. Rename a test, rename its row.
+4. **A check that can't be automated is recorded** in
+   [Checks run by hand](#checks-run-by-hand): what, how, date, versions,
+   result. Real agent sessions (they cost money and need API keys) and
+   deploys go there.
+5. **Tests never touch the real `~/.claude`, `~/.codex` or `~/.thought`**, nor
+   a shared database: temp dirs, a temp `HOME`, a throwaway Postgres.
+6. The PR description has a test plan (the template has it), saying which
+   suites ran and what was checked by hand.
+
+## Suites
+
+| Suite | Where | Run | CI job | Needs |
+|---|---|---|---|---|
+| Go unit and integration | `*_test.go` | `make test` (gofmt, vet, `go test ./...`) | `test` (Linux, macOS, Windows) | Go |
+| Release build | `.goreleaser.yaml`, installers | `goreleaser release --snapshot --clean` | `release-snapshot` | goreleaser |
+| Server unit | `server/src/**/*.spec.ts` | `cd server && npm test` | `server` | Node 24 |
+| Server e2e | `server/test/*.e2e-spec.ts` | `cd server && DATABASE_URL=… INGEST_TOKEN=… npm run test:e2e` | `server` | a migrated Postgres, as `thought_writer` |
+| Migrations | `server/drizzle/` | `npm run db:migrate` twice | `server` | Postgres, as `thought_admin` |
+| Database smoke | `deploy/smoke.sh` | see [deploy/README.md](../deploy/README.md) | `server` | a migrated Postgres, `psql` |
+| Lint and build (server) | `server/` | `npm run lint && npm run build` | `server` | Node 24 |
+| Image build | `server/Dockerfile` | `docker build server` | `server` | Docker |
+| Catalog | this file | `node scripts/test-catalog.mjs` | `test-catalog` | Go, Node 24, `server/` deps |
+
+Running the server suites locally against the compose Postgres:
+[deploy/README.md](../deploy/README.md#run-it-locally).
+
+## Catalog
+
+Each row is one automated test, by the name the test runner reports: a Go
+test by its function, a Vitest test by its `describe > it` names. The
+`test-catalog` job reads the rows between the markers.
+
+<!-- catalog:start -->
+
+### Go: `cmd/thought` (the hook command)
+
+| Test | Guarantees |
+|---|---|
+| `TestHookNeverFailsNorPrints` | A hook always exits 0 and prints nothing to stdout, whatever it gets: empty input, not JSON, no event name, a JSON array, an unknown agent. (Agents inject a hook's stdout into the model's context, and a non-zero exit reaches the user.) |
+| `TestHookStoresEventAndTranscript` | A hook call stores its event, with the fields it extracts, and the transcript's new lines in the spool; nothing printed. |
+| `TestCodexDraftTurn` | Codex turn records: a prompt and its answer linked by `parent_id`, with the instructions of that turn (not an earlier one) read from the rollout. |
+
+### Go: `internal/agent/claude` (installing into Claude Code)
+
+| Test | Guarantees |
+|---|---|
+| `TestInstallKeepsUserSettings` | Install adds thought's hooks and keeps every other key of the user's `settings.json`, in its order. |
+| `TestInstallTwiceIsInstallOnce` | Installing twice leaves the file exactly as installing once. |
+| `TestUninstallRemovesOnlyThought` | Uninstall removes thought's hooks and setting, and nothing of the user's. |
+| `TestInstallNewFileAndUninstallEmpties` | Install creates a missing `settings.json` with every event; uninstall leaves `{}`. |
+| `TestRefusesInvalidJSON` | A `settings.json` that isn't valid JSON is refused and left untouched. |
+| `TestCommand` | The hook command quotes the binary's path (spaces) and uses forward slashes on Windows. |
+
+### Go: `internal/transcript` (reading transcripts)
+
+| Test | Guarantees |
+|---|---|
+| `TestReadOnlyNewCompleteLines` | Each read returns only lines added since the last one, and only complete lines; a missing file is no lines. |
+| `TestReadSessionIncludesSubagents` | Reading a session also reads its subagents' transcripts (`<session>/subagents/*.jsonl`). |
+
+### Server unit: `server/src/env/env.spec.ts`
+
+| Test | Guarantees |
+|---|---|
+| `loadEnv > reads a valid environment, PORT defaulting to 3000` | A valid environment loads, with `PORT` defaulting to 3000. |
+| `loadEnv > stops on a short token or a non-Postgres URL, saying which` | The app refuses to start with a token under 32 characters or a `DATABASE_URL` that isn't Postgres, naming the variable. |
+
+### Server unit: `server/src/health.controller.spec.ts`
+
+| Test | Guarantees |
+|---|---|
+| `HealthController > is ok when the database answers` | `/health` is ok when the database answers. |
+| `HealthController > is unavailable when the database does not` | `/health` is 503 when the database doesn't. |
+
+### Server unit: `server/src/ingest/ids.spec.ts`
+
+| Test | Guarantees |
+|---|---|
+| `ids > makes a valid, stable UUIDv5` | Session IDs are valid UUIDv5 and the same for the same input. |
+| `ids > gives a session one ID per installation and agent` | The same agent session from one installation is always one row; another agent or installation is another. |
+
+### Server unit: `server/src/ingest/ingest.schemas.spec.ts` (the envelope)
+
+| Test | Guarantees |
+|---|---|
+| `ingestBatchSchema > accepts a well-formed batch` | A batch as docs/ingest-api.md describes it passes. |
+| `ingestBatchSchema > rejects an unknown envelope field` | The envelope is strict: an unknown field is refused. |
+| `ingestBatchSchema > rejects an unknown agent` | Only `claude` and `codex`. |
+| `ingestBatchSchema > rejects a negative seq` | `seq` is ≥ 0. |
+| `ingestBatchSchema > rejects a non-integer seq` | `seq` is an integer. |
+| `ingestBatchSchema > rejects a readAt that is not a date-time` | `readAt` is an ISO 8601 date-time. |
+| `ingestBatchSchema > rejects an installation id that is not a uuid` | `installation.id` is a UUID. |
+| `ingestBatchSchema > rejects no events` | A batch has at least one event. |
+| `ingestBatchSchema > rejects more than 500 events` | A batch has at most 500. |
+| `ingestBatchSchema > rejects a repeated seq` | `seq` is unique within a batch. |
+| `ingestBatchSchema > rejects a payload that is not JSON` | `payload` is JSON. |
+
+### Server unit: `server/src/ingest/sources.spec.ts` (payloads, per source)
+
+| Test | Guarantees |
+|---|---|
+| `claude.hook > takes type, turn, call and subagent from the payload; captured_at is when thought read it` | `claude.hook@1` extraction: type from `hook_event_name`, turn from `prompt_id`, call from `tool_use_id`, subagent from `agent_id`, `captured_at` = `readAt`. |
+| `claude.hook > rejects a payload without hook_event_name` | A Claude hook payload needs `hook_event_name`. |
+| `claude.hook > rejects a payload whose session isn't the envelope's` | The payload's `session_id` must be the envelope's. |
+| `claude.hook > rejects a subagent id that contradicts the envelope's` | A payload's `agent_id` can't contradict the envelope's `subagentId`. |
+| `claude.transcript > reads an assistant line's tool call and uses the turn hint, since assistant lines have no promptId` | An assistant line's call comes from its `tool_use`, its turn from the envelope's hint, `captured_at` from its `timestamp`. |
+| `claude.transcript > prefers the line's own promptId, and reads a tool result's call` | A line's own `promptId` wins over the hint; a `tool_result` gives the call. |
+| `claude.transcript > falls back to readAt for lines without a timestamp` | Lines without `timestamp` (metadata lines) get `readAt`. |
+| `claude.transcript > rejects a line that isn't an object with a type` | A transcript line must be an object with `type`. |
+| `claude.transcript > rejects a timestamp that is not a date-time` | A present `timestamp` must be a date-time. |
+| `codex > reads a hook` | `codex.hook@1` extraction: type, turn (`turn_id`), call. |
+| `codex > reads a rollout line` | `codex.rollout@1` extraction: type, call from `payload.call_id`. |
+| `codex > reads thought's turn records: a prompt, then its answer` | `codex.turn@1`: `prompt-submitted`, then `prompt-answer` (by `parent_id`), turn from `submission_id`. |
+| `rejects a kind the agent has no source for` | `claude` + `turn` (no such source) is refused, saying so. |
+
+### Server e2e: `server/test/app.e2e-spec.ts` (real Postgres, as `thought_writer`)
+
+| Test | Guarantees |
+|---|---|
+| `App (e2e) > GET /health answers ok, without a token` | Health needs no token and reaches the database. |
+| `App (e2e) > refuses a missing or wrong token with 401` | No token or a wrong one: 401. |
+| `App (e2e) > refuses a malformed envelope with 400, saying where` | A malformed envelope: 400 naming the field. |
+| `App (e2e) > stores the valid events and reports the invalid one` | A batch with one invalid event stores the others with their extracted columns, creates the session with its earliest `captured_at`, and reports the invalid one with its issue. |
+| `App (e2e) > stores nothing twice when thought retries` | Resending a batch stores nothing: `accepted: 0`, all `duplicates`. |
+| `App (e2e) > refuses a body over 10 MB with 413` | A body over 10 MB: 413. |
+
+<!-- catalog:end -->
+
+### Checks in CI that aren't test functions
+
+| Check | Guarantees |
+|---|---|
+| `gofmt`, `go vet` | Go code is formatted and vetted. |
+| `release-snapshot` | Every release binary builds; the Linux archive's binary runs; `install.sh` and `install.ps1` parse. |
+| Migrations twice | Every migration applies on an empty database, and applying again changes nothing (each deploy re-runs them). |
+| `deploy/smoke.sh` | The six tables exist, the `default` workspace is there, `events.data` is lz4; `thought_writer` appends and a retry is a no-op, but it can't update, delete or create a workspace; the migrations are recorded. |
+| `npm run lint`, `npm run build`, `docker build` | The server lints, compiles, and its image builds. |
+
+## Checks run by hand
+
+Real agents, real servers: not in CI. Record each run here (newest first),
+and add it to the PR's test plan.
+
+| Date | What | How | Versions | Result |
+|---|---|---|---|---|
+| 2026-12-13 | Ingest API on the test server, over the internet | `curl` from a laptop to `POST /v1/events`: health, no token, a batch with one invalid event, the same batch again; Postgres port probed from outside; test rows deleted after | server at #6 | health ok; 401; `accepted 1`, one rejected with its issue; retry `duplicates 1`; 5432 closed |
+| 2026-12-13 | API container locally | `docker compose up api` + `curl`: health, 401, 400, accepted, retry; container logs checked for request bodies | server at #6 | all as expected; no bodies in logs |
+| 2026-12-13 | Database on the test server | rsync as `deploy`, `up --wait db`, `run migrate`, `deploy/smoke.sh` in the container; 5432 probed from outside | Postgres 18, server at #5 | smoke passed; 5432 bound to 127.0.0.1, closed from outside |
+| 2026-12-13 | Background subagent captured | `claude -p` with thought's hooks (`--settings`, temp `THOUGHT_HOME`): one subagent with `run_in_background: true` | Claude Code 2.1.326 | every line of both transcripts stored once; Agent call answers `async_launched` + `agentId`; the result comes back as a `UserPromptSubmit` holding a `<task-notification>`; `SubagentStop` after the main `Stop` |
+| 2026-12-13 | Nested subagents captured | `claude -p`: a subagent that launches another | Claude Code 2.1.326 | every line of three transcripts stored once; the tree comes from the Agent call's hooks (`agent_id` of the caller, `tool_response.agentId` of the child) |
+| 2026-12-13 | Parallel subagents captured | `claude -p`: two subagents in parallel | Claude Code 2.1.326 | 47 + 28 + 29 lines stored once; subagent hooks carry `agent_id`; reasoning summaries present |
+
+How to repeat the subagent runs (they cost about US$0.25 each):
+
+```sh
+make build
+H=$(mktemp -d) && mkdir -p "$H/home" "$H/thought" "$H/work"
+env -i HOME="$H/home" PATH=/usr/bin:/bin ./bin/thought install --thinking-summaries
+python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); json.dump({"hooks": s["hooks"]}, open(sys.argv[2], "w"))' \
+  "$H/home/.claude/settings.json" "$H/settings.json"
+cd "$H/work" && printf 'alpha: 3\nbeta: 7\n' > numbers.txt
+THOUGHT_HOME="$H/thought" claude -p --settings "$H/settings.json" --thinking-display summarized \
+  --allowedTools "Read Glob Grep Agent" "<a prompt that launches the subagents>"
+# then compare $H/thought/events.jsonl with ~/.claude/projects/*/<session>.jsonl and its subagents/
+```
+
+## Not tested yet
+
+| Gap | Why it matters |
+|---|---|
+| Codex's Go code (`internal/agent/codex`: install, inventory, context) has no unit tests, and Codex has never run for real against thought | Codex support rests on its docs and one synthetic test |
+| `internal/agent/hooks` (shared hooks-file editing) has no tests of its own | Covered only through the Claude tests |
+| PR #2's end-to-end suite (`e2e/`: the built binary in a fake HOME, parallel hooks, installers on several OSes) isn't ported | Agreed to port it onto `main` (see AGENTS.md) |
+| The Deploy workflow has never run on GitHub | Needs the `production` environment's secrets; deploys so far were by hand |
+| The Go client for the ingest API doesn't exist yet | Next PR: it needs its own tests and an end-to-end run against the server |
+| Interactive Claude Code sessions, `/clear`, `claude -p` launched from Bash | See the open issues in [storage-design.md](storage-design.md) |
