@@ -1,0 +1,45 @@
+name: e2e agents
+
+# Records a real session of each agent and checks what thought stored
+# (e2e/agents/run.sh). Real agents need keys and cost money, so this runs by
+# hand: Actions -> "e2e agents" -> Run workflow. A job without its secret is
+# skipped.
+on:
+  workflow_dispatch:
+
+jobs:
+  claude:
+    runs-on: ubuntu-latest
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - if: env.ANTHROPIC_API_KEY == ''
+        run: echo "::warning::ANTHROPIC_API_KEY secret not set; skipping Claude Code"
+      - if: env.ANTHROPIC_API_KEY != ''
+        uses: actions/checkout@v4
+      - if: env.ANTHROPIC_API_KEY != ''
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - if: env.ANTHROPIC_API_KEY != ''
+        run: npm install -g @anthropic-ai/claude-code
+      - if: env.ANTHROPIC_API_KEY != ''
+        run: sh e2e/agents/run.sh claude
+
+  codex:
+    runs-on: ubuntu-latest
+    env:
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+    steps:
+      - if: env.OPENAI_API_KEY == ''
+        run: echo "::warning::OPENAI_API_KEY secret not set; skipping Codex"
+      - if: env.OPENAI_API_KEY != ''
+        uses: actions/checkout@v4
+      - if: env.OPENAI_API_KEY != ''
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - if: env.OPENAI_API_KEY != ''
+        run: npm install -g @openai/codex
+      - if: env.OPENAI_API_KEY != ''
+        run: sh e2e/agents/run.sh codex

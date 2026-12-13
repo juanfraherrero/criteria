@@ -12,6 +12,13 @@ import (
 	"github.com/Joaco-gavernet/thought/internal/settings"
 )
 
+type group struct {
+	Matcher string           `json:"matcher,omitempty"`
+	Hooks   []map[string]any `json:"hooks"`
+}
+
+func IsThoughtCommand(c string) bool { return Agent{}.IsOurs(c) }
+
 const userSettings = `{
   "model": "opus",
   "hooks": {
@@ -47,7 +54,7 @@ func read(t *testing.T, p string) string {
 func TestInstallKeepsUserSettings(t *testing.T) {
 	p := writeSettings(t, userSettings)
 	a := Agent{}
-	if err := a.Install(p, "/opt/thought/bin/thought", agent.InstallOptions{}); err != nil {
+	if err := agent.Install(a, p, "/opt/thought/bin/thought", agent.InstallOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	o, err := settings.Parse([]byte(read(t, p)))
@@ -68,7 +75,7 @@ func TestInstallKeepsUserSettings(t *testing.T) {
 	if c := hooks["Stop"][0].Hooks[0]["command"]; c != "say done" {
 		t.Errorf("user's Stop hook first and unchanged, got %v", c)
 	}
-	events, err := a.Installed(p)
+	events, err := agent.Installed(a, p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,18 +104,18 @@ func TestInstallKeepsUserSettings(t *testing.T) {
 func TestInstallTwiceIsInstallOnce(t *testing.T) {
 	p := writeSettings(t, userSettings)
 	a := Agent{}
-	if err := a.Install(p, "/a/thought", agent.InstallOptions{}); err != nil {
+	if err := agent.Install(a, p, "/a/thought", agent.InstallOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	once := read(t, p)
-	if err := a.Install(p, "/a/thought", agent.InstallOptions{}); err != nil {
+	if err := agent.Install(a, p, "/a/thought", agent.InstallOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if twice := read(t, p); twice != once {
 		t.Errorf("second install changed the file:\n%s\nvs\n%s", once, twice)
 	}
 	// A new binary path replaces the old hooks instead of adding more.
-	if err := a.Install(p, "/b/thought", agent.InstallOptions{}); err != nil {
+	if err := agent.Install(a, p, "/b/thought", agent.InstallOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	got := read(t, p)
@@ -120,10 +127,10 @@ func TestInstallTwiceIsInstallOnce(t *testing.T) {
 func TestUninstallRemovesOnlyThought(t *testing.T) {
 	p := writeSettings(t, userSettings)
 	a := Agent{}
-	if err := a.Install(p, "/opt/thought", agent.InstallOptions{ThinkingSummaries: true}); err != nil {
+	if err := agent.Install(a, p, "/opt/thought", agent.InstallOptions{ThinkingSummaries: true}); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.Uninstall(p); err != nil {
+	if err := agent.Uninstall(a, p); err != nil {
 		t.Fatal(err)
 	}
 	var got, want map[string]any
@@ -140,13 +147,13 @@ func TestUninstallRemovesOnlyThought(t *testing.T) {
 func TestInstallNewFileAndUninstallEmpties(t *testing.T) {
 	p := filepath.Join(t.TempDir(), ".claude", "settings.json")
 	a := Agent{}
-	if err := a.Install(p, "/opt/thought", agent.InstallOptions{}); err != nil {
+	if err := agent.Install(a, p, "/opt/thought", agent.InstallOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	if ev, _ := a.Installed(p); len(ev) != len(Events) {
+	if ev, _ := agent.Installed(a, p); len(ev) != len(Events) {
 		t.Fatalf("installed %v", ev)
 	}
-	if err := a.Uninstall(p); err != nil {
+	if err := agent.Uninstall(a, p); err != nil {
 		t.Fatal(err)
 	}
 	if got := strings.TrimSpace(read(t, p)); got != "{}" {
@@ -156,7 +163,7 @@ func TestInstallNewFileAndUninstallEmpties(t *testing.T) {
 
 func TestRefusesInvalidJSON(t *testing.T) {
 	p := writeSettings(t, `{ "model": "opus", }`)
-	if err := (Agent{}).Install(p, "/opt/thought", agent.InstallOptions{}); err == nil {
+	if err := agent.Install(Agent{}, p, "/opt/thought", agent.InstallOptions{}); err == nil {
 		t.Fatal("want an error for invalid JSON")
 	}
 	if read(t, p) != `{ "model": "opus", }` {

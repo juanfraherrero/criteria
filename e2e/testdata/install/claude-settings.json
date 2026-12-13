@@ -1,0 +1,13 @@
+{
+  "model": "opus",
+  "env": { "FOO": "bar" },
+  "hooks": {
+    "PostToolUse": [
+      { "matcher": "Write|Edit", "hooks": [ { "type": "command", "command": "prettier --write \"$FILE\"" } ] }
+    ],
+    "Stop": [
+      { "hooks": [ { "type": "command", "command": "say done" } ] }
+    ]
+  },
+  "permissions": { "allow": ["Bash(npm *)"] }
+}

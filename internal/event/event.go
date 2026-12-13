@@ -30,6 +30,8 @@ type Record struct {
 	AgentID        string `json:"agent_id,omitempty"` // subagent
 	Cwd            string `json:"cwd,omitempty"`
 	TranscriptPath string `json:"transcript_path,omitempty"`
+	// AgentTranscriptPath is a subagent's own transcript (Codex SubagentStop).
+	AgentTranscriptPath string `json:"agent_transcript_path,omitempty"`
 
 	// Payload is the hook's stdin JSON, as received (kind "hook").
 	Payload json.RawMessage `json:"payload,omitempty"`
@@ -48,6 +50,8 @@ type hookInput struct {
 	AgentID        string `json:"agent_id"`
 	Cwd            string `json:"cwd"`
 	TranscriptPath string `json:"transcript_path"`
+	// Codex SubagentStop: the subagent's own transcript.
+	AgentTranscriptPath string `json:"agent_transcript_path"`
 }
 
 // FromHook builds the Record of one hook call from its stdin.
@@ -64,18 +68,19 @@ func FromHook(raw []byte, agentName string, now time.Time) (Record, error) {
 	}
 	host, _ := os.Hostname()
 	return Record{
-		Kind:           KindHook,
-		Agent:          agentName,
-		ReceivedAt:     now.UTC().Format(time.RFC3339Nano),
-		Host:           host,
-		SessionID:      in.SessionID,
-		Event:          in.HookEventName,
-		ToolName:       in.ToolName,
-		ToolUseID:      in.ToolUseID,
-		AgentID:        in.AgentID,
-		Cwd:            in.Cwd,
-		TranscriptPath: in.TranscriptPath,
-		Payload:        json.RawMessage(raw),
+		Kind:                KindHook,
+		Agent:               agentName,
+		ReceivedAt:          now.UTC().Format(time.RFC3339Nano),
+		Host:                host,
+		SessionID:           in.SessionID,
+		Event:               in.HookEventName,
+		ToolName:            in.ToolName,
+		ToolUseID:           in.ToolUseID,
+		AgentID:             in.AgentID,
+		Cwd:                 in.Cwd,
+		TranscriptPath:      in.TranscriptPath,
+		AgentTranscriptPath: in.AgentTranscriptPath,
+		Payload:             json.RawMessage(raw),
 	}, nil
 }
 

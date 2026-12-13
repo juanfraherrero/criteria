@@ -2,7 +2,9 @@
 # Installs the latest thought release on macOS or Linux and registers its hooks:
 #   curl -fsSL https://raw.githubusercontent.com/Joaco-gavernet/thought/main/install.sh | sh
 # THOUGHT_VERSION=v0.1.0 pins a release; THOUGHT_INSTALL_DIR picks the directory;
-# THOUGHT_NO_HOOKS=1 installs the binary without touching agent settings.
+# THOUGHT_NO_HOOKS=1 installs the binary without touching agent settings;
+# THOUGHT_BASE_URL downloads the release from elsewhere (a mirror, or the
+# local server e2e/installer/test.sh starts).
 set -eu
 
 repo=Joaco-gavernet/thought
@@ -18,7 +20,9 @@ case "$(uname -m)" in
   *) echo "thought: unsupported CPU $(uname -m); build from source: go install github.com/$repo/cmd/thought@latest" >&2; exit 1 ;;
 esac
 
-if [ -n "${THOUGHT_VERSION:-}" ]; then
+if [ -n "${THOUGHT_BASE_URL:-}" ]; then
+  base=$THOUGHT_BASE_URL
+elif [ -n "${THOUGHT_VERSION:-}" ]; then
   base="https://github.com/$repo/releases/download/$THOUGHT_VERSION"
 else
   base="https://github.com/$repo/releases/latest/download"

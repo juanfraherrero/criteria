@@ -1,0 +1,8 @@
+{
+  "description": "team policy",
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "^Bash$", "hooks": [ { "type": "command", "command": "python3 policy.py", "timeout": 30, "statusMessage": "Checking Bash command" } ] }
+    ]
+  }
+}

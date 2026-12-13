@@ -67,6 +67,11 @@ func Read(stateDir, path string) ([][]byte, error) {
 	if err := os.MkdirAll(stateDir, 0o700); err != nil {
 		return nil, err
 	}
+	// One offset per file, however the path was written (hooks send it as
+	// the agent wrote it, ReadSession builds it).
+	if abs, err := filepath.Abs(path); err == nil {
+		path = abs
+	}
 	sum := sha256.Sum256([]byte(path))
 	state := filepath.Join(stateDir, hex.EncodeToString(sum[:12])+".offset")
 

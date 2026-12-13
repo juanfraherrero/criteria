@@ -6,6 +6,8 @@ on:
   pull_request:
 
 jobs:
+  # Unit tests and the e2e suite (./e2e): the real binary, run as the agents
+  # run it, in a throwaway HOME. Same on the three OSes.
   test:
     name: test (${{ matrix.os }})
     strategy:
@@ -24,8 +26,8 @@ jobs:
       - run: go vet ./...
       - run: go test -count=1 ./...
 
-  # Builds every release binary without publishing, so a broken
-  # .goreleaser.yaml is caught here instead of on the next tag.
+  # Builds every release archive without publishing (a broken .goreleaser.yaml
+  # fails here, not on the next tag) and hands them to the installer tests.
   release-snapshot:
     runs-on: ubuntu-latest
     steps:
@@ -39,12 +41,68 @@ jobs:
         with:
           version: "~> v2"
           args: release --snapshot --clean
-      - name: the archive install.sh downloads works
-        run: tar -xzf dist/thought_linux_amd64.tar.gz -C "$RUNNER_TEMP" thought && "$RUNNER_TEMP/thought" version
-      - run: sh -n install.sh
-      - name: install.ps1 parses
+      - run: sh -n install.sh && sh -n e2e/installer/test.sh
+      - name: install.ps1 and test.ps1 parse
         shell: pwsh
         run: |
-          $errors = $null
-          [System.Management.Automation.Language.Parser]::ParseFile("$PWD/install.ps1", [ref]$null, [ref]$errors) | Out-Null
-          if ($errors) { $errors; exit 1 }
+          foreach ($f in "install.ps1", "e2e/installer/test.ps1") {
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile("$PWD/$f", [ref]$null, [ref]$errors) | Out-Null
+            if ($errors) { $errors; exit 1 }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: |
+            dist/checksums.txt
+            dist/thought_*.tar.gz
+            dist/thought_*.zip
+
+  # install.sh / install.ps1 against that release, served locally, into a
+  # throwaway HOME: checksum check, hooks for Claude Code and Codex, the user's
+  # own hooks kept, the installed hooks record, uninstall restores.
+  installer:
+    name: installer (${{ matrix.os }})
+    needs: release-snapshot
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - if: runner.os != 'Windows'
+        run: sh e2e/installer/test.sh dist
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./e2e/installer/test.ps1 dist
+
+  installer-linux:
+    name: installer (${{ matrix.image }})
+    needs: release-snapshot
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: ubuntu:24.04
+            setup: apt-get update -qq && apt-get install -y -qq curl python3 ca-certificates >/dev/null
+          - image: debian:12
+            setup: apt-get update -qq && apt-get install -y -qq curl python3 ca-certificates >/dev/null
+          - image: fedora:41
+            setup: dnf install -y -q curl python3 tar gzip findutils >/dev/null
+          - image: alpine:3.20
+            setup: apk add --no-cache -q curl python3
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - run: |
+          docker run --rm -v "$PWD:/src" -w /src "${{ matrix.image }}" \
+            sh -c '${{ matrix.setup }} && sh e2e/installer/test.sh dist'

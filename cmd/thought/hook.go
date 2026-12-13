@@ -59,10 +59,24 @@ func runHook(args []string, stdin io.Reader) (code int) {
 	recs := []event.Record{rec}
 
 	// After events that write to the transcript, store its new lines too.
-	if a.TranscriptEvents()[rec.Event] && rec.TranscriptPath != "" {
-		files, err := transcript.ReadSession(filepath.Join(h, "state"), rec.TranscriptPath)
-		if err != nil {
-			logError(h, err)
+	if a.TranscriptEvents()[rec.Event] {
+		state := filepath.Join(h, "state")
+		var files []transcript.File
+		if rec.TranscriptPath != "" {
+			fs, err := transcript.ReadSession(state, rec.TranscriptPath)
+			if err != nil {
+				logError(h, err)
+			}
+			files = append(files, fs...)
+		}
+		if rec.AgentTranscriptPath != "" {
+			lines, err := transcript.Read(state, rec.AgentTranscriptPath)
+			if err != nil {
+				logError(h, err)
+			}
+			if len(lines) > 0 {
+				files = append(files, transcript.File{Path: rec.AgentTranscriptPath, AgentID: rec.AgentID, Lines: lines})
+			}
 		}
 		for _, f := range files {
 			for _, l := range f.Lines {

@@ -1,7 +1,10 @@
 # Installs the latest thought release on Windows and registers its hooks:
 #   irm https://raw.githubusercontent.com/Joaco-gavernet/thought/main/install.ps1 | iex
 # $env:THOUGHT_VERSION = "v0.1.0" pins a release; $env:THOUGHT_INSTALL_DIR picks the directory;
-# $env:THOUGHT_NO_HOOKS = "1" installs the binary without touching agent settings.
+# $env:THOUGHT_NO_HOOKS = "1" installs the binary without touching agent settings;
+# $env:THOUGHT_NO_PATH = "1" leaves the user PATH alone;
+# $env:THOUGHT_BASE_URL downloads the release from elsewhere (a mirror, or the
+# local server e2e/installer/test.ps1 starts).
 $ErrorActionPreference = "Stop"
 
 $repo = "Joaco-gavernet/thought"
@@ -12,7 +15,9 @@ switch ($env:PROCESSOR_ARCHITECTURE) {
   default { throw "thought: unsupported CPU $($env:PROCESSOR_ARCHITECTURE); build from source: go install github.com/$repo/cmd/thought@latest" }
 }
 
-if ($env:THOUGHT_VERSION) {
+if ($env:THOUGHT_BASE_URL) {
+  $base = $env:THOUGHT_BASE_URL
+} elseif ($env:THOUGHT_VERSION) {
   $base = "https://github.com/$repo/releases/download/$($env:THOUGHT_VERSION)"
 } else {
   $base = "https://github.com/$repo/releases/latest/download"
@@ -44,7 +49,7 @@ try {
   if (-not $env:THOUGHT_NO_HOOKS) { & $exe install }
 
   $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
-  if (($userPath -split ";") -notcontains $dir) {
+  if (-not $env:THOUGHT_NO_PATH -and ($userPath -split ";") -notcontains $dir) {
     [Environment]::SetEnvironmentVariable("Path", "$userPath;$dir", "User")
     Write-Host "added $dir to your user PATH (open a new terminal to use it)"
   }
