@@ -8,6 +8,7 @@ import {
   type RefRow,
   type SessionRow,
 } from './ingest.repository.js';
+import { withoutNul } from './sanitize.js';
 import { parseEvent } from './sources.js';
 
 @Injectable()
@@ -54,7 +55,7 @@ export class IngestService {
         type: p.type,
         version: p.version,
         capturedAt: p.capturedAt,
-        data: event.payload,
+        data: withoutNul(event.payload) as EventRow['data'],
       });
       const git = event.git;
       if (git && (git.repo || git.branch || git.commit)) {
