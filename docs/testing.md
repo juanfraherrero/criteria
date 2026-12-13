@@ -799,7 +799,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `pricing > prices the GPT-6 family from the official page` | Astra, Sol, Terra and Luna ids carry the standard-tier prices of developers.openai.com. |
 | `pricing > matches GPT-6 ids by exact id, dated suffix or provider prefix` | Dated and `openai/` ids work; unlisted versions, a bare `gpt-6.2` or a combined session string never borrow a neighbour's price. |
 | `Attempt data > attributes categories to their evidence` | Stored analysis takes precedence. Ambiguous evidence does not produce a category. |
-| `Attempt data > measures shared traces once and omits synthetic costs` | Branch rows share the same trace readings. Repository totals count each trace once. |
+| `Attempt data > measures shared traces once and keeps synthetic costs` | Branch rows share the same trace readings. Repository totals count each trace once. Synthetic (sample) sessions keep their recorded cost so sample repos can be measured. |
 | `Criteria workspace > keeps deep links and data requests under the active mount` | Both mounts open Impact, keep the selected organization or repository in links, and send API requests to their own root. |
 | `Criteria workspace > fits the feature circles without overlap in wide and narrow maps` | Circle edges stay inside the map and clear of other circles at desktop and phone sizes. |
 | `Criteria workspace > keeps earlier exchanges stable when a reply or a later turn arrives` | Turns stay in order. A live update changes only the exchanges with new content or activity. |

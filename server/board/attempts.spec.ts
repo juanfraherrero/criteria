@@ -24,7 +24,7 @@ describe('Attempt data', () => {
     expect(categoryFor(null, [], ['app.spec.ts']).category).toBe('tests');
   });
 
-  it('measures shared traces once and omits synthetic costs', () => {
+  it('measures shared traces once and keeps synthetic costs', () => {
     const rows = attemptViews(
       [
         { id: 'a', sessions: [{ id: 'x' }] },
@@ -57,9 +57,9 @@ describe('Attempt data', () => {
       ],
     );
     expect(rows[0].metrics.costUsd).toBe(0.1);
-    expect(rows[1].metrics.costUsd).toBeNull();
+    expect(rows[1].metrics.costUsd).toBe(100.1);
     expect(coverage(rows)).toMatchObject({
-      cost: { count: 1, value: 0.1 },
+      cost: { count: 2, value: 100.1 },
       tokens: { count: 1, value: 40 },
       samples: 1,
     });
