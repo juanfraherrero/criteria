@@ -1,213 +1,253 @@
-export function createAnalysis({ el, icon }, usd, openPlayer, runUrl) {
-  const median = (xs) => {
-    const s = xs.filter((x) => x != null).sort((a, b) => a - b);
-    if (!s.length) return null;
-    const m = Math.floor(s.length / 2);
-    return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+function median(values) {
+  const sorted = values.filter((x) => x != null).sort((a, b) => a - b);
+  const n = sorted.length;
+  if (!n) return null;
+  const i = Math.floor(n / 2);
+  return n % 2 ? sorted[i] : (sorted[i - 1] + sorted[i]) / 2;
+}
+
+function summary(runs) {
+  const edits = runs.filter((r) => r.patchLines > 0);
+  return {
+    runs,
+    passed: edits.filter((r) => r.checkPassed).length,
+    duration: median(runs.map((r) => r.durationS)),
+    cost: median(edits.map((r) => r.costUsd)),
+    turns: median(edits.map((r) => r.turns)),
   };
-  const pill = (text, cls) => el('span', 'pill ' + (cls || ''), text);
-  function cell(row, content, cls) {
-    const td = el('td', cls || null);
-    if (content instanceof Node) td.append(content);
-    else td.textContent = content == null ? '' : String(content);
-    row.append(td);
-    return td;
-  }
-  function table(heads) {
-    const t = el('table', 'grid');
-    const tr = el('tr');
-    for (const h of heads) tr.append(el('th', null, h));
-    const thead = el('thead');
-    thead.append(tr);
-    t.append(thead, el('tbody'));
-    return t;
-  }
-  function responsiveTable(t) {
-    const heads = [...t.tHead.rows[0].cells];
-    for (const row of t.tBodies[0].rows) {
-      for (const td of row.cells)
-        td.dataset.label = heads[td.cellIndex].textContent;
-    }
-    const wrap = el('div', 'wrap');
-    wrap.append(t);
-    return wrap;
-  }
-  function replaysSection(runs) {
-    const out = [
-      el('h2', null, 'With and without Thought'),
-      el(
-        'p',
-        'sub',
-        'Compare the same task with and without advice. Median costs and turns exclude runs with no code changes.',
-      ),
-    ];
-    if (!runs.length) {
-      out.push(el('div', 'empty', 'No replays yet.'));
-      return out;
-    }
-    const groups = new Map();
-    for (const r of runs) {
-      const k = JSON.stringify([r.experiment, r.task]);
-      if (!groups.has(k)) groups.set(k, []);
-      groups.get(k).push(r);
-    }
-    const t = table([
-      'Experiment',
-      'Task',
-      'Without advice',
-      'With advice',
-      'Cost change',
-      'Runs',
-    ]);
-    for (const rs of groups.values()) {
-      const side = (s) => rs.filter((r) => r.side === s);
-      const summary = (xs) => {
-        const ok = xs.filter((r) => r.patchLines > 0);
-        return {
-          cost: median(ok.map((r) => r.costUsd)),
-          turns: median(ok.map((r) => r.turns)),
-          passed: xs.filter((r) => r.checkPassed && r.patchLines > 0).length,
-          n: xs.length,
-        };
-      };
-      const wo = summary(side('without')),
-        wi = summary(side('with'));
-      const tr = el('tr');
-      cell(tr, rs[0].experiment + ' · ' + rs[0].model);
-      const task = el('div');
-      task.append(el('div', null, rs[0].task), el('div', 'k', rs[0].prompt));
-      if (
-        side('without').some((r) => r.session) &&
-        side('with').some((r) => r.session)
-      ) {
-        const play = el('button', 'btn play', 'Compare runs');
-        play.type = 'button';
-        play.prepend(icon('play'));
-        play.addEventListener('click', () => openPlayer(rs));
-        task.append(play);
-      }
-      cell(tr, task);
-      cell(
-        tr,
-        usd(wo.cost) +
-          '\n' +
-          (wo.turns ?? '–') +
-          ' turns\n' +
-          wo.passed +
-          '/' +
-          wo.n +
-          ' done',
-        'num',
-      );
-      cell(
-        tr,
-        usd(wi.cost) +
-          '\n' +
-          (wi.turns ?? '–') +
-          ' turns\n' +
-          wi.passed +
-          '/' +
-          wi.n +
-          ' done',
-        'num',
-      );
-      const d =
-        wo.cost && wi.cost != null
-          ? Math.round(((wi.cost - wo.cost) / wo.cost) * 100)
-          : null;
-      cell(
-        tr,
-        el(
-          'span',
-          'delta ' + (!d ? '' : d < 0 ? 'good' : 'bad'),
-          d == null ? '–' : (d > 0 ? '+' : '') + d + '%',
-        ),
-        'num',
-      );
-      const chips = el('div', 'runs');
-      for (const r of rs) {
-        const label =
-          (r.side === 'with' ? 'With' : 'Without') +
-          ' ' +
-          r.run +
-          ' ' +
-          usd(r.costUsd) +
-          (r.patchLines === 0
-            ? ' · no code'
-            : r.checkPassed
-              ? ''
-              : ' · check failed');
-        const b = el(
-          r.session ? 'a' : 'span',
-          'pill ' +
-            (r.patchLines === 0
-              ? 'warn'
-              : !r.checkPassed
-                ? 'fail'
-                : r.side === 'with'
-                  ? 'with'
-                  : ''),
-          label,
-        );
+}
 
-        if (r.side === 'with' && r.advice) b.title = 'advice: ' + r.advice;
-        if (r.session) b.href = runUrl(r.session);
-        chips.append(b);
-      }
-      cell(tr, chips);
-      t.tBodies[0].append(tr);
-    }
-    out.push(responsiveTable(t));
-    return out;
-  }
-
+export function createAnalysis(
+  { el, icon, categoryLabel },
+  usd,
+  openPlayer,
+  runUrl,
+) {
   function insightsSection(insights) {
-    const out = [
-      el('h2', null, 'Recorded insights'),
-      el(
-        'p',
-        'sub',
-        'Repository insights give the agent context. Intent insights identify questions for the developer.',
-      ),
-    ];
-    if (!insights.length) {
-      out.push(el('div', 'empty', 'No insights yet.'));
-      return out;
-    }
-    const by = new Map();
-    for (const i of insights) {
-      if (!by.has(i.category)) by.set(i.category, []);
-      by.get(i.category).push(i);
-    }
-    const cards = el('div', 'insight-cards');
-    for (const [cat, list] of by) {
-      const card = el('div', 'card');
-      card.append(el('h3', null, cat + ' · ' + list.length));
-      for (const i of list) {
-        const box = el('div', 'insight');
-        const head = el('div');
-        head.append(
-          pill(i.kind === 'repo' ? 'Repository' : 'Intent', i.kind),
-          document.createTextNode(' ' + i.text),
+    if (!insights.length) return [el('p', 'empty', 'No insights yet.')];
+    const filters = el('div', 'insight-filters');
+    filters.setAttribute('role', 'group');
+    filters.setAttribute('aria-label', 'Filter insights by category');
+    const list = el('div', 'insight-list');
+    const counts = new Map();
+    const rows = insights.map((i) => {
+      const category = categoryLabel(i.category);
+      counts.set(category, (counts.get(category) ?? 0) + 1);
+      const meta = el(
+        'div',
+        'insight-meta',
+        el('span', '', category),
+        el('small', '', i.kind === 'repo' ? 'Repository' : 'Intent'),
+      );
+      const body = el('div', 'insight-body', el('p', '', i.text));
+      const context = el('dl', 'insight-context');
+      if (i.appliesWhen)
+        context.append(el('dt', '', 'When'), el('dd', '', i.appliesWhen));
+      if (i.savings)
+        context.append(el('dt', '', 'Saves'), el('dd', '', i.savings));
+      body.append(context);
+      if (i.evidence?.length) {
+        const proof = el(
+          'details',
+          'evidence',
+          el(
+            'summary',
+            '',
+            icon('next'),
+            i.evidence.length +
+              (i.evidence.length === 1 ? ' source' : ' sources'),
+          ),
         );
-        box.append(
-          head,
-          el('div', 'k', 'When: ' + i.appliesWhen),
-          el('div', 'k', 'Saves: ' + i.savings),
-        );
-        const ev = el('div', 'runs');
-        for (const e of i.evidence || []) {
-          const p = el('details');
-          p.append(el('summary', 'pill', e.attempt), el('p', 'k', e.detail));
-          ev.append(p);
+        for (const e of i.evidence) {
+          proof.append(
+            el('div', '', el('code', '', e.attempt), el('p', '', e.detail)),
+          );
         }
-        box.append(ev);
-        card.append(box);
+        body.append(proof);
       }
-      cards.append(card);
+      const row = el('article', 'insight-row', meta, body);
+      list.append(row);
+      return { category, row };
+    });
+    for (const [name, count] of [['All', insights.length], ...counts]) {
+      const button = el('button', '', name, el('span', '', String(count)));
+      button.setAttribute('aria-pressed', name === 'All');
+      button.onclick = () => {
+        for (const item of filters.children)
+          item.setAttribute('aria-pressed', item === button);
+        for (const { category, row } of rows)
+          row.hidden = name !== 'All' && category !== name;
+      };
+      filters.append(button);
     }
-    out.push(cards);
-    return out;
+    return [filters, list];
+  }
+
+  function runLink(r) {
+    const status = !r.patchLines
+      ? 'No changes'
+      : r.checkPassed
+        ? 'Passed'
+        : 'Failed';
+    const badge = el(
+      r.session ? 'a' : 'span',
+      'run-link',
+      el(
+        'span',
+        'run-dot ' +
+          (!r.patchLines ? 'none' : r.checkPassed ? 'passed' : 'failed'),
+      ),
+      'Run ' + r.run,
+    );
+    if (r.session) {
+      badge.href = runUrl(r.session);
+      badge.append(icon('open'));
+    }
+    badge.title = [
+      status,
+      r.costUsd == null ? null : usd(r.costUsd),
+      r.durationS == null ? null : r.durationS + 's',
+      r.advice,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    badge.setAttribute('aria-label', 'Run ' + r.run + ' · ' + badge.title);
+    return badge;
+  }
+
+  function sidePanel(title, side, maxTime) {
+    const { runs, passed, duration, cost, turns } = side;
+    const head = el('div', 'side-head', el('strong', '', title));
+    const panel = el('div', 'replay-side', head);
+    if (!runs.length) {
+      panel.append(el('p', 'secondary', 'No runs recorded'));
+      return panel;
+    }
+    const unchanged = runs.filter((r) => !r.patchLines).length;
+    const result =
+      unchanged === runs.length
+        ? 'No changes'
+        : passed + '/' + runs.length + ' passed';
+    head.append(
+      el(
+        'span',
+        'run-result' + (passed === runs.length ? ' good' : ''),
+        icon(
+          unchanged === runs.length
+            ? 'minus'
+            : passed === runs.length
+              ? 'pass'
+              : 'failed',
+        ),
+        result,
+      ),
+    );
+    const metrics = el('div', 'run-metrics');
+    if (duration != null) {
+      const fill = el('span');
+      fill.style.width = (maxTime ? (100 * duration) / maxTime : 0) + '%';
+      metrics.append(
+        el('span', 'duration-track', fill),
+        el('span', '', Number(duration.toFixed(1)) + 's'),
+      );
+    }
+    if (cost != null) metrics.append(el('span', '', usd(cost)));
+    if (turns != null)
+      metrics.append(
+        el('span', '', turns + (turns === 1 ? ' turn' : ' turns')),
+      );
+    if (metrics.childElementCount) panel.append(metrics);
+    panel.append(el('div', 'run-links', ...runs.map(runLink)));
+    return panel;
+  }
+
+  function replaysSection(runs) {
+    if (!runs.length) return [el('p', 'empty', 'No replays yet.')];
+    const groups = new Map();
+    for (const run of runs) {
+      const key = JSON.stringify([run.experiment, run.task]);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(run);
+    }
+    const note = el(
+      'p',
+      'sub',
+      'Bars show median time per task. A pass requires code changes and a successful check. Cost and turn medians include only runs with changes.',
+    );
+    const heading = el(
+      'div',
+      'replay-heading',
+      el(
+        'h2',
+        '',
+        groups.size +
+          (groups.size === 1 ? ' task' : ' tasks') +
+          ' · ' +
+          runs.length +
+          (runs.length === 1 ? ' run' : ' runs'),
+      ),
+      note,
+    );
+    const list = el('div', 'replay-list');
+    for (const group of groups.values()) {
+      const task = group[0];
+      const sides = ['without', 'with'].map((side) =>
+        summary(group.filter((r) => r.side === side)),
+      );
+      const [without, withThought] = sides;
+      const info = el(
+        'div',
+        'replay-meta',
+        el('span', '', 'Task ' + task.task),
+        task.experiment,
+        el('span', '', [...new Set(group.map((r) => r.model))].join(', ')),
+      );
+      const header = el(
+        'div',
+        'replay-top',
+        el('div', 'replay-description', info, el('h3', '', task.prompt)),
+      );
+      if (without.cost && withThought.cost != null) {
+        const change = Math.round((withThought.cost / without.cost - 1) * 100);
+        info.append(
+          el(
+            'span',
+            'cost-delta',
+            change === 0
+              ? 'Same cost'
+              : Math.abs(change) +
+                  '% ' +
+                  (change < 0 ? 'lower' : 'higher') +
+                  ' cost',
+          ),
+        );
+      }
+      if (sides.every((side) => side.runs.some((r) => r.session))) {
+        const play = el(
+          'button',
+          'button primary compare-runs',
+          icon('play'),
+          'Compare runs',
+        );
+        play.onclick = () => openPlayer(group);
+        header.append(play);
+      }
+      const max = Math.max(without.duration, withThought.duration);
+      list.append(
+        el(
+          'article',
+          'replay-task',
+          header,
+          el(
+            'div',
+            'replay-sides',
+            sidePanel('Without Thought', without, max),
+            sidePanel('With Thought', withThought, max),
+          ),
+        ),
+      );
+    }
+    return [heading, list];
   }
 
   return { insights: insightsSection, replays: replaysSection };

@@ -130,9 +130,17 @@ serves the same page at `http://127.0.0.1:4183/criteria/`. It forwards the
 viewer routes and scopes the cookie to `/criteria/`. Sign in once at each
 address. Both use the same master password. The viewer is off until configured.
 
-Features links to the board, comparisons and each feature's traces, attempts,
-insights and replays. Traces refresh every three seconds. Insights shows all
-the records for one repository, including replays without feature links.
+Open a feature to see its traces, attempts, insights and replays. Board and
+Compare remain at `#/board` and `#/compare`. Traces refresh every three seconds.
+Insights shows one repository at a time. Filter by category and expand the
+sources for an insight. Replays compares runs with and without Thought on a
+shared timeline. Drag the slider to pause and inspect both recordings.
+
+The server requests public GitHub photos for repository owners from
+`avatars.githubusercontent.com`. Only the account name and image size go
+in the request. Photos identify repository owners. Developer names come
+from the recorded machine accounts.
+
 Search with Cmd+K or Ctrl+K. Search includes features, the 200 most recent
 sessions and identifiers of older sessions linked to attempts.
 

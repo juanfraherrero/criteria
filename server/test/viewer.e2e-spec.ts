@@ -94,6 +94,7 @@ describe('Viewer (e2e)', () => {
 
   it('keeps the API closed without a session, and refuses a wrong password', async () => {
     await server().get('/ui/api/sessions').expect(401);
+    await server().get('/ui/api/avatars/acme').expect(401);
     await server().post('/ui/login').send({ password: 'wrong' }).expect(401);
     await server().post('/ui/login').send({}).expect(400);
     await server()
@@ -178,6 +179,38 @@ describe('Viewer (e2e)', () => {
       .set('Cookie', cookie)
       .expect(200);
     expect(repos.body).toContain(repo);
+    await server()
+      .get('/ui/api/avatars/bad.name')
+      .set('Cookie', cookie)
+      .expect(400);
+    await server()
+      .get('/ui/api/avatars/' + randomUUID())
+      .set('Cookie', cookie)
+      .expect(404);
+    const photo = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(
+        new Response('photo', { headers: { 'Content-Type': 'image/jpeg' } }),
+      );
+    try {
+      await server()
+        .get('/ui/api/avatars/acme')
+        .set('Cookie', cookie)
+        .expect('Content-Type', 'image/jpeg')
+        .expect('Cache-Control', 'private, max-age=3600')
+        .expect(200, Buffer.from('photo'));
+      expect(photo).toHaveBeenCalledWith(
+        'https://avatars.githubusercontent.com/acme?s=96',
+        expect.objectContaining({ redirect: 'error' }),
+      );
+      photo.mockResolvedValue(new Response('not a photo'));
+      await server()
+        .get('/ui/api/avatars/acme')
+        .set('Cookie', cookie)
+        .expect(404);
+    } finally {
+      photo.mockRestore();
+    }
     const replays = await server()
       .get(`/ui/api/replays?repo=${repo}`)
       .set('Cookie', cookie)

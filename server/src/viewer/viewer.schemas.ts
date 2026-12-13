@@ -22,5 +22,6 @@ export const repoQuerySchema = z.strictObject({
 });
 export type RepoQuery = z.infer<typeof repoQuerySchema>;
 
+export const ownerParam = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}$/);
 export const uuidParam = z.uuid();
 export const seqParam = z.coerce.number().int().min(1);

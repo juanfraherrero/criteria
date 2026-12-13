@@ -53,6 +53,18 @@ export function relatedFeatures(ws: Workspace, id: string) {
   return ws.features.filter((f) => f.stage !== 'Unlinked' && codes.has(f.code));
 }
 
+const categories: Record<string, string> = {
+  ux: 'UI / UX',
+  endpoint: 'API',
+  tests: 'Tests',
+  data: 'Data',
+  infra: 'Infrastructure',
+  docs: 'Docs',
+  other: 'Other',
+};
+export const categoryLabel = (value?: string | null) =>
+  value ? (categories[value] ?? value) : 'Unclassified';
+
 export interface Insight {
   evidence: { attempt: string; detail: string }[];
 }

@@ -1,5 +1,6 @@
+import { featureHeading, repositoryPicker } from './repository.js';
 import type { Attempt, Feature, Workspace } from '../src/criteria/workspace.js';
-import { el, featureUrl, link, heading } from './ui.js';
+import { el, featureUrl, link } from './ui.js';
 import { forFeature, type Insight, type Replay } from './model.js';
 import { attemptsView } from './attempts.js';
 import { read } from './live.js';
@@ -43,9 +44,7 @@ export function analysisView(
     if (repo) overview.querySelector('.page-heading')!.after(tabs);
     return overview;
   }
-  const title = feature
-    ? heading(feature.title, feature.description)
-    : el('h1', '', 'Insights');
+  const title = feature ? featureHeading(feature) : el('h1', '', 'Insights');
   const top = el('div', 'page-bar', title);
   const page = el('article', 'workspace-page view-stack analysis', top);
   if (!repo) {
@@ -53,14 +52,7 @@ export function analysisView(
     return page;
   }
   if (!feature) {
-    const pick = el('select', '');
-    pick.setAttribute('aria-label', 'Repository');
-    for (const name of ws.repos)
-      pick.add(new Option(name, name, false, name === repo));
-    pick.onchange = () => {
-      location.hash = href(tab, pick.value);
-    };
-    top.append(pick);
+    top.append(repositoryPicker(ws.repos, repo, (value) => href(tab, value)));
   }
   const panel = el('section', '');
   panel.setAttribute('aria-live', 'polite');

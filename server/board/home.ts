@@ -1,9 +1,10 @@
+import { featureReference } from './repository.js';
 import { hierarchy, pack } from 'd3-hierarchy';
 import { Vector3 } from 'three';
 import type { Workspace } from '../src/criteria/workspace.js';
 import { GraphMotion, inspectMarks } from './motion.js';
 import { featureTraces, owners } from './model.js';
-import { ArrowUpRight, ChevronRight, Columns3, GitCompare } from 'lucide';
+import { ArrowUpRight, ChevronRight } from 'lucide';
 import { amount, el, featureUrl, heading, icon, link, svg } from './ui.js';
 
 export function homeView(
@@ -31,6 +32,7 @@ export function homeView(
       const runs = featureTraces(ws, f.code);
       return {
         code: f.code,
+        repo: f.repo,
         title: f.title,
         label: f.recorded?.label || f.title,
         count: runs.length,
@@ -52,15 +54,6 @@ export function homeView(
   );
   filter.setAttribute('aria-label', 'Feature scope');
   filter.querySelector('.selected')!.setAttribute('aria-current', 'page');
-  const actions = el(
-    'div',
-    'home-actions',
-    link('#/board', 'button', icon(Columns3), 'Board'),
-    ...(ws.features.filter((f) => f.stage !== 'Unlinked').length > 1
-      ? [link('#/compare', 'button', icon(GitCompare), 'Compare')]
-      : []),
-    filter,
-  );
   if (!entries.length) {
     return el(
       'article',
@@ -74,7 +67,7 @@ export function homeView(
             ? 'No features have launched yet.'
             : 'No features recorded yet.',
         ),
-        actions,
+        filter,
       ),
       ...ws.features
         .filter((f) => f.stage === 'Unlinked')
@@ -212,7 +205,7 @@ export function homeView(
               featureUrl(f.code),
               'index-row',
               el('span', '', f.title),
-              el('small', 'code', f.reference),
+              featureReference(f.repo, f.reference),
             ),
           ),
           el('td', 'people', f.people.join(', ') || '—'),
@@ -264,7 +257,7 @@ export function homeView(
             'trace',
           ),
       ),
-      actions,
+      filter,
     ),
     el(
       'div',

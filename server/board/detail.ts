@@ -1,3 +1,4 @@
+import { featureHeading } from './repository.js';
 import {
   ArrowUpRight,
   Bot,
@@ -22,7 +23,6 @@ import {
   avatar,
   el,
   featureUrl,
-  heading,
   icon,
   link,
   metric,
@@ -127,7 +127,7 @@ export function featureView(ws: Workspace, f: Feature) {
   return el(
     'article',
     'workspace-page view-stack feature-page',
-    heading(f.title, f.description),
+    featureHeading(f),
     section(
       'Metrics',
       el(

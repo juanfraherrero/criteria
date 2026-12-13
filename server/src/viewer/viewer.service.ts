@@ -131,6 +131,32 @@ export class ViewerService {
     return rows.map((r) => String(r.repo));
   }
 
+  // Only request public owner photos. Never send a repository path or machine account.
+  async avatar(owner: string) {
+    const repos = await this.repos();
+    if (!repos.some((repo) => repo.startsWith(owner + '/'))) return null;
+    try {
+      const response = await fetch(
+        'https://avatars.githubusercontent.com/' + owner + '?s=96',
+        {
+          redirect: 'error',
+          signal: AbortSignal.timeout(4000),
+        },
+      );
+      const type = response.headers.get('content-type');
+      if (
+        !response.ok ||
+        !type ||
+        !['image/png', 'image/jpeg', 'image/webp'].includes(type)
+      )
+        return null;
+      const data = Buffer.from(await response.arrayBuffer());
+      return data.length && data.length <= 256 * 1024 ? { type, data } : null;
+    } catch {
+      return null;
+    }
+  }
+
   async features(repo: string) {
     const rows = await this.rows(sql`
       select a.id, a.branch, a.outcome, (a.data->'metrics') - 'failedCommands' as metrics,

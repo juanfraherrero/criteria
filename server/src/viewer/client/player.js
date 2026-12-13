@@ -1,4 +1,4 @@
-export function createPlayer({ $, el, api }, usd) {
+export function createPlayer({ $, el, api, icon }, usd) {
   // ---- The side-by-side player: two sessions replayed on one clock ----
   let raf = null,
     playbackRequest;
@@ -15,6 +15,7 @@ export function createPlayer({ $, el, api }, usd) {
   function closePlayer() {
     playbackRequest?.abort();
     cancelAnimationFrame(raf);
+    $('player').onkeydown = null;
     $('player').close();
     $('player').replaceChildren();
   }
@@ -26,93 +27,154 @@ export function createPlayer({ $, el, api }, usd) {
     };
     const root = $('player');
     root.oncancel = closePlayer;
-    const ctl = el('div', 'ctl');
-    ctl.append(el('span', 'ttl', rs[0].task), el('span', 'pr', rs[0].prompt));
+    const close = el('button', 'close-player', icon('close'));
+    close.setAttribute('aria-label', 'Close replay');
+    close.onclick = closePlayer;
+    const title = el('span', 'replay-title', rs[0].prompt);
+    title.title = rs[0].prompt;
+    const ctl = el(
+      'div',
+      'ctl',
+      el('span', 'ttl', 'Task ' + rs[0].task),
+      title,
+      close,
+    );
+    const grid = el('div', 'panes');
     const picks = {};
-    for (const side of ['without', 'with']) {
-      const s = el('select');
-      s.title = side === 'with' ? 'Run with Thought' : 'Run without Thought';
-      for (const r of runs[side]) {
-        const o = el(
-          'option',
-          null,
-          (side === 'with' ? 'With ' : 'Without ') + r.run,
-        );
-        o.value = String(r.run);
-        s.append(o);
-      }
-      s.setAttribute('aria-label', s.title);
-      s.addEventListener('change', load);
-      picks[side] = s;
-      ctl.append(s);
+    const terms = {};
+    const sides = ['without', 'with'];
+    for (const side of sides) {
+      const name = side === 'with' ? 'With Thought' : 'Without Thought';
+      const select = el('select');
+      select.setAttribute(
+        'aria-label',
+        'Run ' + (side === 'with' ? 'with' : 'without') + ' Thought',
+      );
+      for (const run of runs[side])
+        select.add(new Option('Run ' + run.run, String(run.run)));
+      select.onchange = load;
+      picks[side] = select;
+      const term = el('div', 'term');
+      term.tabIndex = 0;
+      term.setAttribute('aria-label', name + ' transcript');
+      term.setAttribute('role', 'region');
+      const status = el('div', 'status');
+      const model = el('span', 'secondary');
+      const head = el('div', 'head', el('strong', '', name), model, select);
+      terms[side] = { term, status, model };
+      grid.append(el('div', 'pane', head, term, status));
     }
+
     let speed = 1,
-      playing = true,
+      playing = false,
       now = 0,
+      duration = 0,
       last = null,
       panes = [];
-    const speedBtns = [1, 4, 16].map((x) => {
-      const b = el('button', '', x + '×');
-      b.setAttribute('aria-pressed', x === 1);
-      b.type = 'button';
-      b.addEventListener('click', () => {
+    const speeds = el('div', 'speeds');
+    for (const x of [1, 4, 16]) {
+      const button = el('button', '', x + '×');
+      button.setAttribute('aria-pressed', x === 1);
+      button.onclick = () => {
         speed = x;
-        speedBtns.forEach((y) => y.setAttribute('aria-pressed', y === b));
-      });
-      return b;
-    });
-    const pause = el('button', null, 'Pause');
-    pause.type = 'button';
-    pause.addEventListener('click', () => {
-      playing = !playing;
-      pause.textContent = playing ? 'Pause' : 'Play';
-      last = null;
-      if (playing) raf = requestAnimationFrame(frame);
-      else {
-        cancelAnimationFrame(raf);
-        sum.textContent = 'Paused at ' + mmss(now);
-      }
-    });
-    const again = el('button', null, 'Restart');
-    again.type = 'button';
-    again.addEventListener('click', () => {
-      cancelAnimationFrame(raf);
-      now = 0;
-      last = null;
-      panes.forEach(reset);
-      playing = true;
-      pause.disabled = false;
-      pause.textContent = 'Pause';
-      raf = requestAnimationFrame(frame);
-    });
-    const close = el('button', null, 'Close');
-    close.type = 'button';
-    close.addEventListener('click', closePlayer);
-    ctl.append(...speedBtns, pause, again, close);
-    const grid = el('div', 'panes');
-    const sum = el('div', 'sum', 'Loading the two sessions…');
-    root.replaceChildren(ctl, grid, sum);
+        for (const node of speeds.children)
+          node.setAttribute('aria-pressed', node === button);
+      };
+      speeds.append(button);
+    }
+    const pause = el('button', 'pause');
+    const again = el('button', 'restart', icon('restart'));
+    again.title = 'Restart';
+    again.setAttribute('aria-label', 'Restart');
+    const seek = el('input', 'seek');
+    seek.type = 'range';
+    seek.min = '0';
+    seek.step = '1';
+    seek.setAttribute('aria-label', 'Replay position');
+    const elapsed = el('span', 'clock');
+    const sum = el('div', 'sum');
+    const controls = el(
+      'div',
+      'player-controls',
+      pause,
+      again,
+      seek,
+      elapsed,
+      speeds,
+    );
+    root.replaceChildren(ctl, grid, el('div', 'player-footer', sum, controls));
     root.showModal();
 
-    function reset(p) {
-      p.shown = 0;
-      p.tools = 0;
-      p.second = -1;
-      p.term.replaceChildren();
-      p.done = false;
-    }
-    async function load() {
+    function setPlaying(value) {
       cancelAnimationFrame(raf);
+      playing = value;
+      last = null;
+      const label = playing
+        ? 'Pause'
+        : now >= duration && duration > 0
+          ? 'Replay'
+          : 'Play';
+      pause.replaceChildren(icon(playing ? 'pause' : 'play'), label);
+      if (playing) raf = requestAnimationFrame(frame);
+    }
+
+    function jump(time, resume) {
+      if (time < now) {
+        for (const p of panes) {
+          p.shown = p.tools = 0;
+          p.term.replaceChildren();
+          p.done = false;
+        }
+      }
+      now = time;
+      setPlaying(resume);
+      paint(true);
+    }
+    pause.onclick = () => jump(now >= duration ? 0 : now, !playing);
+    again.onclick = () => jump(0, true);
+    seek.onkeydown = (event) => {
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        event.preventDefault();
+        jump(
+          Math.max(
+            0,
+            Math.min(
+              duration,
+              now + (event.key === 'ArrowLeft' ? -1000 : 1000),
+            ),
+          ),
+          false,
+        );
+      }
+    };
+    seek.oninput = () => jump(seek.valueAsNumber, false);
+    root.onkeydown = (event) => {
+      if (
+        event.code === 'Space' &&
+        !event.repeat &&
+        !event.target.closest('select,button')
+      ) {
+        event.preventDefault();
+        pause.click();
+      }
+    };
+
+    async function load() {
       playbackRequest?.abort();
       const { signal } = (playbackRequest = new AbortController());
-      pause.disabled = again.disabled = true;
-      grid.replaceChildren();
-      sum.textContent = 'Loading the two sessions…';
-      const chosen = ['without', 'with'].map(
-        (side) =>
-          runs[side].find((r) => String(r.run) === picks[side].value) ||
-          runs[side][0],
-      );
+      duration = now = 0;
+      setPlaying(false);
+      pause.disabled = again.disabled = seek.disabled = true;
+      seek.value = '0';
+      elapsed.textContent = '';
+      sum.textContent = 'Loading recordings…';
+      const chosen = sides.map((side) => runs[side][picks[side].selectedIndex]);
+      for (const r of chosen) {
+        const { term, status, model } = terms[r.side];
+        term.replaceChildren();
+        status.replaceChildren();
+        model.textContent = r.model;
+      }
       let data;
       try {
         data = await Promise.all(
@@ -124,41 +186,24 @@ export function createPlayer({ $, el, api }, usd) {
         if (signal.aborted) return;
         const retry = el('button', '', 'Try again');
         retry.onclick = load;
-        sum.replaceChildren('Could not load a session.', retry);
+        sum.replaceChildren('Could not load both recordings.', retry);
         return;
       }
       if (signal.aborted) return;
-      pause.disabled = again.disabled = false;
-      panes = chosen.map((r, i) => {
-        const pb = data[i];
-        const pane = el('div', 'pane ' + r.side);
-        const head = el('div', 'head');
-        head.append(
-          el('b', null, r.side === 'with' ? 'With Thought' : 'Without Thought'),
-          document.createTextNode(' · run ' + r.run + ' · ' + r.model),
-        );
-        const term = el('div', 'term'),
-          status = el('div', 'status');
-        pane.append(head, term, status);
-        grid.append(pane);
-        const cost = pb.costUsd ?? r.costUsd;
-        return {
-          r,
-          pb,
-          term,
-          status,
-          cost,
-          shown: 0,
-          tools: 0,
-          second: -1,
-          done: false,
-        };
-      });
-      now = 0;
-      last = null;
-      playing = true;
-      pause.textContent = 'Pause';
-      raf = requestAnimationFrame(frame);
+      panes = chosen.map((r, i) => ({
+        ...terms[r.side],
+        r,
+        pb: data[i],
+        cost: data[i].costUsd ?? r.costUsd,
+        shown: 0,
+        tools: 0,
+        second: -1,
+        done: false,
+      }));
+      duration = Math.max(...data.map((pb) => pb.durationMs));
+      seek.max = String(duration);
+      pause.disabled = again.disabled = seek.disabled = !duration;
+      jump(0, duration > 0);
     }
 
     function line(l) {
@@ -191,12 +236,12 @@ export function createPlayer({ $, el, api }, usd) {
       };
       row(
         'make check',
-        r.checkPassed ? '✓ passed' : '✗ failed',
+        r.checkPassed ? 'Passed' : 'Failed',
         r.checkPassed ? 'good' : 'bad',
       );
       if (ev.hiddenTotal)
         row(
-          'hidden acceptance tests',
+          'Hidden tests',
           ev.hiddenPassed + '/' + ev.hiddenTotal,
           ev.hiddenPassed === ev.hiddenTotal ? 'good' : 'meh',
         );
@@ -208,7 +253,7 @@ export function createPlayer({ $, el, api }, usd) {
         );
       if (ev.judge)
         row(
-          'blind judge',
+          'Blind judge',
           ev.judge === 'win'
             ? '✓ preferred'
             : ev.judge === 'loss'
@@ -221,88 +266,111 @@ export function createPlayer({ $, el, api }, usd) {
         box.append(q);
       }
       row(
-        'patch',
+        'Patch',
         r.patchLines + ' lines' + (ev.files ? ' · ' + ev.files.join(', ') : ''),
         '',
       );
-      row(
-        'cost · time · turns',
-        usd(p.cost) + ' · ' + mmss(p.pb.durationMs) + ' · ' + (r.turns ?? '–'),
-        '',
-      );
+      row('Duration', mmss(p.pb.durationMs), '');
+      if (r.turns != null) row('Turns', String(r.turns), '');
+      if (p.cost != null) row('Cost', usd(p.cost), '');
       return box;
     }
 
-    function frame(ts) {
-      if (last != null && playing) now += (ts - last) * speed;
-      last = ts;
+    function compare(label, x, y, format) {
+      const delta = pct(x, y);
+      const item = el(
+        'span',
+        '',
+        el('span', 'lbl', label + ' '),
+        format(x) + ' → ' + format(y),
+      );
+      if (delta != null && delta !== 0)
+        item.append(
+          el(
+            'b',
+            delta < 0 ? 'good' : 'bad',
+            ' ' + (delta > 0 ? '+' : '') + delta + '%',
+          ),
+        );
+      return item;
+    }
+
+    function paint(seeking = false) {
+      seek.value = String(Math.round(now));
+      const stamp = mmss(now) + ' / ' + mmss(duration);
+      if (elapsed.textContent !== stamp) {
+        elapsed.textContent = stamp;
+        seek.setAttribute('aria-valuetext', stamp);
+      }
+      const follow = [];
       for (const p of panes) {
         const lines = p.pb.lines;
-        let added = false;
-        while (p.shown < lines.length && lines[p.shown].t <= now) {
-          const entry = lines[p.shown];
-          if (entry.kind === 'tool') p.tools++;
-          p.term.append(line(entry));
-          p.shown++;
-          added = true;
-        }
         const t = Math.min(now, p.pb.durationMs);
-        const tok = p.shown ? lines[p.shown - 1].tokens : 0;
-        const est =
-          p.cost != null && p.pb.tokens ? (p.cost * tok) / p.pb.tokens : null;
-        if (!p.done && now >= p.pb.durationMs) {
-          p.done = true;
-          p.term.append(outcome(p));
-          added = true;
-        }
         const second = Math.floor(t / 1000);
-        if (!added && p.second === second) continue;
+        const pending = lines[p.shown];
+        const finished = !p.done && t === p.pb.durationMs;
+        const changed =
+          p.second !== second || finished || (pending && pending.t <= now);
+        if (!seeking && now < duration && !changed) continue;
         p.second = second;
+        const batch = document.createDocumentFragment();
+        while (p.shown < lines.length && lines[p.shown].t <= now) {
+          const entry = lines[p.shown++];
+          if (entry.kind === 'tool') p.tools++;
+          batch.append(line(entry));
+        }
+        if (finished) {
+          p.done = true;
+          batch.append(outcome(p));
+        }
+        if (batch.childElementCount || now >= duration) {
+          if (!seeking) batch.lastElementChild?.classList.add('arriving');
+          if (
+            seeking ||
+            p.term.scrollHeight - p.term.scrollTop - p.term.clientHeight < 40
+          )
+            follow.push(p.term);
+          p.term.append(batch);
+        }
+        const tok = p.shown ? lines[p.shown - 1].tokens : 0;
+        const cost = p.done
+          ? p.cost
+          : p.cost != null && p.pb.tokens
+            ? (p.cost * tok) / p.pb.tokens
+            : null;
+        const state = p.done ? 'Complete' : playing ? 'Playing' : 'Paused';
         p.status.replaceChildren(
-          el('span', null, mmss(t)),
+          el('span', 'play-state ' + state.toLowerCase(), state),
+          el('span', '', mmss(t)),
           el(
             'span',
-            null,
+            '',
             p.tools + (p.tools === 1 ? ' tool call' : ' tool calls'),
           ),
-          el('span', null, (p.done ? '' : '≈ ') + usd(p.done ? p.cost : est)),
-          el('span', null, p.done ? '✓ done' : '● running'),
         );
-        if (added) p.term.scrollTop = p.term.scrollHeight;
+        if (cost != null)
+          p.status.append(el('span', '', (p.done ? '' : '≈ ') + usd(cost)));
       }
-      const [a, b] = panes;
-      if (a && b) {
-        const item = (label, x, y, fmt) => {
-          const d = pct(x, y);
-          const s = el('span');
-          s.append(
-            el('span', 'lbl', label + ' '),
-            document.createTextNode(fmt(x) + ' → ' + fmt(y) + ' '),
-            el(
-              'b',
-              d == null ? '' : d <= 0 ? 'good' : 'bad',
-              d == null ? '' : (d > 0 ? '+' : '') + d + '%',
-            ),
-          );
-          return s;
-        };
-        if (a.done && b.done) {
-          sum.replaceChildren(
-            el('span', 'lbl', 'Without → With Thought'),
-            item('cost', a.cost, b.cost, usd),
-            item('time', a.pb.durationMs, b.pb.durationMs, mmss),
-            item('tool calls', a.tools, b.tools, String),
-          );
-        } else {
-          const progress = 'Replaying at ' + speed + '× · ' + mmss(now);
-          if (sum.textContent !== progress) sum.textContent = progress;
-        }
-      }
-      if (!panes.every((p) => p.done)) raf = requestAnimationFrame(frame);
-      else {
-        pause.disabled = true;
-        pause.textContent = 'Done';
-      }
+      if (now >= duration) {
+        const [a, b] = panes;
+        sum.replaceChildren(el('strong', '', 'Without → With Thought'));
+        if (a.cost != null && b.cost != null)
+          sum.append(compare('Cost', a.cost, b.cost, usd));
+        sum.append(
+          compare('Time', a.pb.durationMs, b.pb.durationMs, mmss),
+          compare('Tool calls', a.tools, b.tools, String),
+        );
+      } else if (sum.childNodes.length) sum.replaceChildren();
+      // The final comparison changes the height of both transcripts.
+      for (const term of follow) term.scrollTop = term.scrollHeight;
+    }
+
+    function frame(ts) {
+      if (last != null) now = Math.min(duration, now + (ts - last) * speed);
+      last = ts;
+      if (now >= duration) setPlaying(false);
+      paint();
+      if (playing) raf = requestAnimationFrame(frame);
     }
     void load();
   }

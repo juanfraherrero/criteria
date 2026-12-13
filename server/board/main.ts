@@ -17,7 +17,7 @@ import { contributorView } from './contributors.js';
 import { traceView } from './trace.js';
 import { homeView } from './home.js';
 import { analysisView } from './analysis.js';
-import { relatedFeatures, runUrl } from './model.js';
+import { categoryLabel, relatedFeatures, runUrl } from './model.js';
 import { GraphMotion } from './motion.js';
 import { installSearch } from './search.js';
 import {
@@ -29,6 +29,13 @@ import {
   ChevronRight,
   Terminal,
   Play,
+  Pause,
+  RotateCcw,
+  X,
+  ArrowUpRight,
+  CircleCheck,
+  CircleX,
+  CircleMinus,
   Search,
   Layers,
 } from 'lucide';
@@ -44,9 +51,17 @@ const icons = {
   event: Activity,
   next: ChevronRight,
   play: Play,
+  pause: Pause,
+  restart: RotateCcw,
+  close: X,
+  open: ArrowUpRight,
+  pass: CircleCheck,
+  failed: CircleX,
+  minus: CircleMinus,
 };
 const ui = {
   $,
+  categoryLabel,
   el,
   icon: (key: keyof typeof icons) => icon(icons[key]),
   api: (path: string, options?: { signal?: AbortSignal }) =>

@@ -33,6 +33,7 @@ import {
   loginSchema,
   type RepoQuery,
   repoQuerySchema,
+  ownerParam,
   seqParam,
   type SessionsQuery,
   sessionsQuerySchema,
@@ -137,6 +138,22 @@ export class ViewerApiController {
   @Get('repos')
   repos() {
     return this.viewer.repos();
+  }
+
+  @Get('avatars/:owner')
+  async avatar(
+    @Param('owner', { schema: ownerParam }) owner: string,
+    @Res() res: Response,
+  ) {
+    const image = await this.viewer.avatar(owner);
+    if (!image) throw new NotFoundException();
+    res
+      .set({
+        'Content-Type': image.type,
+        'Cache-Control': 'private, max-age=3600',
+        'X-Content-Type-Options': 'nosniff',
+      })
+      .send(image.data);
   }
 
   @Get('features')

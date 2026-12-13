@@ -13,7 +13,7 @@ import {
 } from 'lucide';
 import type { Attempt, Feature, Workspace } from '../src/criteria/workspace.js';
 import { amount, el, featureUrl, icon, link } from './ui.js';
-import { runUrl } from './model.js';
+import { runUrl, categoryLabel } from './model.js';
 import './attempts.css';
 
 const number = (v?: number | null) =>
@@ -35,17 +35,7 @@ const elapsed = (ms?: number) => {
     ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm'
     : (m ? m + 'm ' : '') + (s % 60) + 's';
 };
-const labels: Record<string, string> = {
-  ux: 'UI / UX',
-  endpoint: 'API',
-  tests: 'Tests',
-  data: 'Data',
-  infra: 'Infrastructure',
-  docs: 'Docs',
-  other: 'Other',
-};
-const category = (a: Attempt) =>
-  a.category ? (labels[a.category] ?? a.category) : 'Unclassified';
+const category = (a: Attempt) => categoryLabel(a.category);
 const outcome = (a: Attempt) =>
   a.outcome.charAt(0).toUpperCase() + a.outcome.slice(1).replaceAll('_', ' ');
 
