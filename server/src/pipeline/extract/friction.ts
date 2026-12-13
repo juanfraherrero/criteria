@@ -5,7 +5,11 @@ import {
 } from '../../analysis/codex.js';
 import type { Digest, Step } from '../../analysis/digest.js';
 import { normalizeCommand } from './pattern.js';
-import { clusterBySimilarity, normalizeKey } from './similarity.js';
+import {
+  type Cluster,
+  clusterBySimilarity,
+  normalizeKey,
+} from './similarity.js';
 
 // What a session learned late: signals that the agent lacked something at
 // the start. Pure: a digest in, signals out. No LLM.
@@ -205,12 +209,19 @@ export interface SimilarFact extends RecurringFact {
 export function recurringBySimilarity(
   facts: Fact[],
   vectors: (number[] | undefined)[],
-  opts: { minSessions?: number; threshold?: number } = {},
+  opts: {
+    minSessions?: number;
+    threshold?: number;
+    // Rewrites the embedding clusters (the LLM's merge), before filtering.
+    refine?: (clusters: Cluster[]) => Cluster[];
+  } = {},
 ): { recurring: SimilarFact[]; clusters: number } {
   const minSessions = opts.minSessions ?? 2;
-  const clusters = clusterBySimilarity(
-    facts.map((f, i) => ({ key: f.key, vector: vectors[i] })),
-    opts.threshold,
+  const clusters = (opts.refine ?? ((c) => c))(
+    clusterBySimilarity(
+      facts.map((f, i) => ({ key: f.key, vector: vectors[i] })),
+      opts.threshold,
+    ),
   );
   const found = clusters
     .map((c) => {

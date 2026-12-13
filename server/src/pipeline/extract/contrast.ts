@@ -1,4 +1,9 @@
-import { clusterBySimilarity, cosine, normalizeKey } from './similarity.js';
+import {
+  type Cluster,
+  clusterBySimilarity,
+  cosine,
+  normalizeKey,
+} from './similarity.js';
 
 // What made the difference between a good attempt and a worse one at the
 // same task: pair them, then keep the differences that repeat across pairs.
@@ -6,6 +11,9 @@ import { clusterBySimilarity, cosine, normalizeKey } from './similarity.js';
 export interface RatedAttempt {
   id: string;
   featureId: string | null;
+  // The task it tried: attempts with the same key are the same task, even
+  // from different pull requests (the issue they close). Default: the feature.
+  taskKey?: string | null;
   label: 'good' | 'costly' | 'failed';
   index: number | null;
   complexity: number;
@@ -21,6 +29,17 @@ export interface Pair {
 }
 
 export { cosine };
+
+const taskOf = (a: RatedAttempt) => a.taskKey ?? a.featureId;
+
+// `issue:<n>` for the first issue the pull request closes, else `pr:<n>`.
+export function taskKeyOf(info: {
+  closes: number[];
+  prNumber: number | null;
+}): string | null {
+  if (info.closes.length) return `issue:${info.closes[0]}`;
+  return info.prNumber === null ? null : `pr:${info.prNumber}`;
+}
 
 export function pairs(
   attempts: RatedAttempt[],
@@ -42,7 +61,7 @@ export function pairs(
 
   for (const good of featureGoods)
     for (const bad of bads)
-      if (good.featureId !== null && good.featureId === bad.featureId) {
+      if (taskOf(good) !== null && taskOf(good) === taskOf(bad)) {
         out.push({ good, bad, reason: 'same_feature' });
         paired.add(good.id);
         paired.add(bad.id);
@@ -78,7 +97,7 @@ export function selectPairs(all: Pair[], max: number): Pair[] {
   const byFeature = new Map<string, Pair[]>();
   for (const p of all)
     if (p.reason === 'same_feature') {
-      const k = p.good.featureId ?? p.good.id;
+      const k = taskOf(p.good) ?? p.good.id;
       byFeature.set(k, [...(byFeature.get(k) ?? []), p]);
     }
   const out: Pair[] = [];
@@ -124,6 +143,18 @@ export interface ContrastInsight {
   members: { result: number; difference: Difference }[];
 }
 
+// The differences that count (not chance), each with its pair's position.
+export function differenceItems(
+  results: PairResult[],
+): { result: number; d: Difference }[] {
+  const items: { result: number; d: Difference }[] = [];
+  results.forEach((r, result) => {
+    for (const d of r.differences)
+      if (d.kind !== 'chance') items.push({ result, d });
+  });
+  return items;
+}
+
 /**
  * Differences that recur across pairs. `vectorOf` gives a difference's
  * meaning (its text embedded): differences with the same key, or with
@@ -134,16 +165,20 @@ export interface ContrastInsight {
 export function aggregateBySimilarity(
   results: PairResult[],
   vectorOf: (d: Difference) => number[] | undefined,
-  opts: { minPairs?: number; threshold?: number } = {},
+  opts: {
+    minPairs?: number;
+    threshold?: number;
+    // Rewrites the embedding clusters (the LLM's merge), before filtering.
+    refine?: (clusters: Cluster[]) => Cluster[];
+  } = {},
 ): { insights: ContrastInsight[]; clusters: number } {
   const minPairs = opts.minPairs ?? 3;
-  const items: { result: number; d: Difference }[] = [];
-  results.forEach((r, result) => {
-    for (const d of r.differences) if (d.kind !== 'chance') items.push({ result, d });
-  });
-  const clusters = clusterBySimilarity(
-    items.map((it) => ({ key: it.d.key, vector: vectorOf(it.d) })),
-    opts.threshold,
+  const items = differenceItems(results);
+  const clusters = (opts.refine ?? ((c) => c))(
+    clusterBySimilarity(
+      items.map((it) => ({ key: it.d.key, vector: vectorOf(it.d) })),
+      opts.threshold,
+    ),
   );
   const insights: ContrastInsight[] = [];
   for (const c of clusters) {

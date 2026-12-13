@@ -53,7 +53,7 @@ attempts get the cost at the next sync.
 
 ## C. Extract: three questions per node (`pipeline/extract/`)
 
-**Wired:** `extract.service.ts` runs it per node, deepest first, after grouping in `POST /v1/analysis/pipeline` or alone with `POST /v1/analysis/pipeline/extract {repo, minCount?}` (both endpoints take `force`, which ignores `extract_hash` and redoes every node, and `minCount`, default 10: the same-complexity attempts a level needs for an expected cost; the repo level falls back to `min(3, minCount)` so a small repo still rates its attempts); a node whose members and analyses are unchanged (`groups.extract_hash`) is skipped.
+**Wired:** `extract.service.ts` runs it per node, deepest first, after grouping in `POST /v1/analysis/pipeline` or alone with `POST /v1/analysis/pipeline/extract {repo, minCount?, similarityThreshold?}` (both endpoints take `force`, which ignores `extract_hash` and redoes every node, `similarityThreshold` (0.5-0.95, default 0.7; a non-default value is part of the node's hash) and `minCount`, default 10: the same-complexity attempts a level needs for an expected cost; the repo level falls back to `min(3, minCount)` so a small repo still rates its attempts); a node whose members and analyses are unchanged (`groups.extract_hash`) is skipped.
 
 - **Friction (`friction.ts`): what did it cost?**
   - The signals are a developer correction, a failed tool followed by a change
@@ -64,16 +64,18 @@ attempts get the cost at the next sync.
     call, so keys alone almost never recur. Facts are grouped by meaning
     (`similarity.ts`, pure): the exact normalised key first, then the fact
     texts embedded with the same Voyage embedder as grouping and merged
-    greedily at cosine >= 0.8 (`SIMILARITY_THRESHOLD`). The cluster's most
+    greedily at cosine >= 0.7 (`SIMILARITY_THRESHOLD`, configurable). The cluster's most
     central text is the insight text and its distinct sessions are the
     count. Without an embedder (or if it fails) only exact keys match.
+  - **LLM canonicalisation.** After the embedding clusters, one Haiku call per node (`canonicalSchema` in `prompts.ts`, at most 80 cluster representatives) returns groups of indices that are the same advice, and `mergeClusters` (`similarity.ts`, pure) merges them. If the call fails the embedding clusters stay. Same pass for contrast differences (the side that has it is part of the text, so opposites do not merge).
 - **Pattern (`pattern.ts`): what repeats?**
   - Uses the node's good attempts, with each step normalised to action + target.
   - Aligns the step sequences (longest common subsequence) into a playbook and
     a definition of done.
 - **Contrast (`contrast.ts`): what made the difference?**
   - Each attempt is labelled good, costly or failed by its efficiency index.
-  - Pairs: same-feature winner vs losers first, then each good attempt vs its
+  - **Task key.** Each pull request body's closing keywords (`closes #n`, `fixes`, `resolves`, same repository) are stored in `features.data.closes`. Attempts group by `issue:<first closed issue>`, else `pr:<n>`, so the winner and the losers of one issue, each with its own PR, pair up.
+  - Pairs: same-task winner vs losers first, then each good attempt vs its
     closest bad twin. A merged attempt with no cost (no index) still counts
     as the winner of same-feature pairs, because it beat the closed ones on
     outcome; twins still need an index. The cap of 20 pairs per node is
@@ -85,9 +87,9 @@ attempts get the cost at the next sync.
     then meaning by embedding); a pair counts once per cluster.
 - **Diagnostics.** Each node of the `extract` result carries `diagnostics`:
   signals found and sent to the LLM, facts kept as knowable at the start,
-  fact clusters, attempts rated (good, costly, failed, null-cost), pairs built
+  fact clusters (`factClusters`, and `factClustersAfterLlm` after the LLM merge), attempts rated (good, costly, failed, null-cost), pairs built
   (same-feature, twin) and analysed, differences that are not chance and
-  their clusters. They show which step starves a node of insights.
+  their clusters (`differenceClusters`, `differenceClustersAfterLlm`). They show which step starves a node of insights.
 - **Complexity and efficiency (`pipeline/complexity/`):**
   - a deterministic complexity score per task;
   - efficiency index = cost / median cost of that complexity, the median taken

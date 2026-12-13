@@ -78,3 +78,29 @@ export function pairPrompt(
       .join(' · ');
   return `## Good attempt\nMetrics: ${line(metrics.good)}\n\n${goodDigestText}\n\n## Bad attempt\nMetrics: ${line(metrics.bad)}\n\n${badDigestText}`;
 }
+
+// Second pass over the clusters of one node: embeddings leave near-duplicates
+// apart, so a cheap model groups the ones that say the same.
+export const MAX_CANONICAL_ITEMS = 80;
+
+export const canonicalSchema = z.object({
+  groups: z.array(
+    z
+      .array(z.number().int())
+      .describe('indices of items that say the same thing'),
+  ),
+});
+export type Canonical = z.infer<typeof canonicalSchema>;
+
+export const CANONICAL_SYSTEM = `You get a numbered list of short pieces of advice or observations about coding tasks in one repository. Group the items that say the same thing.
+
+Rules:
+- Group only items that would be the same advice to the next agent: same fact, same command, same convention, same practice, however they are worded.
+- Never merge opposites or items that differ in an important detail (a different file, command or behaviour).
+- When unsure, leave items apart.
+- Answer with groups of indices, each with at least two. Items that match nothing are left out.`;
+
+export function canonicalPrompt(texts: string[]): string {
+  const lines = texts.map((t, i) => `${i}. ${t.replace(/\s+/g, ' ').trim()}`);
+  return `${texts.length} items. Answer with groups of indices.\n\n${lines.join('\n')}`;
+}

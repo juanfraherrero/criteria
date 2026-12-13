@@ -8,7 +8,12 @@ import { type Digest, digest, renderDigest } from './digest.js';
 import { DEFAULT_WORKSPACE } from '../ingest/ingest.repository.js';
 import { AnalysisRepository, type FeatureRow } from './analysis.repository.js';
 import type { SyncRequest, SyncResult } from './analysis.schemas.js';
-import { GithubClient, GithubError, type Pull } from './github.js';
+import {
+  closedIssues,
+  GithubClient,
+  GithubError,
+  type Pull,
+} from './github.js';
 import { planAttempts } from './link.js';
 
 export const GITHUB_CLIENT = Symbol('GITHUB_CLIENT');
@@ -74,6 +79,7 @@ export class AnalysisService {
         closedAt: p.closed_at ? new Date(p.closed_at) : null,
         data: {
           body: p.body ?? '',
+          closes: closedIssues(p.body, repo), // issues it closes: the task key
           url: p.html_url,
           baseBranch: p.base.ref,
           baseSha: p.base.sha,
