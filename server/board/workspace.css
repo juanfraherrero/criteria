@@ -1,7 +1,8 @@
 :root {
   --dock-gap: max(clamp(12px, 2vw, 22px), env(safe-area-inset-bottom));
   --dock-height: 52px;
-  --dock-space: calc(var(--dock-height) + var(--dock-gap) + 16px);
+  --dock-fade: 16px;
+  --dock-space: calc(var(--dock-height) + var(--dock-gap) + var(--dock-fade));
   scroll-padding-bottom: var(--dock-space);
 }
 #dock:not([hidden]) ~ #view { padding-bottom: var(--dock-space); }
@@ -13,6 +14,15 @@
   background: linear-gradient(transparent, var(--canvas) 90%);
   pointer-events: none;
   z-index: 2;
+}
+@media (max-width: 760px), (pointer: coarse) {
+  /* Safari shows the page below the fixed viewport through its toolbar. */
+  #dock:not([hidden]) ~ #view::after {
+    bottom: -100lvh;
+    height: calc(var(--dock-space) + 100lvh);
+    background: linear-gradient(transparent, var(--canvas) var(--dock-fade));
+    pointer-events: auto;
+  }
 }
 #dock {
   position: fixed;
