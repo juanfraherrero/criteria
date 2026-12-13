@@ -31,6 +31,8 @@ on `v*` tags, CI on the three OSes.
 ```
 cmd/criteria/main.go        CLI: install | uninstall | status | hook | version; agent registry init
 cmd/criteria/eval.go        `criteria eval`: flag wiring only (docs/eval.md)
+cmd/criteria/analyze.go     `criteria analyze`: POST /v1/analysis/sync then /v1/analysis/pipeline
+                           for the current repo, prints a summary and the UI link
 cmd/criteria/hook.go        `criteria hook <agent>`: stdin → event.Record (+ transcript lines) → store;
                            for codex also codex.RecordTurn
 internal/agent/agent.go    Agent interface (SettingsPath, Install, Uninstall, Installed,
