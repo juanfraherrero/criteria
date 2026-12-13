@@ -175,6 +175,8 @@ export interface EngineTree extends Omit<CategoryTree, 'root'> {
   root: EngineNode;
 }
 
+const asText = (v: unknown): string => (typeof v === 'string' ? v : '');
+
 function sessionViews(v: unknown): AttemptChip['sessions'] {
   if (!Array.isArray(v)) return [];
   return v.flatMap((s): AttemptChip['sessions'] => {
@@ -183,9 +185,9 @@ function sessionViews(v: unknown): AttemptChip['sessions'] {
       ? [
           {
             id: o.id,
-            externalId: String(o.externalId ?? ''),
-            agent: String(o.agent ?? ''),
-            startedAt: String(o.startedAt ?? ''),
+            externalId: asText(o.externalId),
+            agent: asText(o.agent),
+            startedAt: asText(o.startedAt),
           },
         ]
       : [];
