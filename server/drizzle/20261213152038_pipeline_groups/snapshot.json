@@ -1,0 +1,971 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "a45d4514-70cc-4d41-98d7-a8eed2fc34a6",
+  "prevIds": [
+    "8f3a3a8c-cb41-4d53-b598-cceec16b0af8"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "category_models"
+      ],
+      "writes": [
+        "s|tbl|public.category_models",
+        "n|tbl|public.category_models",
+        "e|tbl|public.category_models",
+        "n|rel|public.category_models",
+        "n|type|public.category_models",
+        "n|rel|public.category_models_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "group_members"
+      ],
+      "writes": [
+        "s|tbl|public.group_members",
+        "n|tbl|public.group_members",
+        "e|tbl|public.group_members",
+        "n|rel|public.group_members",
+        "n|type|public.group_members",
+        "n|rel|public.group_members_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "groups"
+      ],
+      "writes": [
+        "s|tbl|public.groups",
+        "n|tbl|public.groups",
+        "e|tbl|public.groups",
+        "n|rel|public.groups",
+        "n|type|public.groups",
+        "n|rel|public.groups_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_unique",
+      "statementTarget": [
+        "table",
+        "public",
+        "embeddings"
+      ],
+      "writes": [
+        "s|uq|public.embeddings.embeddings_subject_type_subject_id_model_unique",
+        "n|uq|public.embeddings.embeddings_subject_type_subject_id_model_unique",
+        "e|uq|public.embeddings.embeddings_subject_type_subject_id_model_unique",
+        "n|con|public.embeddings.embeddings_subject_type_subject_id_model_unique",
+        "n|rel|public.embeddings_subject_type_subject_id_model_unique"
+      ],
+      "reads": [
+        "n|tbl|public.embeddings",
+        "n|sch|public",
+        "e|col|public.embeddings.subject_type",
+        "e|col|public.embeddings.subject_id",
+        "e|col|public.embeddings.model"
+      ],
+      "sharedWrites": [
+        "e|uniqueness|public.embeddings.model.subject_id.subject_type"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "embeddings",
+        "kind"
+      ],
+      "writes": [
+        "s|col|public.embeddings.kind",
+        "n|col|public.embeddings.kind",
+        "e|col|public.embeddings.kind"
+      ],
+      "reads": [
+        "n|tbl|public.embeddings",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "insights",
+        "node_id"
+      ],
+      "writes": [
+        "s|col|public.insights.node_id",
+        "n|col|public.insights.node_id",
+        "e|col|public.insights.node_id"
+      ],
+      "reads": [
+        "n|tbl|public.insights",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "insights",
+        "source"
+      ],
+      "writes": [
+        "s|col|public.insights.source",
+        "n|col|public.insights.source",
+        "e|col|public.insights.source"
+      ],
+      "reads": [
+        "n|tbl|public.insights",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "insights",
+        "deliver_kind"
+      ],
+      "writes": [
+        "s|col|public.insights.deliver_kind",
+        "n|col|public.insights.deliver_kind",
+        "e|col|public.insights.deliver_kind"
+      ],
+      "reads": [
+        "n|tbl|public.insights",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "insights",
+        "steps"
+      ],
+      "writes": [
+        "s|col|public.insights.steps",
+        "n|col|public.insights.steps",
+        "e|col|public.insights.steps"
+      ],
+      "reads": [
+        "n|tbl|public.insights",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "insights",
+        "evidence_count"
+      ],
+      "writes": [
+        "s|col|public.insights.evidence_count",
+        "n|col|public.insights.evidence_count",
+        "e|col|public.insights.evidence_count"
+      ],
+      "reads": [
+        "n|tbl|public.insights",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "insights",
+        "saving_usd"
+      ],
+      "writes": [
+        "s|col|public.insights.saving_usd",
+        "n|col|public.insights.saving_usd",
+        "e|col|public.insights.saving_usd"
+      ],
+      "reads": [
+        "n|tbl|public.insights",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_unique",
+      "statementTarget": [
+        "table",
+        "public",
+        "embeddings"
+      ],
+      "writes": [
+        "s|uq|public.embeddings.embeddings_subject_type_subject_id_model_kind_unique",
+        "n|uq|public.embeddings.embeddings_subject_type_subject_id_model_kind_unique",
+        "e|uq|public.embeddings.embeddings_subject_type_subject_id_model_kind_unique",
+        "n|con|public.embeddings.embeddings_subject_type_subject_id_model_kind_unique",
+        "n|rel|public.embeddings_subject_type_subject_id_model_kind_unique"
+      ],
+      "reads": [
+        "n|tbl|public.embeddings",
+        "n|sch|public",
+        "n|col|public.embeddings.subject_type",
+        "n|col|public.embeddings.subject_id",
+        "n|col|public.embeddings.model",
+        "n|col|public.embeddings.kind"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "group_members",
+        "group_members_attempt"
+      ],
+      "writes": [
+        "s|idx|public.group_members_attempt",
+        "n|idx|public.group_members_attempt",
+        "e|idx|public.group_members_attempt",
+        "n|rel|public.group_members_attempt"
+      ],
+      "reads": [
+        "n|tbl|public.group_members",
+        "n|sch|public",
+        "n|col|public.group_members.attempt_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "groups",
+        "groups_repo_category"
+      ],
+      "writes": [
+        "s|idx|public.groups_repo_category",
+        "n|idx|public.groups_repo_category",
+        "e|idx|public.groups_repo_category",
+        "n|rel|public.groups_repo_category"
+      ],
+      "reads": [
+        "n|tbl|public.groups",
+        "n|sch|public",
+        "n|col|public.groups.repo",
+        "n|col|public.groups.category"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "group_members"
+      ],
+      "writes": [
+        "s|fk|public.group_members.group_members_group_id_groups_id_fkey",
+        "n|fk|public.group_members.group_members_group_id_groups_id_fkey",
+        "e|fk|public.group_members.group_members_group_id_groups_id_fkey",
+        "n|con|public.group_members.group_members_group_id_groups_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.group_members",
+        "n|sch|public",
+        "n|tbl|public.groups",
+        "n|sch|public",
+        "n|col|public.group_members.group_id",
+        "n|col|public.groups.id",
+        "e|uniqueness|public.groups.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "group_members"
+      ],
+      "writes": [
+        "s|fk|public.group_members.group_members_attempt_id_attempts_id_fkey",
+        "n|fk|public.group_members.group_members_attempt_id_attempts_id_fkey",
+        "e|fk|public.group_members.group_members_attempt_id_attempts_id_fkey",
+        "n|con|public.group_members.group_members_attempt_id_attempts_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.group_members",
+        "n|sch|public",
+        "n|tbl|public.attempts",
+        "n|sch|public",
+        "n|col|public.group_members.attempt_id",
+        "n|col|public.attempts.id",
+        "e|uniqueness|public.attempts.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "groups"
+      ],
+      "writes": [
+        "s|fk|public.groups.groups_parent_id_groups_id_fkey",
+        "n|fk|public.groups.groups_parent_id_groups_id_fkey",
+        "e|fk|public.groups.groups_parent_id_groups_id_fkey",
+        "n|con|public.groups.groups_parent_id_groups_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.groups",
+        "n|sch|public",
+        "n|tbl|public.groups",
+        "n|sch|public",
+        "n|col|public.groups.parent_id",
+        "n|col|public.groups.id",
+        "e|uniqueness|public.groups.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "category_models",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "group_members",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "groups",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "category_models",
+        "name": "repo",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "category_models",
+        "name": "model",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "category_models",
+        "name": "labels",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "category_models",
+        "name": "unsure_rate",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "category_models",
+        "name": "trained_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "embeddings",
+        "name": "kind",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'attempt'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "group_members",
+        "name": "group_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "group_members",
+        "name": "attempt_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "groups",
+        "name": "id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "groups",
+        "name": "repo",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "groups",
+        "name": "category",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "groups",
+        "name": "parent_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "groups",
+        "name": "depth",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "groups",
+        "name": "centroid",
+        "type": "vector(1024)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "groups",
+        "name": "members",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "groups",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "groups",
+        "name": "no_fit",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'[]'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "groups",
+        "name": "version",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "groups",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "groups",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "insights",
+        "name": "node_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "insights",
+        "name": "source",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'legacy'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "insights",
+        "name": "deliver_kind",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "insights",
+        "name": "steps",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "insights",
+        "name": "evidence_count",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "insights",
+        "name": "saving_usd",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "group_members",
+        "name": "group_members_attempt",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "attempt_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "groups",
+        "name": "groups_repo_category",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "repo",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "category",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "group_members",
+        "name": "group_members_group_id_groups_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "group_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "groups",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "group_members",
+        "name": "group_members_attempt_id_attempts_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "attempt_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "attempts",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "groups",
+        "name": "groups_parent_id_groups_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "parent_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "groups",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "group_members",
+        "name": "group_members_pkey",
+        "columns": [
+          "group_id",
+          "attempt_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "category_models",
+        "name": "category_models_pkey",
+        "columns": [
+          "repo"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "groups",
+        "name": "groups_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "embeddings",
+        "name": "embeddings_subject_type_subject_id_model_kind_unique",
+        "nameExplicit": false,
+        "columns": [
+          "subject_type",
+          "subject_id",
+          "model",
+          "kind"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "uniques\u0000[\"public\",\"embeddings\",\"embeddings_subject_type_subject_id_model_unique\"]"
+    }
+  ]
+}

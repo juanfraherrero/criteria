@@ -42,6 +42,7 @@ export class AdviseRepository {
       .where(
         and(
           eq(embeddings.subjectType, 'attempt'),
+          eq(embeddings.kind, 'attempt'),
           eq(embeddings.model, model),
           eq(attempts.repo, repo),
         ),

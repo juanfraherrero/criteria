@@ -216,15 +216,18 @@ export const embeddings = pgTable(
     id: uuid('id').primaryKey().defaultRandom(),
     subjectType: text('subject_type').notNull(), // feature | attempt | insight
     subjectId: uuid('subject_id').notNull(),
+    // What the vector is for: attempt (intent + first prompt, searched by
+    // advise), task (intent + PR text, grouped by the pipeline), later insight.
+    kind: text('kind').notNull().default('attempt'),
     model: text('model').notNull(),
-    text: text('text').notNull(), // what was embedded
+    text: text('text').notNull(), // the exact text that was embedded
     embedding: vector('embedding', {
       dimensions: EMBEDDING_DIMENSIONS,
     }).notNull(),
     createdAt: createdAt(),
   },
   (t) => [
-    unique().on(t.subjectType, t.subjectId, t.model),
+    unique().on(t.subjectType, t.subjectId, t.model, t.kind),
     index('embeddings_cosine').using(
       'hnsw',
       t.embedding.op('vector_cosine_ops'),
@@ -270,6 +273,14 @@ export const insights = pgTable(
     promptVersion: text('prompt_version').notNull(),
     active: boolean('active').notNull().default(true),
     createdAt: createdAt(),
+    // The insight pipeline's columns (docs/insight-pipeline.md); today's rows
+    // are `legacy`.
+    nodeId: text('node_id'), // the group it came from
+    source: text('source').notNull().default('legacy'), // legacy | friction | pattern | contrast
+    deliverKind: text('deliver_kind'), // fact | ask | playbook | done
+    steps: jsonb('steps'),
+    evidenceCount: integer('evidence_count').notNull().default(0),
+    savingUsd: doublePrecision('saving_usd'),
   },
   (t) => [index('insights_repo_category').on(t.repo, t.category, t.active)],
 );
@@ -322,3 +333,55 @@ export const replayRuns = pgTable(
     primaryKey({ columns: [t.repo, t.experiment, t.task, t.side, t.run] }),
   ],
 );
+
+// Stage B of the insight pipeline (docs/insight-pipeline.md): a tree of groups
+// per repo and category, rebuilt from the task vectors. Node ids survive a
+// rebuild (inheritIds), so insights can point at them.
+export const groups = pgTable(
+  'groups',
+  {
+    id: text('id').primaryKey(),
+    repo: text('repo').notNull(),
+    category: text('category').notNull(),
+    parentId: text('parent_id').references((): AnyPgColumn => groups.id, {
+      onDelete: 'cascade',
+    }),
+    depth: integer('depth').notNull(), // the root of a category is 0
+    centroid: vector('centroid', { dimensions: EMBEDDING_DIMENSIONS }).notNull(),
+    members: integer('members').notNull(),
+    name: text('name'),
+    noFit: jsonb('no_fit').notNull().default([]), // attempt ids that fit no child
+    version: integer('version').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('groups_repo_category').on(t.repo, t.category)],
+);
+
+// An attempt is a member of every node on its path.
+export const groupMembers = pgTable(
+  'group_members',
+  {
+    groupId: text('group_id')
+      .notNull()
+      .references(() => groups.id, { onDelete: 'cascade' }),
+    attemptId: uuid('attempt_id')
+      .notNull()
+      .references(() => attempts.id, { onDelete: 'cascade' }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.groupId, t.attemptId] }),
+    index('group_members_attempt').on(t.attemptId),
+  ],
+);
+
+// The softmax classifier that labels attempts by category (TnT-LLM), per repo.
+export const categoryModels = pgTable('category_models', {
+  repo: text('repo').primaryKey(),
+  model: jsonb('model').notNull(),
+  labels: jsonb('labels').notNull(),
+  unsureRate: doublePrecision('unsure_rate').notNull(),
+  trainedAt: timestamp('trained_at', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});

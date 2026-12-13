@@ -7,6 +7,7 @@ import { AdviseModule } from './advise/advise.module.js';
 import { AnalysisModule } from './analysis/analysis.module.js';
 import { EnvModule } from './env/env.module.js';
 import { HealthController } from './health.controller.js';
+import { PipelineModule } from './pipeline/pipeline.module.js';
 import { IngestModule } from './ingest/ingest.module.js';
 import { ViewerModule } from './viewer/viewer.module.js';
 
@@ -25,6 +26,7 @@ import { ViewerModule } from './viewer/viewer.module.js';
     ViewerModule,
     AnalysisModule,
     AdviseModule,
+    PipelineModule,
   ],
   controllers: [HealthController],
   // Every parameter that declares a Zod schema is validated: 400 when it doesn't match.

@@ -23,7 +23,8 @@ it, [../deploy/README.md](../deploy/README.md).
   select, never update or delete. `events` is append-only, and idempotent on
   `(installation_id, seq)`: insert with `on conflict do nothing`. A new table the
   writer needs gets its `GRANT` in the same migration. The derived tables
-  (`features`, `attempts`, `attempt_sessions`, `embeddings`) are the exception:
+  (`features`, `attempts`, `attempt_sessions`, `embeddings`, `groups`,
+  `group_members`, `category_models`) are the exception:
   recomputed from events and GitHub, so the writer may also update and delete
   them. `session_refs` is not derived that way: insert-only, written at ingest.
 - **Every input is validated with Zod.** The environment at startup
@@ -47,7 +48,7 @@ it, [../deploy/README.md](../deploy/README.md).
   prompt (Voyage, `analysis/voyage.ts`), nearest analysed attempts, a category
   vote (`advise.logic.ts`, pure), its insights; each answer in `advice_log`.
   No LLM on this path.
-- `src/pipeline/` holds the insight pipeline's stages, one folder each: `grouping`, `complexity`, `extract` and `deliver`. Each has a pure core with unit tests; the stages are not wired to services yet. See [../docs/insight-pipeline.md](../docs/insight-pipeline.md).
+- `src/pipeline/` holds the insight pipeline's stages, one folder each: `grouping`, `complexity`, `extract` and `deliver`, each with a pure core and unit tests. `pipeline.module.ts` wires stage B so far: `POST /v1/analysis/pipeline {repo, minSplit?, minLeaf?}` (ingest token) runs `grouping/grouping.service.ts` (task embeddings, classifier, tree per category, Haiku names) over `grouping.repository.ts` and stores `groups`, `group_members` and `category_models`. See [../docs/insight-pipeline.md](../docs/insight-pipeline.md).
 - `src/viewer/` serves one page at `/ui` and the Criteria proxy serves the
   same page at `/criteria/`. Build the local workspace in `board/` with
   `npm run build:workspace`. Keep the nonce CSP, render data as text and

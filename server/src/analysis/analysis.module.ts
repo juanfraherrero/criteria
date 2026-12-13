@@ -10,11 +10,13 @@ import { InsightsRepository } from './insights.repository.js';
 import { InsightsService, LLM } from './insights.service.js';
 import { AnthropicLlm } from './llm.js';
 import { ReplaysRepository } from './replays.js';
-import { embedderProvider } from './voyage.js';
+import { EMBEDDER, embedderProvider } from './voyage.js';
 
 @Module({
   imports: [EnvModule],
   controllers: [AnalysisController],
+  // The pipeline module shares the same LLM and embedder.
+  exports: [LLM, EMBEDDER],
   providers: [
     AnalysisService,
     AnalysisRepository,

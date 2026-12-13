@@ -131,6 +131,7 @@ export class InsightsRepository {
       .where(
         and(
           eq(embeddings.subjectType, 'attempt'),
+          eq(embeddings.kind, 'attempt'),
           eq(embeddings.model, model),
           inArray(embeddings.subjectId, attemptIds),
         ),
@@ -160,6 +161,7 @@ export class InsightsRepository {
           embeddings.subjectType,
           embeddings.subjectId,
           embeddings.model,
+          embeddings.kind,
         ],
         set: { text: sql`excluded.text`, embedding: sql`excluded.embedding` },
       });
