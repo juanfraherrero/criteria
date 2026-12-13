@@ -163,8 +163,12 @@ THOUGHT_VOYAGE_API_KEY=…      # embeddings
 THOUGHT_GITHUB_TOKEN=…        # read pull requests of the analysed repos
 ```
 
-`ADVISE_MIN_SIMILARITY` (default 0.5) sets how similar a prompt must be to
-recorded attempts before advice is added; set it on the `api` service to tune.
+`THOUGHT_ADVISE_MIN_SIMILARITY` (default 0.35) sets how similar a prompt
+must be to recorded attempts before advice is added.
+
+Voyage accounts without a payment method are limited to a few requests a
+minute: advise answers `""` (logged as `error`) past it. Add a payment method
+in dash.voyageai.com (the free tokens still apply).
 
 The GitHub token only needs read access to pull requests (a fine-grained
 token with "Pull requests: read" on the analysed repos). Public repositories

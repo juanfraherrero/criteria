@@ -219,7 +219,9 @@ the LLM analysis (`server/src/analysis/insights.*`, prompts in
    and missing when they're expensive. `repo` insights are facts to tell the
    agent; `intent` insights are what only the developer knows, phrased as "if
    the developer didn't say X, ask". Each has its evidence (attempts) and the
-   savings. A new synthesis deactivates the category's previous insights.
+   savings. A category is synthesised again only when it has new analyses, no
+   insights yet, or the run is forced; a new synthesis deactivates its
+   previous insights.
 
 `GET /v1/analysis/insights?repo=owner/name` lists the active ones. With
 `VOYAGE_API_KEY`, the same run embeds each analysed attempt (intent + first

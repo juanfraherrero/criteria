@@ -50,7 +50,7 @@ const envSchema = z
     GITHUB_TOKEN: optionalSecret('GITHUB_TOKEN', 20),
     // Advise: how similar (cosine) a prompt must be to recorded attempts
     // before their category's insights are added to it.
-    ADVISE_MIN_SIMILARITY: z.coerce.number().min(0).max(1).default(0.5),
+    ADVISE_MIN_SIMILARITY: z.coerce.number().min(0).max(1).default(0.35),
     // Only tests point it elsewhere (a fake GitHub).
     GITHUB_API_URL: z.url().default('https://api.github.com'),
   })
