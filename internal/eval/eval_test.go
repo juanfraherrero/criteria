@@ -272,7 +272,7 @@ func TestHiddenTestsComeFromTheMergeCommitAndStayOutOfThePatch(t *testing.T) {
 	if len(placed) != 1 || placed[0] != "pkg/x_test.go" {
 		t.Errorf("placed %v (a file the commit lacks is skipped)", placed)
 	}
-	if b, err := os.ReadFile(filepath.Join(dir, "pkg/x_test.go")); err != nil || string(b) != "package pkg\n" {
+	if b, err := os.ReadFile(filepath.Join(dir, "pkg/x_test.go")); err != nil || strings.ReplaceAll(string(b), "\r\n", "\n") != "package pkg\n" {
 		t.Errorf("hidden test content: %q %v", b, err)
 	}
 }
