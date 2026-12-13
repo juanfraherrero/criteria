@@ -20,7 +20,7 @@ exec </dev/null
 github() {
   printf 'Authorization: Bearer %s\n' "$token" |
     curl -qfsSL --proto '=https' --max-time 90 --header @- \
-      "https://api.github.com/repos/Joaco-gavernet/thought/$1"
+      "https://api.github.com/repos/juanfraherrero/thought/$1"
 }
 
 sha=$(github git/ref/heads/main | jq -er '.object.sha')
