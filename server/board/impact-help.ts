@@ -20,7 +20,7 @@ export function tasksHelp({ matched, tasks }: ImpactSummary): Explanation {
 export function runsHelp(data: ImpactSummary): Explanation {
   return [
     'Replay runs',
-    'We add the runs with and without Thought for matched tasks, including failed runs.',
+    'We add the runs with and without Criteria for matched tasks, including failed runs.',
     data.with.runs +
       ' with + ' +
       data.without.runs +
@@ -104,7 +104,7 @@ export function changeHelp(
   if (!difference)
     return [
       title,
-      'A successful run cost the same with and without Thought.',
+      'A successful run cost the same with and without Criteria.',
       usd(before) + ' on both sides',
     ];
   const lower = difference < 0;
@@ -117,7 +117,7 @@ export function changeHelp(
       'We subtract the lower cost per success from the higher cost.' +
         (before
           ? ''
-          : ' The cost without Thought was zero, so we cannot calculate a percentage.'),
+          : ' The cost without Criteria was zero, so we cannot calculate a percentage.'),
       prices,
       differenceLabel,
     ];
@@ -125,7 +125,7 @@ export function changeHelp(
     lower ? 'Cost reduction' : 'Cost increase',
     'We divide the ' +
       (lower ? 'savings' : 'extra cost') +
-      ' per success by the cost without Thought, then multiply by 100. We use unrounded costs.',
+      ' per success by the cost without Criteria, then multiply by 100. We use unrounded costs.',
     prices,
     differenceLabel + ' · ' + deltaLabel(before, after),
   ];
@@ -142,7 +142,7 @@ export function recordedHelp(count: number): Explanation {
 export function judgeHelp({ win, loss, tie }: Judge): Explanation {
   return [
     'Judge wins',
-    'Each win is a comparison in which the judge preferred the solution with Thought. Ties and losses do not count as wins.',
+    'Each win is a comparison in which the judge preferred the solution with Criteria. Ties and losses do not count as wins.',
     win + loss + tie
       ? win + ' won · ' + loss + ' lost · ' + tie + ' tied'
       : 'No verdicts recorded',

@@ -16,7 +16,7 @@ guarantees, the checks that were run by hand, and what isn't tested yet.
    [Checks run by hand](#checks-run-by-hand): what, how, date, versions,
    result. Real agent sessions (they cost money and need API keys) and
    deploys go there.
-5. **Tests never touch the real `~/.claude`, `~/.codex` or `~/.thought`**, nor
+5. **Tests never touch the real `~/.claude`, `~/.codex` or `~/.criteria`**, nor
    a shared database: temp dirs, a temp `HOME`, a throwaway Postgres.
 6. The PR description has a test plan (the template has it), saying which
    suites ran and what was checked by hand.
@@ -28,8 +28,8 @@ guarantees, the checks that were run by hand, and what isn't tested yet.
 | Go unit and integration | `*_test.go` | `make test` (gofmt, vet, `go test ./...`) | `test` (Linux, macOS, Windows) | Go |
 | Release build | `.goreleaser.yaml`, installers | `goreleaser release --snapshot --clean` | `release-snapshot` | goreleaser |
 | Server unit | `server/src/**/*.spec.ts` | `cd server && npm test` | `server` | Node 24 |
-| Server e2e | `server/test/*.e2e-spec.ts` | `cd server && DATABASE_URL=… INGEST_TOKEN=… npm run test:e2e` | `server` | a migrated Postgres, as `thought_writer` |
-| Migrations | `server/drizzle/` | `npm run db:migrate` twice | `server` | Postgres, as `thought_admin` |
+| Server e2e | `server/test/*.e2e-spec.ts` | `cd server && DATABASE_URL=… INGEST_TOKEN=… npm run test:e2e` | `server` | a migrated Postgres, as `criteria_writer` |
+| Migrations | `server/drizzle/` | `npm run db:migrate` twice | `server` | Postgres, as `criteria_admin` |
 | Database smoke | `deploy/smoke.sh` | see [deploy/README.md](../deploy/README.md) | `server` | a migrated Postgres, `psql` |
 | Lint and build (server) | `server/` | `npm run lint && npm run build` | `server` | Node 24 |
 | Deployment | `deploy/apply.sh` | Isolated CI runner | `server` | Docker Compose, rsync |
@@ -46,7 +46,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 
 <!-- catalog:start -->
 
-### Go: `cmd/thought` (the hook command)
+### Go: `cmd/criteria` (the hook command)
 
 | Test | Guarantees |
 |---|---|
@@ -55,24 +55,25 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `TestCodexDraftTurn` | Codex turn records: a prompt and its answer linked by `parent_id`, with the instructions of that turn (not an earlier one) read from the rollout. |
 | `TestHookStartsSendingOnlyWithAServer` | A hook starts a background sender only when a server is configured, and not while one is already running. |
 | `TestPromptHookPrintsAdviceAndStillRecords` | On Claude's `UserPromptSubmit`, the server's advice is printed as `hookSpecificOutput.additionalContext` (valid JSON), and the prompt is recorded as before. |
-| `TestPromptHookStaysSilentWithoutAdvice` | No stdout and the event still recorded when advice is off (`THOUGHT_ADVISE=0`), the server lacks the endpoint (404), fails (500), has nothing to say, the prompt is the harness's (`<task-notification>`), or the event isn't a prompt; the server is only asked about prompts. |
+| `TestPromptHookStaysSilentWithoutAdvice` | No stdout and the event still recorded when advice is off (`CRITERIA_ADVISE=0`), the server lacks the endpoint (404), fails (500), has nothing to say, the prompt is the harness's (`<task-notification>`), or the event isn't a prompt; the server is only asked about prompts. |
 | `TestCodexPromptHookPrintsAdviceAndStillRecords` | On Codex's `UserPromptSubmit` the advice is printed in the same `hookSpecificOutput.additionalContext` JSON (docs: learn.chatgpt.com/docs/hooks), and the prompt is recorded as before. |
-| `TestCodexPromptHookStaysSilentWithoutAdviceOrOnOtherEvents` | Codex hooks print nothing with no advice, with `THOUGHT_ADVISE=0`, or on any event but `UserPromptSubmit` (Stop rejects plain stdout); the server is not asked on those events. |
+| `TestCodexPromptHookStaysSilentWithoutAdviceOrOnOtherEvents` | Codex hooks print nothing with no advice, with `CRITERIA_ADVISE=0`, or on any event but `UserPromptSubmit` (Stop rejects plain stdout); the server is not asked on those events. |
 | `TestPromptHookWithTheServerDown` | An unreachable server: exit 0, nothing printed, the failure in `errors.log`. |
 | `TestHookRecordsWhereTheSessionStandsInGit` | `SessionStart` and `UserPromptSubmit` records carry the repo (`owner/name`), branch and commit of `cwd`; other hooks don't run git. |
-| `TestReinstallKeepsTheSavedToken` | Running `thought install --server URL` again without `--token` keeps the saved token instead of failing; a first install without a token is still refused. |
+| `TestCriteriaHome` | The CLI uses `~/.criteria` by default and uses the directory set in `CRITERIA_HOME` when specified. |
+| `TestReinstallKeepsTheSavedToken` | Running `criteria install --server URL` again without `--token` keeps the saved token instead of failing; a first install without a token is still refused. |
 | `TestCodexTurnRecordsAreSpooled` | Codex turn records also go to the spool (`kind: turn`, with a seq): the prompt once, despite a retried submit, then its answer. |
 | `TestCodexThreadCost` | The detached process requests the matching thread over a temporary Unix socket. It stores native USD including zero and excludes account details, estimates, negative amounts and other threads. |
-| `TestPromptHookSendsTheAdviseMode` | The prompt hook sends mode ask by default and assume when THOUGHT_ADVISE_MODE=assume. |
+| `TestPromptHookSendsTheAdviseMode` | The prompt hook sends mode ask by default and assume when CRITERIA_ADVISE_MODE=assume. |
 | `TestHookAttachesTheEvalMarkerOnlyWhenBothVarsAreValid` | eval {of, side} is spooled on SessionStart and UserPromptSubmit only when both variables are valid, never on other events. |
-| `TestPromptHookSendsTheEvalMarkerToAdvise` | With `THOUGHT_EVAL_OF` and `THOUGHT_EVAL_SIDE=with` the advise request carries the eval marker; an invalid side or unset variables send none. |
+| `TestPromptHookSendsTheEvalMarkerToAdvise` | With `CRITERIA_EVAL_OF` and `CRITERIA_EVAL_SIDE=with` the advise request carries the eval marker; an invalid side or unset variables send none. |
 
 ### Go: `internal/config` (server, token, installation)
 
 | Test | Guarantees |
 |---|---|
 | `TestSaveAndLoadKeepTheTokenPrivate` | `config.json` round-trips, a trailing `/` is dropped, and the file is readable only by its owner (it holds the token). |
-| `TestEnvironmentOverridesConfig` | `THOUGHT_SERVER` and `THOUGHT_TOKEN` win over `config.json` (CI runners, sandboxes). |
+| `TestEnvironmentOverridesConfig` | `CRITERIA_SERVER` and `CRITERIA_TOKEN` win over `config.json` (CI runners, sandboxes). |
 | `TestNoConfigMeansNoServer` | Without a config, nothing is sent: records stay in the spool, as before. |
 | `TestValidate` | `--server` must be an http(s) URL with a host; `--token` at least 32 characters. |
 | `TestInstallationIDIsCreatedOnceAndShared` | The installation ID is a UUID created once: hooks starting together all get the same one. |
@@ -81,7 +82,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 
 | Test | Guarantees |
 |---|---|
-| `TestFlushSendsTheSpoolAndEmptiesIt` | The spool goes as docs/ingest-api.md says (seq, kind, agent, session, subagent, readAt, file, raw payload, installation); a transcript line without `promptId` gets the last one seen in the same file; the spool is emptied once everything is acknowledged. |
+| `TestFlushSendsTheSpoolAndEmptiesIt` | The client identifies itself as `criteria/<version>` and sends the v1 installation version field. The spool goes as docs/ingest-api.md says (seq, kind, agent, session, subagent, readAt, file, raw payload, installation); a transcript line without `promptId` gets the last one seen in the same file; the spool is emptied once everything is acknowledged. |
 | `TestFlushKeepsTheSpoolWhenTheServerFails` | On a 500, 401 or 503 nothing moves; once the server is back, the same events go with the same seqs. |
 | `TestFlushWithoutTheServerRunning` | A server that can't be reached leaves the spool as it was. |
 | `TestFlushLogsRejectedEventsAndDropsRefusedBatches` | Events the server rejects are logged with their seq; a batch it refuses (400) is logged and dropped, so it can't block the spool. |
@@ -104,9 +105,9 @@ test by its function, a Vitest test by its `describe > it` names. The
 
 | Test | Guarantees |
 |---|---|
-| `TestInstallKeepsUserSettings` | Install adds thought's hooks and keeps every other key of the user's `settings.json`, in its order. |
+| `TestInstallKeepsUserSettings` | Install adds Criteria's hooks and keeps every other key of the user's `settings.json`, in its order. |
 | `TestInstallTwiceIsInstallOnce` | Installing twice leaves the file exactly as installing once. |
-| `TestUninstallRemovesOnlyThought` | Uninstall removes thought's hooks and setting, and nothing of the user's. |
+| `TestUninstallRemovesOnlyCriteria` | Uninstall removes Criteria's hooks and setting, and nothing of the user's. |
 | `TestInstallNewFileAndUninstallEmpties` | Install creates a missing `settings.json` with every event; uninstall leaves `{}`. |
 | `TestRefusesInvalidJSON` | A `settings.json` that isn't valid JSON is refused and left untouched. |
 | `TestCommand` | The hook command quotes the binary's path (spaces) and uses forward slashes on Windows. |
@@ -131,11 +132,11 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `TestAskCapsTheContext` | At most `MaxContext` bytes are added, cut on a character boundary. |
 | `TestClaudeOutput` | The output is the JSON Claude Code reads from a `UserPromptSubmit` hook, with the text escaped. |
 | `TestCodexOutput` | Codex's `UserPromptSubmit` output is the same JSON shape as Claude's, with the text escaped. |
-| `TestEnabledAndWorth` | Advice is on unless `THOUGHT_ADVISE=0`; blank prompts and the harness's own (`<…>`) aren't sent. |
-| `TestModeDefaultsToAskAndSendsTheMode` | THOUGHT_ADVISE_MODE is assume only when set to that, and the mode reaches the server in the advise request. |
+| `TestEnabledAndWorth` | Advice is on unless `CRITERIA_ADVISE=0`; blank prompts and the harness's own (`<…>`) aren't sent. |
+| `TestModeDefaultsToAskAndSendsTheMode` | CRITERIA_ADVISE_MODE is assume only when set to that, and the mode reaches the server in the advise request. |
 | `TestTimeoutLeavesRoomForTheLiveLLMCall` | The advise timeout is 5 s, room for the live Haiku call. |
 
-### Go: `internal/eval` (thought eval: shadow runs)
+### Go: `internal/eval` (criteria eval: shadow runs)
 
 | Test | Guarantees |
 |---|---|
@@ -149,7 +150,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `TestPrepareFailureStillCleansUp` | A failed clone leaves no temp dir behind. |
 | `TestPrepareUnknownBaseCommit` | A base commit the repository doesn't have is an error. |
 | `TestHiddenTestsComeFromTheMergeCommitAndStayOutOfThePatch` | Hidden test files are checked out from the merge commit after the patch is built, so they never count as the agent's work; files the commit lacks are skipped. |
-| `TestRunReplaysBothSidesAndUploads` | Both sides run N times with claude's documented command and env (`THOUGHT_EVAL_OF`/`SIDE`, `THOUGHT_ADVISE_MODE=assume`, `THOUGHT_ADVISE=0` only for `without`), each is checked and scored against the hidden tests, and the runs are uploaded to `/v1/analysis/replays` as `eval-<short>-<date>` with task = PR number. |
+| `TestRunReplaysBothSidesAndUploads` | Both sides run N times with claude's documented command and env (`CRITERIA_EVAL_OF`/`SIDE`, `CRITERIA_ADVISE_MODE=assume`, `CRITERIA_ADVISE=0` only for `without`), each is checked and scored against the hidden tests, and the runs are uploaded to `/v1/analysis/replays` as `eval-<short>-<date>` with task = PR number. |
 | `TestRunWithoutAMergedFeatureUsesTheSessionAsTask` | Without a linked PR the task is the short session id and there are no hidden tests. |
 | `TestRunCleansUpWhenEveryShadowFails` | When no shadow can run, nothing is uploaded, the summary shows the errors and no worktree is left in the clone. |
 | `TestRunUnknownSession` | An unknown session fails before any git work. |
@@ -203,7 +204,8 @@ test by its function, a Vitest test by its `describe > it` names. The
 
 | Test | Guarantees |
 |---|---|
-| `playback > turns a session into timed lines: prompt, advice, tool calls, results, text, cost` | Each line is timed from the transcript's own timestamps, the `[thought]` advice shows as its own line, failed results are marked, a message repeated per content block counts its tokens once, and the session's reported cost comes along. |
+| `playback > turns a session into timed lines: prompt, advice, tool calls, results, text, cost` | Each line is timed from the transcript's own timestamps, the `[criteria]` advice shows as its own line, failed results are marked, a message repeated per content block counts its tokens once, and the session's reported cost comes along. |
+| `playback > shows the original advice in recorded sessions and excludes unrelated hooks` | Replay preserves the advice in the event log, including sessions recorded before the rename. It excludes other tools' context. |
 | `playback > marks subagent lines and ignores events that are not transcript lines` | Subagent steps are marked; hook events don't enter the timeline. |
 
 ### Server unit: `server/src/viewer/groups.spec.ts` (the group trees)
@@ -303,7 +305,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 
 | Test | Guarantees |
 |---|---|
-| `claude.hook > takes type, turn, call and subagent from the payload; captured_at is when thought read it` | `claude.hook@1` extraction: type from `hook_event_name`, turn from `prompt_id`, call from `tool_use_id`, subagent from `agent_id`, `captured_at` = `readAt`. |
+| `claude.hook > takes type, turn, call and subagent from the payload; captured_at is when Criteria read it` | `claude.hook@1` extraction: type from `hook_event_name`, turn from `prompt_id`, call from `tool_use_id`, subagent from `agent_id`, `captured_at` = `readAt`. |
 | `claude.hook > rejects a payload without hook_event_name` | A Claude hook payload needs `hook_event_name`. |
 | `claude.hook > rejects a payload whose session isn't the envelope's` | The payload's `session_id` must be the envelope's. |
 | `claude.hook > rejects a subagent id that contradicts the envelope's` | A payload's `agent_id` can't contradict the envelope's `subagentId`. |
@@ -315,10 +317,10 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `codex > reads a hook` | `codex.hook@1` extraction: type, turn (`turn_id`), call. |
 | `codex > reads a rollout line` | `codex.rollout@1` extraction: type, call from `payload.call_id`. |
 | `codex > accepts only valid native USD totals for the same Codex thread` | The usage event must match the session and contain a nonnegative safe integer in millionths of a dollar. |
-| `codex > reads thought's turn records: a prompt, then its answer` | `codex.turn@1`: `prompt-submitted`, then `prompt-answer` (by `parent_id`), turn from `submission_id`. |
+| `codex > reads Criteria's turn records: a prompt, then its answer` | `codex.turn@1`: `prompt-submitted`, then `prompt-answer` (by `parent_id`), turn from `submission_id`. |
 | `rejects a kind the agent has no source for` | `claude` + `turn` (no such source) is refused, saying so. |
 
-### Server e2e: `server/test/app.e2e-spec.ts` (real Postgres, as `thought_writer`)
+### Server e2e: `server/test/app.e2e-spec.ts` (real Postgres, as `criteria_writer`)
 
 | Test | Guarantees |
 |---|---|
@@ -327,7 +329,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `App (e2e) > refuses a malformed envelope with 400, saying where` | A malformed envelope: 400 naming the field. |
 | `App (e2e) > stores the valid events, the eval marker, and where the session stood in git, and reports the invalid one` | A batch with one invalid event stores the others with their extracted columns, creates the session with its earliest `captured_at`, stores the hook's `git` in `session_refs` and the eval marker in the session's `data.eval`, and reports the invalid one with its issue. |
 | `App (e2e) > stores a payload with U+0000 in it, replaced` | A tool output with a NUL character is stored (as U+FFFD) instead of failing the whole batch with a 500. |
-| `App (e2e) > stores nothing twice when thought retries` | Resending a batch stores nothing: `accepted: 0`, all `duplicates`. |
+| `App (e2e) > stores nothing twice when Criteria retries` | Resending a batch stores nothing: `accepted: 0`, all `duplicates`. |
 | `App (e2e) > refuses a body over 10 MB with 413` | A body over 10 MB: 413. |
 
 ### Server unit: `server/src/analysis/link.spec.ts` (sessions → attempts)
@@ -380,7 +382,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 |---|---|
 | `pickCategory > lets the neighbours above the threshold vote with their similarity` | Neighbours below the threshold don't vote; the category with the highest summed similarity wins. |
 | `pickCategory > picks nothing when no neighbour is similar enough` | No neighbour above the threshold → no advice. |
-| `adviceText > marks the advice, puts repo facts before questions, and caps it` | The text starts with `[thought]`, lists repo facts before intent questions, at most 8. |
+| `adviceText > marks the advice, puts repo facts before questions, and caps it` | The text starts with `[criteria]`, lists repo facts before intent questions, at most 8. |
 
 ### Server unit: `server/src/advise/advise.service.spec.ts` (the first-prompt path)
 
@@ -696,7 +698,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | Test | Guarantees |
 |---|---|
 | `Pipeline grouping (e2e) > rejects a missing token and an invalid body` | 401 without the ingest token; 400 for a bad repo or an unknown field |
-| `Pipeline grouping (e2e) > builds and stores the tree, the classifier and the names` | The endpoint stores groups, group_members, the category model and kind='task' embeddings, and answers the documented contract |
+| `Pipeline grouping (e2e) > builds and stores the tree, the classifier and the names` | The endpoint stores groups, group_members, the category model and task embeddings for this run's repository. Earlier test data does not affect the count. |
 | `Pipeline grouping (e2e) > rebuilds with the same node ids, a new version, and no new embeddings or names` | A second run keeps every node id, bumps version to 2, and calls neither the embedder nor Haiku |
 | `Pipeline grouping (e2e) > takes the split thresholds from the request` | minSplit in the body changes the tree (no split above the group size) |
 | `Pipeline grouping (e2e) > extracts friction, pattern and contrast insights onto the nodes` | After POST /v1/analysis/pipeline, nodes hold friction (fact and ask), pattern (playbook and done) and contrast (fact and done, 3 pairs) insights with node_id, evidence and evidence_count; the legacy insight stays active. The LLM words and keys each fact differently per call, so the insights only exist because facts and differences group by meaning (fake embeddings); the node's counters are returned. |
@@ -753,7 +755,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | Test | Guarantees |
 |---|---|
 | `Viewer (e2e) > shows the demo view: repos, replays with their sessions and evaluation, the player, features and insights` | `POST /v1/analysis/replays` needs the ingest token and replaces on re-upload; behind the UI session, the repo is listed and its replays come with their session and evaluation (hidden tests, tests run, judge); a run's session plays back as a timeline (401 without a session, 404 for an unknown one); features and insights answer; a bad repo is a 400. Owner photos require a known repository owner and an image response. |
-| `Viewer (e2e) > serves the page with a strict, nonce-based CSP` | `/ui` is HTML with `default-src 'none'` and a per-request script nonce that matches the page. Section paths load the workspace with the layers icon and indexing disabled. The bottom bar starts hidden and lists only Impact, Insights and Traces. Search and sign-out have accessible labels. Direct links to Features still work. The Engine and Groups pages and unknown API paths return 404. |
+| `Viewer (e2e) > serves the page with a strict, nonce-based CSP` | `/ui` is HTML with `default-src 'none'` and a per-request script nonce that matches the page. The title, metadata, sign-in screen and cost comparisons use Criteria. Section paths load the workspace with the layers icon and indexing disabled. The bottom bar starts hidden and lists only Impact, Insights and Traces. Search and sign-out have accessible labels. Direct links to Features still work. The Engine and Groups pages and unknown API paths return 404. |
 | `Viewer (e2e) > keeps the API closed without a session, and refuses a wrong password` | Sessions and owner photos require a cookie. A wrong password returns 401. A missing password returns 400. |
 | `Viewer (e2e) > signs in with the master password: an HttpOnly, SameSite=Strict cookie` | The right password sets a 12-hour session cookie with `HttpOnly` and `SameSite=Strict`. |
 | `Viewer (e2e) > remembers the viewer for 30 days when requested` | With `rememberMe: true`, the same cookie protections apply for 30 days and the API accepts the session. |
@@ -763,7 +765,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `Viewer (e2e) > signs out` | Sign-out clears the cookie. |
 | `Viewer (e2e) > serves the repo’s groups tree with its insights, and the impact of its replays` | `/ui/api/groups` and `/ui/api/impact` need the UI session (401) and a valid `owner/name` repo (400). Groups return one tree per category with the new-category alarm from `category_models.unsure_rate`, nodes nested by parent, no-fit attempts, and each node's active insights (kind, source, steps, evidence count, saving); insights without a node or inactive stay out; an unknown repo returns `[]`. Impact aggregates the uploaded replay runs per side, task and experiment: cost per success, median cost, hidden-test rate, tests-run rate, judge verdicts. The protected `/ui/api/impact/summary` reports each repository’s totals without prompts. |
 
-### Thought workspace
+### Criteria workspace
 
 | Test | Guarantees |
 |---|---|
@@ -775,9 +777,9 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `graph motion > stops replaced gestures and pending frames from a closed view` | A new gesture replaces the previous one. Navigation cancels pending draws. |
 | `graph motion > interrupts one moving mark without stopping its neighbors` | A drag can interrupt a node returning to its initial position while other nodes keep moving. |
 | `graph motion > finishes active and new gestures immediately when motion is reduced` | The system motion setting applies during a gesture and to the next gesture. |
-| `Thought workspace > links a shared trace once per feature and leaves unrelated traces unlinked` | A session can belong to several features. Only recorded links appear. |
-| `Thought workspace > finds branches and recent prompts and deduplicates archived traces` | Search includes linked sessions outside the recent list. |
-| `Thought workspace > requires branch evidence and includes both sides of a linked replay` | Feature analysis stays within one repository. Only the matching experiment and task enter a comparison. |
+| `Criteria workspace > links a shared trace once per feature and leaves unrelated traces unlinked` | A session can belong to several features. Only recorded links appear. |
+| `Criteria workspace > finds branches and recent prompts and deduplicates archived traces` | Search includes linked sessions outside the recent list. |
+| `Criteria workspace > requires branch evidence and includes both sides of a linked replay` | Feature analysis stays within one repository. Only the matching experiment and task enter a comparison. |
 | `Viewer (e2e) > opens a saved trace by ID only with a viewer session` | Access requires a cookie and a valid session ID. Unknown IDs return 404. |
 | `Session usage > deduplicates Codex responses and cumulative snapshots` | Repeated reports, cached tokens and reasoning do not inflate totals. |
 | `Session usage > counts cumulative Codex USD once and keeps zero distinct from missing` | Duplicate and out-of-order readings count once. Claude and Codex totals add together. Synthetic traces have no reported cost. |
@@ -798,10 +800,10 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `pricing > matches GPT-6 ids by exact id, dated suffix or provider prefix` | Dated and `openai/` ids work; unlisted versions, a bare `gpt-6.2` or a combined session string never borrow a neighbour's price. |
 | `Attempt data > attributes categories to their evidence` | Stored analysis takes precedence. Ambiguous evidence does not produce a category. |
 | `Attempt data > measures shared traces once and keeps synthetic costs` | Branch rows share the same trace readings. Repository totals count each trace once. Synthetic (sample) sessions keep their recorded cost so sample repos can be measured. |
-| `Thought workspace > keeps deep links and data requests under the active mount` | Both mounts open Impact, keep the selected organization or repository in links, and send API requests to their own root. |
-| `Thought workspace > fits the feature circles without overlap in wide and narrow maps` | Circle edges stay inside the map and clear of other circles at desktop and phone sizes. |
-| `Thought workspace > keeps earlier exchanges stable when a reply or a later turn arrives` | Turns stay in order. A live update changes only the exchanges with new content or activity. |
-| `Impact view > shows the cost change with Thought, lower or higher, and a dash without a baseline` | The change is relative to the cost without Thought. A zero baseline shows a dollar difference. Missing prices show a dash. |
+| `Criteria workspace > keeps deep links and data requests under the active mount` | Both mounts open Impact, keep the selected organization or repository in links, and send API requests to their own root. |
+| `Criteria workspace > fits the feature circles without overlap in wide and narrow maps` | Circle edges stay inside the map and clear of other circles at desktop and phone sizes. |
+| `Criteria workspace > keeps earlier exchanges stable when a reply or a later turn arrives` | Turns stay in order. A live update changes only the exchanges with new content or activity. |
+| `Impact view > shows the cost change with Criteria, lower or higher, and a dash without a baseline` | The change is relative to the cost without Criteria. A zero baseline shows a dollar difference. Missing prices show a dash. |
 | `Impact view > filters by the full organization name without mixing owners` | Only repositories with the selected owner appear. Similar names remain separate. |
 | `Impact view > ranks organizations by savings per success and opens their repository totals` | Each organization pools charges and successes across its repositories. Owners without replays remain visible. |
 | `Impact view > explains matched runs and uses the correct denominator for each rate` | Hover text uses matched task counts, attempts, successes and hidden tests. It distinguishes missing prices and missing tests from failed runs. |
@@ -817,17 +819,19 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `gofmt`, `go vet` | Go code is formatted and vetted. |
 | `release-snapshot` | Every release binary builds; the Linux archive's binary runs; `install.sh` and `install.ps1` parse. |
 | Migrations twice | Every migration applies on an empty database, and applying again changes nothing (each deploy re-runs them). |
-| `deploy/smoke.sh` | The fifteen tables exist, the `default` workspace is there, `events.data` is lz4; `thought_writer` appends and a retry is a no-op, but it can't update, delete or create a workspace; pgvector is installed; the writer can update and delete derived tables, and a cosine search returns the nearest vector; the migrations are recorded. |
+| `deploy/smoke.sh` | The expected tables exist, the `default` workspace is there, `events.data` is lz4; `criteria_reader` has read-only access, `criteria_writer` appends and a retry is a no-op, but it can't update, delete or create a workspace; pgvector is installed; the writer can update and delete derived tables, and a cosine search returns the nearest vector; the migrations are recorded. |
 | `npm run lint`, `npm run build` | The server lints and compiles. |
 | `deploy/apply.sh` | An isolated runner builds the API, migrates an empty Postgres database and serves Criteria through Nginx. Both environment files stay intact. Session data requires sign-in. |
 
 ## Checks run by hand
 
 Real agents, real servers: not in CI. Record each run here (newest first),
-and add it to the PR's test plan.
+and add it to the PR's test plan. Earlier reports use the current command,
+path and variable names.
 
 | Date | What | How | Versions | Result |
 |---|---|---|---|---|
+| 2026-12-13 | Criteria rename | Tested a fresh Compose stack and a separate database with an installation, a session and an event. Ran the schema step twice. Tested both CLI builds with temporary homes. Checked both workspace paths at 320, 390 and 1280 px. | Go 1.27.5, Node 24, PostgreSQL 18.7, Chromium 148 | The original event, logins and grants survived. Both clients sent Claude and Codex events once. The API rejected an extra version field. Sign-in, navigation, refresh, cookie paths and sign-out passed on both paths. |
 | 2026-12-13 | Three workspace tabs | Checked Impact, Insights and Traces at 58 widths. Checked keyboard navigation, direct Features links, active tabs, search and sign-out. | Playwright 1.60, axe-core 4.14, Node 26 | All 348 layout checks and 48 screen and route combinations passed. Five accessibility scans found no violations. |
 | 2026-12-13 | Impact metric explanations | Used sample data to check hover, keyboard focus, Escape, touch, navigation and tooltip placement at five sizes from 320 to 1280 px. Checked light and dark themes. | Playwright 1.60, axe-core 4.14, Node 26 | All 108 interaction checks passed. Two accessibility scans found no violations. |
 | 2026-12-13 | Floating navigation | Checked both workspace paths at 58 widths from 320 to 1920 px. Checked scrolling, feature and trace controls, active links, keyboard search, sign-out retry and the sign-in screen with local sample data. | Playwright 1.60, axe-core 4.14, Node 26 | All 348 layout checks and 48 additional page and screen size combinations passed, including landscape layouts. Five accessibility scans found no violations. |
@@ -839,19 +843,19 @@ and add it to the PR's test plan.
 | 2026-12-13 | Feature map, menus and direct links | Used 42 sample features at nine widths from 320 to 1440 px. Checked both themes, reduced motion, keyboard menus, synced highlighting, trace expansion, zoom, drag and fit. Tested reload, Back, Forward, and the tab icon. Verified both mounts using a separate test database and proxy. | Chromium 148 and 158, Node 24, PostgreSQL 18 | 93 unit tests and 24 end-to-end tests passed. Both live addresses returned the tested HTML for Features, Traces, Insights, Attempts, Replays, and Launched. Protected API requests required sign-in. |
 | 2026-12-13 | Insights, GitHub photos and replays | Used sample records on both routes at nine widths from 320 to 1360 px. Tested category filters, source expansion, keyboard navigation in the repository menu, shared playback, seeking, switching runs, no cost data, both themes and reduced motion. Checked both owner photos in the release container and ran the API tests with an isolated database. | Chromium 148 and 158, Node 24, PostgreSQL 18 | All 91 unit tests and 24 end-to-end tests passed. Both live pages matched the tested build. The API required a session for all data and photos on both routes. |
 | 2026-12-13 | Attempt metrics and navigation | Compared provider readings in a read-only transaction. Tested sorting, filters, disclosures, trace links and the feature view at nine widths from 320 to 1360 px with anonymized session identifiers. Ran the server tests on an isolated database. | PostgreSQL 18, Node 24, Chromium 148 and 158 | All 91 unit tests and 24 end-to-end tests passed. Both live pages matched the bundle and rejected unauthenticated API calls. All 22 measured traces returned tokens and cost. The 30 synthetic traces returned neither. All 28 attempts had a category and source. |
-| 2026-12-13 | Integrated Thought workspace | Used sample data at 320, 390, 768, 1024 and 1360 px. Tested feature and trace links, archived sessions, sign-in expiry, search, turn activity, attempts, replay comparisons, board and contributor views. Ran all 24 server end-to-end tests on a separate PostgreSQL database and tested both routes through isolated containers. | Chromium 148 and 158, Node 24, PostgreSQL 18 | Both themes passed. Both live pages matched the tested HTML after nonce normalization. Both sign-in screens loaded and protected routes returned 401 without a session. The API and proxy passed health checks. |
-| 2026-12-13 | Thought viewer | Tested sign-in errors, keyboard search, session switching, live refresh, JSON, repository views and replay controls with sample data at 320, 390, 768, 1024 and 1360 px. Checked the deployed page and session guard without signing in. | Node 26, Chromium 148 and 158 | Both themes passed. Focus and open events survived refresh. The live page matched the tested build. The API passed its health check and returned 401 for unauthenticated session requests. |
-| 2026-12-13 | Test server moved to pgvector and migrated | `pg_dump` backup in `/opt/thought/backups`; rsync of this branch's `server/` and `deploy/` as `deploy`; `pull db`, `up --wait db` (same volume), `run migrate`, `up --wait api`; `deploy/smoke.sh` in the container over the local socket | `pgvector/pgvector:pg18` (pgvector 1.0.0), server at this PR | 5 migrations applied; 277 events, 10 sessions, 3 installations before and after; smoke passed (10 tables, pgvector, derived tables writable, cosine search); health 200; `/v1/advise` 404 as expected until the server side exists |
-| 2026-12-13 | Claude reads the advice from UserPromptSubmit | `thought` built from this branch, a local fake server answering `/v1/advise` with a made-up fact; `claude -p --settings` with only the `UserPromptSubmit` hook, temp `THOUGHT_HOME`; asked for the fact, then the same with `THOUGHT_ADVISE=0` | 2.1.326 (Claude Code), thought at the prompt-hook PR | with advice: answered the injected fact; without: "UNKNOWN" and the server got no advise call; one advise request with installation, session, cwd and prompt; no errors in `errors.log` |
+| 2026-12-13 | Integrated Criteria workspace | Used sample data at 320, 390, 768, 1024 and 1360 px. Tested feature and trace links, archived sessions, sign-in expiry, search, turn activity, attempts, replay comparisons, board and contributor views. Ran all 24 server end-to-end tests on a separate PostgreSQL database and tested both routes through isolated containers. | Chromium 148 and 158, Node 24, PostgreSQL 18 | Both themes passed. Both live pages matched the tested HTML after nonce normalization. Both sign-in screens loaded and protected routes returned 401 without a session. The API and proxy passed health checks. |
+| 2026-12-13 | Criteria viewer | Tested sign-in errors, keyboard search, session switching, live refresh, JSON, repository views and replay controls with sample data at 320, 390, 768, 1024 and 1360 px. Checked the deployed page and session guard without signing in. | Node 26, Chromium 148 and 158 | Both themes passed. Focus and open events survived refresh. The live page matched the tested build. The API passed its health check and returned 401 for unauthenticated session requests. |
+| 2026-12-13 | Test server moved to pgvector and migrated | `pg_dump` backup in `/opt/criteria/backups`; rsync of this branch's `server/` and `deploy/` as `deploy`; `pull db`, `up --wait db` (same volume), `run migrate`, `up --wait api`; `deploy/smoke.sh` in the container over the local socket | `pgvector/pgvector:pg18` (pgvector 1.0.0), server at this PR | 5 migrations applied; 277 events, 10 sessions, 3 installations before and after; smoke passed (10 tables, pgvector, derived tables writable, cosine search); health 200; `/v1/advise` 404 as expected until the server side exists |
+| 2026-12-13 | Claude reads the advice from UserPromptSubmit | `criteria` built from this branch, a local fake server answering `/v1/advise` with a made-up fact; `claude -p --settings` with only the `UserPromptSubmit` hook, temp `CRITERIA_HOME`; asked for the fact, then the same with `CRITERIA_ADVISE=0` | 2.1.326 (Claude Code), criteria at the prompt-hook PR | with advice: answered the injected fact; without: "UNKNOWN" and the server got no advise call; one advise request with installation, session, cwd and prompt; no errors in `errors.log` |
 | 2026-12-13 | Conversation reply filtering | Replayed nine test-server sessions from two Macs through the built viewer summary and browser filter, using read-only database access | PR #12 | All 209 events remained available. The Claude session showed three replies from five records. Two Codex sessions each showed two replies from four records. Two Stop-only sessions showed one reply each. Four sessions had no replies. |
 | 2026-12-13 | Trace viewer on the test server, over the internet | deployed with the README's steps (password generated on the server, only its hash in `.env`); `curl` from a laptop: the page, the API without a session, a wrong and the right password, the session list, one session's events | server at the viewer PR | page 200 with its CSP; API 401 without a session; wrong password 401; sign-in 204 with the cookie; 3 sessions listed (2 Codex, 1 Claude with a subagent); the Claude session's 101 events, 16 in the conversation view (prompt, tool calls, results, reasoning, the subagent's lane) |
-| 2026-12-13 | Codex sends real sessions to the test server | On a developer's Mac: `thought install --agent codex --server http://189.12.111.83:3000` (Claude untouched, checked by hash); the user trusted the hooks in Codex's `/hooks`; two `codex exec` runs (read a file; read two files and try a subagent); the server's database queried as `thought_reader` | codex-cli 0.174.0-alpha.17 (ChatGPT app), thought at #8 + the turn fix | both runs answered right; every hook "Completed"; the spool emptied itself, no errors; 80 events, seq 1–80, none missing or repeated, 2 sessions, `codex.hook` + `codex.rollout` + `codex.turn` (prompt and answer); rollout lines with a turn 9/25 before the fix, 34/35 after (the one left is `session_meta`, before any turn). Codex didn't spawn a subagent: `codex exec` has delegation off |
-| 2026-12-13 | Reinstalling thought for Codex | `thought install --agent codex --server …` run twice, the second without a token | thought at #8 | first try failed without a token (fixed in #9); after the fix: `hooks.json` identical (11 events, 11 handlers), `config.json` unchanged, `~/.claude/settings.json` untouched |
-| 2026-12-13 | thought sends a real session to the test server | `thought install --server http://189.12.111.83:3000` (token from `THOUGHT_TOKEN`) in a temp HOME; `claude -p` with one subagent through those hooks; then the server's database queried as `thought_reader` | Claude Code 2.1.326, thought at the client PR, server at #6 | the spool emptied itself (background `thought flush`), no errors; 101 events on the server, seq 1–101, none missing or repeated; one session, the subagent's 4 hooks and 28 transcript lines; `turn_id` on every line after the first prompt |
+| 2026-12-13 | Codex sends real sessions to the test server | On a developer's Mac: `criteria install --agent codex --server http://189.12.111.83:3000` (Claude untouched, checked by hash); the user trusted the hooks in Codex's `/hooks`; two `codex exec` runs (read a file; read two files and try a subagent); the server's database queried as `criteria_reader` | codex-cli 0.174.0-alpha.17 (ChatGPT app), criteria at #8 + the turn fix | both runs answered right; every hook "Completed"; the spool emptied itself, no errors; 80 events, seq 1–80, none missing or repeated, 2 sessions, `codex.hook` + `codex.rollout` + `codex.turn` (prompt and answer); rollout lines with a turn 9/25 before the fix, 34/35 after (the one left is `session_meta`, before any turn). Codex didn't spawn a subagent: `codex exec` has delegation off |
+| 2026-12-13 | Reinstalling criteria for Codex | `criteria install --agent codex --server …` run twice, the second without a token | criteria at #8 | first try failed without a token (fixed in #9); after the fix: `hooks.json` identical (11 events, 11 handlers), `config.json` unchanged, `~/.claude/settings.json` untouched |
+| 2026-12-13 | Criteria sends a real session to the test server | `criteria install --server http://189.12.111.83:3000` (token from `CRITERIA_TOKEN`) in a temp HOME; `claude -p` with one subagent through those hooks; then the server's database queried as `criteria_reader` | Claude Code 2.1.326, criteria at the client PR, server at #6 | the spool emptied itself (background `criteria flush`), no errors; 101 events on the server, seq 1–101, none missing or repeated; one session, the subagent's 4 hooks and 28 transcript lines; `turn_id` on every line after the first prompt |
 | 2026-12-13 | Ingest API on the test server, over the internet | `curl` from a laptop to `POST /v1/events`: health, no token, a batch with one invalid event, the same batch again; Postgres port probed from outside; test rows deleted after | server at #6 | health ok; 401; `accepted 1`, one rejected with its issue; retry `duplicates 1`; 5432 closed |
 | 2026-12-13 | API container locally | `docker compose up api` + `curl`: health, 401, 400, accepted, retry; container logs checked for request bodies | server at #6 | all as expected; no bodies in logs |
 | 2026-12-13 | Database on the test server | rsync as `deploy`, `up --wait db`, `run migrate`, `deploy/smoke.sh` in the container; 5432 probed from outside | Postgres 18, server at #5 | smoke passed; 5432 bound to 127.0.0.1, closed from outside |
-| 2026-12-13 | Background subagent captured | `claude -p` with thought's hooks (`--settings`, temp `THOUGHT_HOME`): one subagent with `run_in_background: true` | Claude Code 2.1.326 | every line of both transcripts stored once; Agent call answers `async_launched` + `agentId`; the result comes back as a `UserPromptSubmit` holding a `<task-notification>`; `SubagentStop` after the main `Stop` |
+| 2026-12-13 | Background subagent captured | `claude -p` with Criteria's hooks (`--settings`, temp `CRITERIA_HOME`): one subagent with `run_in_background: true` | Claude Code 2.1.326 | every line of both transcripts stored once; Agent call answers `async_launched` + `agentId`; the result comes back as a `UserPromptSubmit` holding a `<task-notification>`; `SubagentStop` after the main `Stop` |
 | 2026-12-13 | Nested subagents captured | `claude -p`: a subagent that launches another | Claude Code 2.1.326 | every line of three transcripts stored once; the tree comes from the Agent call's hooks (`agent_id` of the caller, `tool_response.agentId` of the child) |
 | 2026-12-13 | Parallel subagents captured | `claude -p`: two subagents in parallel | Claude Code 2.1.326 | 47 + 28 + 29 lines stored once; subagent hooks carry `agent_id`; reasoning summaries present |
 
@@ -859,24 +863,24 @@ How to repeat the subagent runs (they cost about US$0.25 each):
 
 ```sh
 make build
-H=$(mktemp -d) && mkdir -p "$H/home" "$H/thought" "$H/work"
-env -i HOME="$H/home" PATH=/usr/bin:/bin ./bin/thought install --thinking-summaries
+H=$(mktemp -d) && mkdir -p "$H/home" "$H/criteria" "$H/work"
+env -i HOME="$H/home" PATH=/usr/bin:/bin ./bin/criteria install --thinking-summaries
 python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); json.dump({"hooks": s["hooks"]}, open(sys.argv[2], "w"))' \
   "$H/home/.claude/settings.json" "$H/settings.json"
 cd "$H/work" && printf 'alpha: 3\nbeta: 7\n' > numbers.txt
-THOUGHT_HOME="$H/thought" claude -p --settings "$H/settings.json" --thinking-display summarized \
+CRITERIA_HOME="$H/criteria" claude -p --settings "$H/settings.json" --thinking-display summarized \
   --allowedTools "Read Glob Grep Agent" "<a prompt that launches the subagents>"
-# then compare $H/thought/events.jsonl with ~/.claude/projects/*/<session>.jsonl and its subagents/
+# then compare $H/criteria/events.jsonl with ~/.claude/projects/*/<session>.jsonl and its subagents/
 ```
 
 ## Not tested yet
 
 | Gap | Why it matters |
 |---|---|
-| Codex's Go code (`internal/agent/codex`: install, inventory, context) has no unit tests, and Codex has never run for real against thought | Codex support rests on its docs and one synthetic test |
+| Codex's Go code (`internal/agent/codex`: install, inventory, context) has no unit tests, and Codex has never run for real against criteria | Codex support rests on its docs and one synthetic test |
 | `internal/agent/hooks` (shared hooks-file editing) has no tests of its own | Covered only through the Claude tests |
 | PR #2's end-to-end suite (`e2e/`: the built binary in a fake HOME, parallel hooks, installers on several OSes) isn't ported | Agreed to port it onto `main` (see AGENTS.md) |
 | Codex subagents | `codex exec` doesn't delegate; needs an interactive session that spawns one |
-| How long Codex waits on thought's hooks | Codex runs every hook synchronously; the detached sender keeps them short, but no one has measured it |
+| How long Codex waits on Criteria's hooks | Codex runs every hook synchronously; the detached sender keeps them short, but no one has measured it |
 | Ephemeral machines (CI runners, sandboxes) | The sender runs detached after each hook; a machine destroyed right after the last one may lose the unsent tail (see storage-design.md) |
 | Interactive Claude Code sessions, `/clear`, `claude -p` launched from Bash | See the open issues in [storage-design.md](storage-design.md) |

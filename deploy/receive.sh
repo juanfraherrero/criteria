@@ -8,19 +8,20 @@ if [[ $request != check && ! $request =~ ^[0-9a-f]{40}$ ]]; then
   exit 1
 fi
 
-app=/opt/thought
-proxy=/opt/thought-criteria-live
+app=/opt/criteria
+proxy=/opt/criteria-proxy
 exec 9<"$app"
 flock -w 60 9
 IFS= read -r token
 exec </dev/null
 [[ $token =~ ^[A-Za-z0-9_.-]+$ ]]
 
+# Pin the repository ID so a name change cannot redirect deployments.
 # The job token is valid only during this run. Keep it out of files and argv.
 github() {
   printf 'Authorization: Bearer %s\n' "$token" |
     curl -qfsSL --proto '=https' --max-time 90 --header @- \
-      "https://api.github.com/repos/juanfraherrero/thought/$1"
+      "https://api.github.com/repositories/1495213896/$1"
 }
 
 sha=$(github git/ref/heads/main | jq -er '.object.sha')

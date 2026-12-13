@@ -44,7 +44,7 @@ export interface AdviceInsight {
 
 export const MAX_INSIGHTS = 8;
 
-// Repo facts first, then what to ask; marked [thought] so neither the agent
+// Repo facts first, then what to ask; marked [criteria] so neither the agent
 // nor the analysis confuses it with what the developer wrote.
 export function adviceText(
   category: string,
@@ -55,7 +55,7 @@ export function adviceText(
     ...insights.filter((i) => i.kind !== 'repo'),
   ].slice(0, MAX_INSIGHTS);
   return [
-    `[thought] What earlier ${category} tasks in this repository taught (from recorded sessions; verify if something looks off):`,
+    `[criteria] What earlier ${category} tasks in this repository taught (from recorded sessions; verify if something looks off):`,
     ...ordered.map((i) => `- ${i.text}`),
   ].join('\n');
 }

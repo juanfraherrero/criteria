@@ -1,5 +1,7 @@
 /bin/
 /dist/
 /.codex/hooks.json
-/.codex/hooks.json.thought-backup-*
+/.codex/hooks.json.*-backup-*
+/.claude/settings.json.*-backup-*
 /deploy/.env
+/deploy/criteria/.env

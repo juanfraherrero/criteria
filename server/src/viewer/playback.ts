@@ -1,5 +1,5 @@
 // One session as a timeline to replay in the viewer's side-by-side player:
-// what the developer asked, the advice thought injected, each tool call and
+// what the developer asked, the advice Criteria injected, each tool call and
 // its result, the agent's text, with the time since the session started and
 // the running token count. Pure: Claude transcript lines in, lines out.
 
@@ -99,7 +99,8 @@ export function playback(events: DigestEvent[]): Playback {
       const a = obj(line.attachment);
       if (a.type !== 'hook_additional_context') continue;
       const content = Array.isArray(a.content) ? a.content.map(str) : [];
-      const advice = content.filter((c) => c.startsWith('[thought]'));
+      // The event log is immutable. Show the original text of recorded advice.
+      const advice = content.filter((c) => /^\[(criteria|thought)\]/.test(c));
       if (advice.length) push('advice', advice.join('\n'));
       continue;
     }

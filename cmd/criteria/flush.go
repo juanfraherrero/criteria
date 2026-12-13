@@ -10,17 +10,17 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/Joaco-gavernet/thought/internal/agent/codex"
-	"github.com/Joaco-gavernet/thought/internal/config"
-	"github.com/Joaco-gavernet/thought/internal/event"
-	"github.com/Joaco-gavernet/thought/internal/sender"
-	"github.com/Joaco-gavernet/thought/internal/store"
+	"github.com/juanfraherrero/criteria/internal/agent/codex"
+	"github.com/juanfraherrero/criteria/internal/config"
+	"github.com/juanfraherrero/criteria/internal/event"
+	"github.com/juanfraherrero/criteria/internal/sender"
+	"github.com/juanfraherrero/criteria/internal/store"
 )
 
 // startSending leaves both cost collection and delivery to a detached process.
 func startSending(home string, rec event.Record) {
 	// A running sender cannot collect this thread's cost. Collect it even
-	// when Thought only records locally, before taking the sender lock.
+	// when Criteria only records locally, before taking the sender lock.
 	if rec.Agent == "codex" && rec.SessionID != "" && rec.AgentID == "" &&
 		(rec.Event == "Stop" || rec.Event == "SessionEnd") && codex.HasAppServer() {
 		logError(home, spawnFlush(rec.SessionID))
@@ -40,7 +40,7 @@ func startSending(home string, rec event.Record) {
 	logError(home, spawnFlush(""))
 }
 
-// spawnFlush starts `thought flush --quiet` in the background. A variable so
+// spawnFlush starts `criteria flush --quiet` in the background. A variable so
 // tests can see it called without starting processes.
 var spawnFlush = func(thread string) error {
 	exe, err := os.Executable()
@@ -96,7 +96,7 @@ func runFlush(args []string, out io.Writer) error {
 		return nil
 	}
 	if errors.Is(err, sender.ErrBusy) {
-		fmt.Fprintln(out, "another thought flush is running; it sends these records too")
+		fmt.Fprintln(out, "another criteria flush is running; it sends these records too")
 		return nil
 	}
 	fmt.Fprintf(out, "sent %d batches to %s: %d stored, %d already there, %d rejected, %d skipped\n",
@@ -105,7 +105,7 @@ func runFlush(args []string, out io.Writer) error {
 		fmt.Fprintf(out, "details in %s\n", filepath.Join(h, errorsLog))
 	}
 	if res.Pending {
-		fmt.Fprintln(out, "more is waiting: run thought flush again")
+		fmt.Fprintln(out, "more is waiting: run criteria flush again")
 	}
 	return err
 }

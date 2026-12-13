@@ -96,7 +96,7 @@ export class ViewerService {
     }));
   }
 
-  // A session's events after a seq, in the order thought sent them: the page
+  // A session's events after a seq, in the order Criteria sent them: the page
   // polls with the last seq it has and gets only what's new.
   async events(
     sessionId: string,

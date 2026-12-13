@@ -2,17 +2,33 @@ package main
 
 import (
 	"io"
+	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/Joaco-gavernet/thought/internal/config"
+	"github.com/juanfraherrero/criteria/internal/config"
 )
+
+func TestCriteriaHome(t *testing.T) {
+	user := t.TempDir()
+	t.Setenv("HOME", user)
+	t.Setenv("USERPROFILE", user)
+	t.Setenv("CRITERIA_HOME", "")
+	if got, err := home(); err != nil || got != filepath.Join(user, ".criteria") {
+		t.Fatalf("default home: %q, %v", got, err)
+	}
+	custom := t.TempDir()
+	t.Setenv("CRITERIA_HOME", custom)
+	if got, err := home(); err != nil || got != custom {
+		t.Fatalf("custom home: %q, %v", got, err)
+	}
+}
 
 func TestReinstallKeepsTheSavedToken(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("THOUGHT_HOME", home)
-	t.Setenv("THOUGHT_TOKEN", "")
-	t.Setenv("THOUGHT_SERVER", "")
+	t.Setenv("CRITERIA_HOME", home)
+	t.Setenv("CRITERIA_TOKEN", "")
+	t.Setenv("CRITERIA_SERVER", "")
 	token := strings.Repeat("t", 32)
 	// 127.0.0.1:1 refuses connections: install warns and still saves.
 	if err := saveServer(io.Discard, "http://127.0.0.1:1", token); err != nil {
@@ -26,7 +42,7 @@ func TestReinstallKeepsTheSavedToken(t *testing.T) {
 		t.Fatalf("token after reinstall %q, %v; want the saved one", c.Token, err)
 	}
 	// A first install without any token is still refused.
-	t.Setenv("THOUGHT_HOME", t.TempDir())
+	t.Setenv("CRITERIA_HOME", t.TempDir())
 	if err := saveServer(io.Discard, "http://127.0.0.1:1", ""); err == nil {
 		t.Fatal("first install without a token: want an error")
 	}

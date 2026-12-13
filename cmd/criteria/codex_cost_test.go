@@ -11,16 +11,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Joaco-gavernet/thought/internal/event"
 	"github.com/gorilla/websocket"
+	"github.com/juanfraherrero/criteria/internal/event"
 )
 
 func TestCodexThreadCost(t *testing.T) {
 	// Keep the Unix socket path short even under a long temporary directory.
 	t.Chdir(t.TempDir())
 	t.Setenv("CODEX_HOME", ".")
-	t.Setenv("THOUGHT_SERVER", "")
-	t.Setenv("THOUGHT_TOKEN", "")
+	t.Setenv("CRITERIA_SERVER", "")
+	t.Setenv("CRITERIA_TOKEN", "")
 	if err := os.Mkdir("app-server-control", 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +39,7 @@ func TestCodexThreadCost(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home := t.TempDir()
-			t.Setenv("THOUGHT_HOME", home)
+			t.Setenv("CRITERIA_HOME", home)
 			listener, err := net.Listen("unix", "app-server-control/app-server-control.sock")
 			if err != nil {
 				t.Fatal(err)

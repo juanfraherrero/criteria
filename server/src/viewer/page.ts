@@ -15,7 +15,7 @@ const favicon = encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><style>path{fill:#171717}@media(prefers-color-scheme:dark){path{fill:#fafafa}}</style><path d="${layers}"/></svg>`,
 );
 const description =
-  'Compare cost per successful task with and without Thought, then inspect the replays, features and traces.';
+  'Compare cost per successful task with and without Criteria, then inspect the replays, features and traces.';
 
 export function page(nonce: string): string {
   styles ??= asset('workspace.css');
@@ -29,21 +29,21 @@ export function page(nonce: string): string {
     <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">
     <meta name="color-scheme" content="light dark">
     <link rel="icon" type="image/svg+xml" sizes="any" href="data:image/svg+xml,${favicon}">
-    <meta name="application-name" content="Thought">
+    <meta name="application-name" content="Criteria">
     <meta name="description" content="${description}">
     <meta name="robots" content="noindex, nofollow, noarchive">
     <meta name="referrer" content="no-referrer">
     <meta property="og:type" content="website">
-    <meta property="og:site_name" content="Thought">
-    <meta property="og:title" content="Thought">
+    <meta property="og:site_name" content="Criteria">
+    <meta property="og:title" content="Criteria">
     <meta property="og:description" content="${description}">
-    <meta name="apple-mobile-web-app-title" content="Thought">
+    <meta name="apple-mobile-web-app-title" content="Criteria">
     <style nonce="${nonce}">${styles}</style>
-    <title>Impact · Thought</title>
+    <title>Impact · Criteria</title>
   </head>
   <body>
     <footer id="dock" hidden>
-      <a class="brand" data-page="impact" aria-label="Thought home" title="Thought home">
+      <a class="brand" data-page="impact" aria-label="Criteria home" title="Criteria home">
         <svg class="brand-mark" width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${layers}"/></svg>
       </a>
       <nav aria-label="Workspace">

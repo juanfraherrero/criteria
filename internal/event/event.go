@@ -1,9 +1,9 @@
 // Package event turns what a coding agent sends a hook into a Record, the one
-// shape thought stores for hooks, transcript lines, turn records and usage.
+// shape Criteria stores for hooks, transcript lines, turn records and usage.
 package event
 
 import (
-	"github.com/Joaco-gavernet/thought/internal/gitref"
+	"github.com/juanfraherrero/criteria/internal/gitref"
 
 	"encoding/json"
 	"errors"
@@ -20,16 +20,16 @@ const (
 )
 
 // Eval says this session replays session Of, with ("with") or without
-// ("without") thought's advice.
+// ("without") Criteria's advice.
 type Eval struct {
 	Of   string `json:"of"`
 	Side string `json:"side"`
 }
 
-// EvalFromEnv reads THOUGHT_EVAL_OF and THOUGHT_EVAL_SIDE: nil unless both are
+// EvalFromEnv reads CRITERIA_EVAL_OF and CRITERIA_EVAL_SIDE: nil unless both are
 // set and the side is with or without.
 func EvalFromEnv() *Eval {
-	of, side := strings.TrimSpace(os.Getenv("THOUGHT_EVAL_OF")), strings.TrimSpace(os.Getenv("THOUGHT_EVAL_SIDE"))
+	of, side := strings.TrimSpace(os.Getenv("CRITERIA_EVAL_OF")), strings.TrimSpace(os.Getenv("CRITERIA_EVAL_SIDE"))
 	if of == "" || (side != "with" && side != "without") {
 		return nil
 	}
@@ -62,7 +62,7 @@ type Record struct {
 	// UserPromptSubmit only): how the server links sessions to pull requests.
 	Git *gitref.Ref `json:"git,omitempty"`
 	// Eval marks a session replayed for an evaluation (SessionStart and
-	// UserPromptSubmit only, from THOUGHT_EVAL_OF and THOUGHT_EVAL_SIDE).
+	// UserPromptSubmit only, from CRITERIA_EVAL_OF and CRITERIA_EVAL_SIDE).
 	Eval *Eval `json:"eval,omitempty"`
 
 	// Payload is the original hook JSON, a turn record or a usage snapshot.

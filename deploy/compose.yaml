@@ -1,8 +1,8 @@
-# Postgres for thought, and the job that migrates it. See deploy/README.md.
+# Postgres for Criteria, and the job that migrates it. See deploy/README.md.
 #   docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --build --wait db
 #   docker compose -f deploy/compose.yaml --env-file deploy/.env run --rm --build migrate
 #   docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --wait api
-name: thought
+name: criteria
 
 services:
   db:
@@ -10,47 +10,47 @@ services:
     image: pgvector/pgvector:pg18
     restart: unless-stopped
     environment:
-      POSTGRES_DB: thought
-      POSTGRES_USER: thought_admin
-      POSTGRES_PASSWORD: ${THOUGHT_ADMIN_PASSWORD:?set it in deploy/.env}
-      THOUGHT_WRITER_PASSWORD: ${THOUGHT_WRITER_PASSWORD:?set it in deploy/.env}
-      THOUGHT_READER_PASSWORD: ${THOUGHT_READER_PASSWORD:?set it in deploy/.env}
+      POSTGRES_DB: criteria
+      POSTGRES_USER: criteria_admin
+      POSTGRES_PASSWORD: ${CRITERIA_ADMIN_PASSWORD:?set it in deploy/.env}
+      CRITERIA_WRITER_PASSWORD: ${CRITERIA_WRITER_PASSWORD:?set it in deploy/.env}
+      CRITERIA_READER_PASSWORD: ${CRITERIA_READER_PASSWORD:?set it in deploy/.env}
     volumes:
       - pgdata:/var/lib/postgresql
       - ./initdb:/docker-entrypoint-initdb.d:ro
     # Only this machine reaches it. From elsewhere, an SSH tunnel:
     #   ssh -N -L 5432:127.0.0.1:5432 <server>
     ports:
-      - "127.0.0.1:${THOUGHT_DB_PORT:-5432}:5432"
+      - "127.0.0.1:${CRITERIA_DB_PORT:-5432}:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U thought_admin -d thought"]
+      test: ["CMD-SHELL", "pg_isready -U criteria_admin -d criteria"]
       interval: 5s
       timeout: 3s
       retries: 20
 
-  # The ingest API (server/), connected as thought_writer. Listens on
-  # THOUGHT_API_BIND:THOUGHT_API_PORT (127.0.0.1:3000 unless .env says otherwise).
+  # The ingest API (server/), connected as criteria_writer. Listens on
+  # CRITERIA_API_BIND:CRITERIA_API_PORT (127.0.0.1:3000 unless .env says otherwise).
   api:
     build: ../server
-    image: thought-server:local
+    image: criteria-server:local
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgres://thought_writer:${THOUGHT_WRITER_PASSWORD}@db:5432/thought
-      INGEST_TOKEN: ${THOUGHT_INGEST_TOKEN:?set it in deploy/.env}
+      DATABASE_URL: postgres://criteria_writer:${CRITERIA_WRITER_PASSWORD}@db:5432/criteria
+      INGEST_TOKEN: ${CRITERIA_INGEST_TOKEN:?set it in deploy/.env}
       # The trace viewer at /ui: off unless both are set (deploy/README.md).
-      UI_PASSWORD_HASH: ${THOUGHT_UI_PASSWORD_HASH:-}
-      UI_SESSION_SECRET: ${THOUGHT_UI_SESSION_SECRET:-}
+      UI_PASSWORD_HASH: ${CRITERIA_UI_PASSWORD_HASH:-}
+      UI_SESSION_SECRET: ${CRITERIA_UI_SESSION_SECRET:-}
       # Analysis: optional, each feature that needs one says so (deploy/README.md).
-      ANTHROPIC_API_KEY: ${THOUGHT_ANTHROPIC_API_KEY:-}
-      VOYAGE_API_KEY: ${THOUGHT_VOYAGE_API_KEY:-}
-      GITHUB_TOKEN: ${THOUGHT_GITHUB_TOKEN:-}
-      GITHUB_OWNER_TOKENS: ${THOUGHT_GITHUB_OWNER_TOKENS:-}
-      ADVISE_MIN_SIMILARITY: ${THOUGHT_ADVISE_MIN_SIMILARITY:-0.35}
-      ADVISE_FIT_STRONG: ${THOUGHT_ADVISE_FIT_STRONG:-}
-      ADVISE_FIT_WEAK: ${THOUGHT_ADVISE_FIT_WEAK:-}
+      ANTHROPIC_API_KEY: ${CRITERIA_ANTHROPIC_API_KEY:-}
+      VOYAGE_API_KEY: ${CRITERIA_VOYAGE_API_KEY:-}
+      GITHUB_TOKEN: ${CRITERIA_GITHUB_TOKEN:-}
+      GITHUB_OWNER_TOKENS: ${CRITERIA_GITHUB_OWNER_TOKENS:-}
+      ADVISE_MIN_SIMILARITY: ${CRITERIA_ADVISE_MIN_SIMILARITY:-0.35}
+      ADVISE_FIT_STRONG: ${CRITERIA_ADVISE_FIT_STRONG:-}
+      ADVISE_FIT_WEAK: ${CRITERIA_ADVISE_FIT_WEAK:-}
       PORT: "3000"
     ports:
-      - "${THOUGHT_API_BIND:-127.0.0.1}:${THOUGHT_API_PORT:-3000}:3000"
+      - "${CRITERIA_API_BIND:-127.0.0.1}:${CRITERIA_API_PORT:-3000}:3000"
     depends_on:
       db:
         condition: service_healthy
@@ -63,11 +63,11 @@ services:
   # Applies pending migrations as the owner, then exits. Not started by `up`.
   migrate:
     build: ../server
-    image: thought-server:local
+    image: criteria-server:local
     profiles: [tools]
     command: ["npm", "run", "db:migrate"]
     environment:
-      MIGRATE_DATABASE_URL: postgres://thought_admin:${THOUGHT_ADMIN_PASSWORD}@db:5432/thought
+      MIGRATE_DATABASE_URL: postgres://criteria_admin:${CRITERIA_ADMIN_PASSWORD}@db:5432/criteria
     depends_on:
       db:
         condition: service_healthy

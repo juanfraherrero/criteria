@@ -1,7 +1,7 @@
 .PHONY: build test install
 
 build:
-	go build -o bin/thought ./cmd/thought
+	go build -o bin/criteria ./cmd/criteria
 
 test:
 	test -z "$$(gofmt -l .)"
@@ -12,5 +12,5 @@ AGENT ?= claude
 
 # Install the binary and register hooks for the selected agent.
 install:
-	go install ./cmd/thought
-	"$$(go env GOPATH)/bin/thought" install --agent "$(AGENT)"
+	go install ./cmd/criteria
+	"$$(go env GOPATH)/bin/criteria" install --agent "$(AGENT)"

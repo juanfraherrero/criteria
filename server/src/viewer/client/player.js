@@ -44,7 +44,7 @@ export function createPlayer({ $, el, api, icon, picker }, usd) {
     const terms = {};
     const sides = ['without', 'with'];
     for (const side of sides) {
-      const name = side === 'with' ? 'With Thought' : 'Without Thought';
+      const name = side === 'with' ? 'With Criteria' : 'Without Criteria';
       const select = picker(
         name + ' · Run',
         runs[side].map((run, i) => ({
@@ -356,7 +356,7 @@ export function createPlayer({ $, el, api, icon, picker }, usd) {
       }
       if (now >= duration) {
         const [a, b] = panes;
-        sum.replaceChildren(el('strong', '', 'Without → With Thought'));
+        sum.replaceChildren(el('strong', '', 'Without → With Criteria'));
         if (a.cost != null && b.cost != null)
           sum.append(compare('Cost', a.cost, b.cost, usd));
         sum.append(

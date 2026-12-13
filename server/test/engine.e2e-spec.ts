@@ -28,7 +28,7 @@ import { nodeNameSchema } from './../src/pipeline/grouping/grouping.schemas.js';
 import { configureApp } from './../src/setup.js';
 import { hashPassword } from './../src/viewer/auth.js';
 
-// The Engine API over a real database, as thought_writer: the tree, and
+// The Engine API over a real database, as criteria_writer: the tree, and
 // the three actions with a fake LLM, embedder and GitHub client. Each run uses
 // its own repo name.
 const password = 'e2e master password, long enough';

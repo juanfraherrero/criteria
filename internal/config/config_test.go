@@ -11,8 +11,8 @@ import (
 const token = "0123456789abcdef0123456789abcdef"
 
 func TestSaveAndLoadKeepTheTokenPrivate(t *testing.T) {
-	t.Setenv("THOUGHT_SERVER", "")
-	t.Setenv("THOUGHT_TOKEN", "")
+	t.Setenv("CRITERIA_SERVER", "")
+	t.Setenv("CRITERIA_TOKEN", "")
 	home := t.TempDir()
 	if err := Save(home, Config{Server: "http://example.test:3000/", Token: token}); err != nil {
 		t.Fatal(err)
@@ -40,8 +40,8 @@ func TestEnvironmentOverridesConfig(t *testing.T) {
 	if err := Save(home, Config{Server: "http://file.test", Token: token}); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("THOUGHT_SERVER", "http://env.test")
-	t.Setenv("THOUGHT_TOKEN", "from-env")
+	t.Setenv("CRITERIA_SERVER", "http://env.test")
+	t.Setenv("CRITERIA_TOKEN", "from-env")
 	c, err := Load(home)
 	if err != nil {
 		t.Fatal(err)
@@ -52,8 +52,8 @@ func TestEnvironmentOverridesConfig(t *testing.T) {
 }
 
 func TestNoConfigMeansNoServer(t *testing.T) {
-	t.Setenv("THOUGHT_SERVER", "")
-	t.Setenv("THOUGHT_TOKEN", "")
+	t.Setenv("CRITERIA_SERVER", "")
+	t.Setenv("CRITERIA_TOKEN", "")
 	c, err := Load(t.TempDir())
 	if err != nil || c.Sends() {
 		t.Fatalf("got %+v, %v; want no server", c, err)

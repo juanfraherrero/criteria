@@ -8,7 +8,7 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/Joaco-gavernet/thought/internal/config"
+	"github.com/juanfraherrero/criteria/internal/config"
 )
 
 // upload is the body of POST /v1/analysis/replays (server/src/analysis/replays.ts).

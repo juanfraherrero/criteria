@@ -56,12 +56,12 @@ export function costChart(data: ImpactSummary) {
     'figure',
     'cost-chart',
     el('figcaption', 'sr-only', 'Cost per successful task'),
-    column('Without Thought', before, 'baseline'),
-    column('With Thought', after, 'assisted'),
+    column('Without Criteria', before, 'baseline'),
+    column('With Criteria', after, 'assisted'),
   );
 }
 
-// An unmeasured workspace gets the three layers of the Thought mark, with
+// An unmeasured workspace gets the three layers of the Criteria mark, with
 // no axes or amounts that could be mistaken for replay data.
 export function emptyChart() {
   const mark = el('div', 'cost-mark', stack(8), stack(8), stack(8));

@@ -15,14 +15,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Joaco-gavernet/thought/internal/config"
+	"github.com/juanfraherrero/criteria/internal/config"
 )
 
 // A temp HOME keeps git (and anything else) away from the real one.
 func isolate(t *testing.T) {
 	t.Helper()
 	home := t.TempDir()
-	for _, k := range []string{"HOME", "USERPROFILE", "THOUGHT_HOME"} {
+	for _, k := range []string{"HOME", "USERPROFILE", "CRITERIA_HOME"} {
 		t.Setenv(k, home)
 	}
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
@@ -294,10 +294,10 @@ func (f *fakeExec) Run(ctx context.Context, c Cmd) (Result, error) {
 			return Result{}, errors.New("claude: not installed")
 		}
 		// Only the "with" side fixes the problem.
-		if envOf(c, "THOUGHT_EVAL_SIDE") == "with" {
+		if envOf(c, "CRITERIA_EVAL_SIDE") == "with" {
 			_ = os.WriteFile(filepath.Join(c.Dir, "ok.txt"), []byte("ok\n"), 0o644)
 		}
-		return Result{Stdout: `{"type":"result","session_id":"agent-` + envOf(c, "THOUGHT_EVAL_SIDE") + `","total_cost_usd":0.09,"num_turns":7}`}, nil
+		return Result{Stdout: `{"type":"result","session_id":"agent-` + envOf(c, "CRITERIA_EVAL_SIDE") + `","total_cost_usd":0.09,"num_turns":7}`}, nil
 	case "sh", "cmd":
 		// The check passes when the agent's fix is there.
 		if _, err := os.Stat(filepath.Join(c.Dir, "ok.txt")); err != nil {
@@ -370,12 +370,12 @@ func TestRunReplaysBothSidesAndUploads(t *testing.T) {
 		if strings.Join(c.Args, "|") != strings.Join(want, "|") {
 			t.Errorf("args: %v", c.Args)
 		}
-		side := envOf(c, "THOUGHT_EVAL_SIDE")
-		if envOf(c, "THOUGHT_EVAL_OF") != seed.SessionID || envOf(c, "THOUGHT_ADVISE_MODE") != "assume" {
+		side := envOf(c, "CRITERIA_EVAL_SIDE")
+		if envOf(c, "CRITERIA_EVAL_OF") != seed.SessionID || envOf(c, "CRITERIA_ADVISE_MODE") != "assume" {
 			t.Errorf("env of %s: %v", side, c.Env)
 		}
-		if (side == "without") != (envOf(c, "THOUGHT_ADVISE") == "0") {
-			t.Errorf("THOUGHT_ADVISE=0 must be set for without only: side %s, env %v", side, c.Env)
+		if (side == "without") != (envOf(c, "CRITERIA_ADVISE") == "0") {
+			t.Errorf("CRITERIA_ADVISE=0 must be set for without only: side %s, env %v", side, c.Env)
 		}
 		if c.Timeout == 0 {
 			t.Error("claude has no timeout")

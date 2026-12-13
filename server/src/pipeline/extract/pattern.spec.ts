@@ -50,7 +50,7 @@ describe('normalizeStep', () => {
     expect(bash('npx vitest run src/x')).toEqual(n('run', 'npx vitest'));
     expect(bash('go test ./...')).toEqual(n('run', 'go test'));
     expect(bash('git -C x status')).toEqual(n('run', 'git x'));
-    expect(bash('./bin/thought status')).toEqual(n('run', 'thought'));
+    expect(bash('./bin/criteria status')).toEqual(n('run', 'criteria'));
     expect(bash('FOO=1 pytest -q')).toEqual(n('run', 'pytest'));
   });
 

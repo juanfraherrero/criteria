@@ -1,4 +1,4 @@
-// Package codex installs the shared Thought hooks for Codex.
+// Package codex installs the shared Criteria hooks for Codex.
 package codex
 
 import (
@@ -6,8 +6,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/Joaco-gavernet/thought/internal/agent"
-	"github.com/Joaco-gavernet/thought/internal/agent/hooks"
+	"github.com/juanfraherrero/criteria/internal/agent"
+	"github.com/juanfraherrero/criteria/internal/agent/hooks"
 )
 
 type Agent struct{}

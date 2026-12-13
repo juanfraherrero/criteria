@@ -1,7 +1,7 @@
 # AGENTS.md (server/)
 
-The NestJS service in front of thought's Postgres. It owns the schema
-(Drizzle migrations), takes the events thought's hooks send
+The NestJS service in front of Criteria's Postgres. It owns the schema
+(Drizzle migrations), takes the events Criteria's hooks send
 (`POST /v1/events`, contract in [../docs/ingest-api.md](../docs/ingest-api.md))
 and answers `GET /health`. The repo's own guide is
 [../AGENTS.md](../AGENTS.md): read it first. The schema's design is
@@ -17,9 +17,9 @@ it, [../deploy/README.md](../deploy/README.md).
   can't generate (roles, grants, compression, seed rows) goes in a custom one:
   `npm run db:generate -- --custom --name <what>`.
 - Migrations are a release step (`npm run db:migrate`, the `migrate` service
-  in deploy/compose.yaml), run as the owner `thought_admin`, through
+  in deploy/compose.yaml), run as the owner `criteria_admin`, through
   `MIGRATE_DATABASE_URL`. The app never migrates at startup.
-- The app connects as `thought_writer` (`DATABASE_URL`): it can insert and
+- The app connects as `criteria_writer` (`DATABASE_URL`): it can insert and
   select, never update or delete. `events` is append-only, and idempotent on
   `(installation_id, seq)`: insert with `on conflict do nothing`. A new table the
   writer needs gets its `GRANT` in the same migration. The derived tables
@@ -50,7 +50,7 @@ it, [../deploy/README.md](../deploy/README.md).
   down the repo's group tree (`advise.walk.ts`, pure; nodes cached 60 s) and
   `pipeline/deliver`'s `buildBlock`; a repo without groups keeps the legacy
   vote (`advise.logic.ts`). Each answer is a row of `advice_log` with its block.
-- `src/eval/` answers `GET /v1/eval/seed/:sessionId` (docs/eval.md): a session's repo, base commit, first prompt and merged feature with its test files, for `thought eval`.
+- `src/eval/` answers `GET /v1/eval/seed/:sessionId` (docs/eval.md): a session's repo, base commit, first prompt and merged feature with its test files, for `criteria eval`.
 - `src/pipeline/` holds the insight pipeline's stages, one folder each: `grouping`, `complexity`, `extract` and `deliver`, each with a pure core and unit tests. `pipeline.module.ts` wires stages B and C. Stage B: `POST /v1/analysis/pipeline {repo, minSplit?, minLeaf?, minCount?}` (ingest token) runs `grouping/grouping.service.ts` (task embeddings, classifier, tree per category, Haiku names) over `grouping.repository.ts` and stores `groups`, `group_members` and `category_models`. Stage C: `POST /v1/analysis/pipeline/extract {repo, minCount?, similarityThreshold?, force?}` (also run after grouping) runs `extract/extract.service.ts` per node (friction, pattern, contrast; Haiku and Sonnet; skips a node whose `groups.extract_hash` is unchanged, unless `force`) and replaces the node's non-legacy `insights`; facts and differences are grouped by meaning (`similarity.ts`, Voyage embeddings) and each node returns `diagnostics` counters. `minCount` (default 10) is how many same-complexity attempts a level needs for an expected cost; the repo level falls back to `min(3, minCount)`, so a small repo still rates its attempts. See [../docs/insight-pipeline.md](../docs/insight-pipeline.md).
 - `src/viewer/` serves one page at `/ui` and the Criteria proxy serves the
   same page at `/criteria/`. Build the local workspace in `board/` with

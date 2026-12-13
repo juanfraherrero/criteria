@@ -145,7 +145,7 @@ describe('buildBlock', () => {
   it('renders the exact text of a strong fit in ask mode', () => {
     expect(buildBlock({ ...base, mode: 'ask' })?.text).toBe(
       [
-        '[thought] Similar to "Add an API endpoint" (7 earlier attempts in this repository; verify if something looks off).',
+        '[criteria] Similar to "Add an API endpoint" (7 earlier attempts in this repository; verify if something looks off).',
         '',
         'Repo facts:',
         '- Tests live next to the code.',
@@ -167,7 +167,7 @@ describe('buildBlock', () => {
   it('renders the exact text of a strong fit in assume mode', () => {
     expect(buildBlock({ ...base, mode: 'assume' })?.text).toBe(
       [
-        '[thought] Similar to "Add an API endpoint" (7 earlier attempts in this repository; verify if something looks off).',
+        '[criteria] Similar to "Add an API endpoint" (7 earlier attempts in this repository; verify if something looks off).',
         '',
         'Repo facts:',
         '- Tests live next to the code.',
@@ -202,7 +202,7 @@ describe('buildBlock', () => {
     });
     expect(out?.text).toBe(
       [
-        '[thought] Similar to "Add an API endpoint" (7 earlier attempts in this repository; verify if something looks off).',
+        '[criteria] Similar to "Add an API endpoint" (7 earlier attempts in this repository; verify if something looks off).',
         '',
         'Path that worked:',
         '1. read src/a.ts',
@@ -237,7 +237,7 @@ describe('buildBlock', () => {
       mode: 'ask',
     });
     expect(out?.text.split('\n')).toEqual([
-      '[thought] Similar to "Add an API endpoint" (7 earlier attempts in this repository; verify if something looks off).',
+      '[criteria] Similar to "Add an API endpoint" (7 earlier attempts in this repository; verify if something looks off).',
       '',
       'Before finishing:',
       '- Run lint.',

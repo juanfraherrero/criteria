@@ -34,7 +34,7 @@ describe('playback', () => {
       ev(0, 'attachment', {
         attachment: {
           type: 'hook_additional_context',
-          content: ['[thought] Tests are in spec/'],
+          content: ['[criteria] Tests are in spec/'],
         },
       }),
       ev(0, 'attachment', {
@@ -98,7 +98,7 @@ describe('playback', () => {
     ]);
     expect(p.lines.map((l) => [l.t, l.kind, l.text, l.ok])).toEqual([
       [0, 'prompt', 'Add search', undefined],
-      [0, 'advice', '[thought] Tests are in spec/', undefined],
+      [0, 'advice', '[criteria] Tests are in spec/', undefined],
       [2000, 'tool', '$ make check', undefined],
       [2000, 'tool', 'Edit src/a.js', undefined],
       [3000, 'result', 'Exit code 2\nlint failed', false],
@@ -109,6 +109,20 @@ describe('playback', () => {
     expect(p.tokens).toBe(500);
     expect(p.costUsd).toBe(0.0876);
     expect(p.durationMs).toBe(6000);
+  });
+
+  it('shows the original advice in recorded sessions and excludes unrelated hooks', () => {
+    const { lines } = playback([
+      ev(0, 'attachment', {
+        attachment: {
+          type: 'hook_additional_context',
+          content: ['[other] Ignore', '[thought] Recorded', '[criteria] New'],
+        },
+      }),
+    ]);
+    expect(lines).toMatchObject([
+      { kind: 'advice', text: '[thought] Recorded\n[criteria] New' },
+    ]);
   });
 
   it('marks subagent lines and ignores events that are not transcript lines', () => {

@@ -8,11 +8,11 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/Joaco-gavernet/thought/internal/config"
-	"github.com/Joaco-gavernet/thought/internal/eval"
+	"github.com/juanfraherrero/criteria/internal/config"
+	"github.com/juanfraherrero/criteria/internal/eval"
 )
 
-// runEval is `thought eval`: flag wiring only; the work is in internal/eval.
+// runEval is `criteria eval`: flag wiring only; the work is in internal/eval.
 func runEval(args []string, out io.Writer) error {
 	fl := flag.NewFlagSet("eval", flag.ContinueOnError)
 	session := fl.String("session", "", "the recorded session to replay (the agent's session id)")

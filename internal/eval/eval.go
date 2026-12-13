@@ -10,10 +10,10 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/Joaco-gavernet/thought/internal/config"
+	"github.com/juanfraherrero/criteria/internal/config"
 )
 
-// Options is `thought eval`'s flags.
+// Options is `criteria eval`'s flags.
 type Options struct {
 	Session       string
 	Runs          int

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-// thought's namespace for UUIDv5 IDs (RFC 9562 §5.5). Fixed forever: changing
+// Criteria's namespace for UUIDv5 IDs (RFC 9562 §5.5). Fixed forever: changing
 // it would give every existing session a new ID.
 const NAMESPACE = Buffer.from('6b1d7c1e3f2a4e5b9c0d8a7f6e5d4c3b', 'hex');
 

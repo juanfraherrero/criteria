@@ -1,4 +1,4 @@
-// Package claude installs thought's hooks in Claude Code's settings.json.
+// Package claude installs Criteria's hooks in Claude Code's settings.json.
 package claude
 
 import (
@@ -6,14 +6,14 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/Joaco-gavernet/thought/internal/agent"
-	"github.com/Joaco-gavernet/thought/internal/agent/hooks"
+	"github.com/juanfraherrero/criteria/internal/agent"
+	"github.com/juanfraherrero/criteria/internal/agent/hooks"
 )
 
-// Name is the agent name in commands: `thought hook claude`.
+// Name is the agent name in commands: `criteria hook claude`.
 const Name = "claude"
 
-// Events are every hook event thought records. SessionStart and SessionEnd run
+// Events are every hook event Criteria records. SessionStart and SessionEnd run
 // synchronously: the session is starting or closing, and an async hook could
 // be cut off on exit. UserPromptSubmit runs synchronously too: only a sync
 // hook can add context to the prompt (internal/advise), and it waits at most
