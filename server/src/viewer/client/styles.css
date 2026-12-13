@@ -181,7 +181,7 @@ body:has(#player[open]) { overflow:hidden; }
 .ts,.lbl,.k-result { color:var(--muted); }
 .ts { font-weight:400; font-size:12px; }
 .k-prompt,.h { font-weight:600; }
-.k-advice,.outcome { background:var(--subtle); padding:14px; border-radius:8px; margin-top:16px; }
+.outcome { background:var(--subtle); padding:14px; border-radius:8px; margin-top:16px; }
 .k-fail { color:var(--error); }
 .outcome { font:13px/1.65 var(--sans); color:var(--muted); }
 .outcome .h,.outcome span:not(.good,.bad) { color:var(--text); }

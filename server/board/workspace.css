@@ -80,6 +80,21 @@
 .analysis-nav a:hover, .analysis-nav a[aria-current] { color:var(--text); }
 .analysis-nav a[aria-current] { box-shadow:0 2px var(--text); }
 .analysis .empty { line-height:28px; }
+/* Use one green for recorded context in every trace and replay view. */
+:root { --injection:#087654; }
+@media (prefers-color-scheme:dark) { :root { --injection:#82e7b3; } }
+.injection, .augmentation, .advice .byline strong { color:var(--injection); }
+.augmentation, .trace-node.injection {
+  background:color-mix(in srgb,var(--injection) 6%,var(--surface));
+  border:1px solid color-mix(in srgb,var(--injection) 21%,var(--surface));
+  border-radius:10px;
+}
+.augmentation { max-width:100%; min-width:0; padding:10px 14px; font-size:13px; line-height:1.6; overflow-wrap:anywhere; }
+.augmentation summary, .run-link .injection { font-weight:550; }
+.session .injection { font-size:12px; font-weight:500; }
+.augmentation > div, .trace-node.injection > p { color:inherit; white-space:pre-wrap; margin-top:5px; }
+.trace-turn > .augmentation { align-self:flex-end; max-width:85%; margin-top:-9px; }
+.message > .augmentation { margin-top:8px; max-width:85ch; }
 #traces { height:100dvh; }
 #traces aside { padding-bottom:var(--dock-space); }
 #traces .session-info { max-width:100%; }
@@ -87,7 +102,16 @@
 #traces aside h1 { margin-top:22px; }
 #live { font-size:12px; font-weight:400; letter-spacing:0; }
 #detail { overflow:auto; max-height:calc(100dvh - var(--dock-space)); padding-bottom:0; }
-#detail > #bar { flex:none; }
+#detail .session-header { display:flex; align-items:flex-start; gap:12px; flex:none; }
+#bar { flex:1; min-width:0; }
+#toggle-sessions { display:none; }
+@media (width > 760px) {
+  #traces.sessions-hidden { grid-template-columns:minmax(0,1fr); }
+  #traces.sessions-hidden aside { display:none; }
+  #toggle-sessions { display:grid; place-items:center; flex:none; width:32px; height:32px; border-radius:7px; color:var(--muted); }
+  #toggle-sessions .ui-icon { width:18px; height:18px; color:inherit; }
+  #toggle-sessions:hover { color:var(--text); background:var(--subtle); }
+}
 #timeline { min-height:min(220px,25dvh); }
 #back { flex:none; }
 .trace-context { display:flex; flex-wrap:wrap; margin-top:6px; gap:8px; }

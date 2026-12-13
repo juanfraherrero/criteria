@@ -63,7 +63,7 @@ it, [../deploy/README.md](../deploy/README.md).
   read `/ui/api/{repos,features,insights,replays}` (
   comparisons, insights, attempts) and `/ui/api/sessions/:id/playback`
   (`playback.ts`, pure: a session as timed lines for the side-by-side player).
-  Impact opens first and reads `/ui/api/impact/summary` for the workspace.
+  The Criteria home page opens first and reads `/ui/api/impact/summary` for the workspace.
   The organization filter uses the repository owner. The Task costs tab in Insights
   reads `/ui/api/impact?repo=` and `/ui/api/replays?repo=`. `impact.ts` owns
   the shared comparison rules for the workspace and the repository.

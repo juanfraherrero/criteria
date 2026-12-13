@@ -120,7 +120,8 @@
 .cost-evidence dt svg { width: 16px; height: 16px; }
 .cost-evidence dd:first-of-type { font-size: 28px; letter-spacing: -.045em; font-weight: 550; line-height: 1.3; margin: 6px 0 2px; }
 .cost-breakdown { margin-top: 32px; }
-.cost-breakdown h2 { font-size: 19px; letter-spacing: -.03em; font-weight: 570; margin: 0 0 15px; }
+.cost-breakdown h2 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; font-size: 19px; letter-spacing: -.03em; font-weight: 570; margin: 0 0 15px; }
+.cost-breakdown h2 .caption { letter-spacing: normal; font-weight: 400; }
 .cost-row {
   display: grid;
   grid-template-columns: minmax(150px, 1fr) repeat(3, minmax(105px, 14%)) minmax(112px, 14%) 16px;

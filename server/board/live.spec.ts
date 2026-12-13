@@ -60,6 +60,7 @@ describe('live workspace', () => {
       subagents: 0,
       lastAt: null,
       firstPrompt: 'One task',
+      injected: false,
     };
     const attempt = {
       id: 'a',

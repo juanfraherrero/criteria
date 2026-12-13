@@ -4,6 +4,7 @@
 // the running token count. Pure: Claude transcript lines in, lines out.
 
 import type { DigestEvent } from '../analysis/digest.js';
+import { attachmentAdvice } from './summarize.js';
 
 export type PlaybackKind = 'prompt' | 'advice' | 'text' | 'tool' | 'result';
 
@@ -63,10 +64,25 @@ function weighted(u: Obj): number {
   );
 }
 
-export function playback(events: DigestEvent[]): Playback {
+export function playback(
+  events: DigestEvent[],
+  logged?: { prompt: string; block: string },
+): Playback {
   const lines = events
     .filter((e) => e.source === 'claude.transcript')
     .sort((a, b) => a.capturedAt.getTime() - b.capturedAt.getTime());
+  // The attachment records the actual text. Use the logged block only
+  // when there is no main-agent attachment in the recording.
+  let advice =
+    logged &&
+    !lines.some(
+      (e) =>
+        !e.subagentId &&
+        e.type === 'attachment' &&
+        attachmentAdvice(obj(e.data).attachment),
+    )
+      ? logged
+      : undefined;
   const out: PlaybackLine[] = [];
   const seen = new Set<string>();
   let tokens = 0;
@@ -96,15 +112,18 @@ export function playback(events: DigestEvent[]): Playback {
       continue;
     }
     if (e.type === 'attachment') {
-      const a = obj(line.attachment);
-      if (a.type !== 'hook_additional_context') continue;
-      const content = Array.isArray(a.content) ? a.content.map(str) : [];
-      // The event log is immutable. Show the original text of recorded advice.
-      const advice = content.filter((c) => /^\[(criteria|thought)\]/.test(c));
-      if (advice.length) push('advice', advice.join('\n'));
+      const block = attachmentAdvice(line.attachment);
+      if (block) push('advice', block);
       continue;
     }
     if (e.type === 'user') {
+      const prompt = (text: string) => {
+        push('prompt', clip(text, 2000));
+        if (advice && advice.prompt.trim() === text.trim()) {
+          push('advice', advice.block);
+          advice = undefined;
+        }
+      };
       const content = obj(line.message).content;
       if (typeof content === 'string') {
         if (
@@ -113,7 +132,7 @@ export function playback(events: DigestEvent[]): Playback {
           content.trim() &&
           !content.startsWith('<')
         )
-          push('prompt', clip(content, 2000));
+          prompt(content);
         continue;
       }
       if (!Array.isArray(content)) continue;
@@ -135,7 +154,7 @@ export function playback(events: DigestEvent[]): Playback {
           );
         } else if (block.type === 'text' && !e.subagentId && !line.isMeta) {
           const text = str(block.text).trim();
-          if (text && !text.startsWith('<')) push('prompt', clip(text, 2000));
+          if (text && !text.startsWith('<')) prompt(text);
         }
       }
       continue;

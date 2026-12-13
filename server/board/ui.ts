@@ -16,6 +16,22 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
+// Keep the recorded context separate from the user's own words.
+export function augmentation(text: string, subagent = false) {
+  const panel = el(
+    'details',
+    'augmentation',
+    el(
+      'summary',
+      '',
+      subagent ? 'Subagent prompt augmented' : 'Prompt augmented',
+    ),
+    el('div', '', text),
+  );
+  panel.open = true;
+  return panel;
+}
+
 export function link(
   href: string,
   className: string,

@@ -21,15 +21,18 @@ import { coverage } from './attempts.js';
 import { costChart, emptyChart } from './impact-chart.js';
 import {
   changeValue,
+  costPerThousand,
   costRows,
   delta,
   deltaLabel,
   impactScope,
   percent,
+  thousandRuns,
   usd,
 } from './impact-model.js';
 import { explain, type Explanation } from './metric-help.js';
 import {
+  calculation,
   changeHelp,
   hiddenHelp,
   priceHelp,
@@ -108,7 +111,7 @@ function method(data: ImpactSummary) {
   const math = el(
     'details',
     'cost-method',
-    el('summary', '', icon(Info), 'How we measure impact', icon(ChevronDown)),
+    el('summary', '', icon(Info), 'How we calculate cost', icon(ChevronDown)),
     el(
       'p',
       '',
@@ -117,7 +120,7 @@ function method(data: ImpactSummary) {
     el(
       'p',
       '',
-      'We divide total replay cost, including failed runs, by the number of successes. A run succeeds if it changes code, passes the check and passes all available hidden tests.',
+      'We divide total replay cost, including failed runs, by the number of successes and multiply by 1,000. A run succeeds if it changes code, passes the check and passes all available hidden tests.',
     ),
   );
   for (const [label, side] of [
@@ -130,15 +133,9 @@ function method(data: ImpactSummary) {
           'p',
           'calculation',
           el('strong', '', label),
-          !side.successes
-            ? 'No successful runs'
-            : usd(side.totalCostUsd) +
-                ' ÷ ' +
-                side.successes +
-                ' = ' +
-                usd(side.costPerSuccessUsd),
+          calculation(side, thousandRuns),
         ),
-        priceHelp(side, label),
+        priceHelp(side, label, thousandRuns),
       ),
     );
   }
@@ -146,9 +143,9 @@ function method(data: ImpactSummary) {
 }
 
 function comparison(data: ImpactSummary) {
-  const before = data.without.costPerSuccessUsd;
-  const after = data.with.costPerSuccessUsd;
-  const copy = el('div', 'cost-copy', el('h2', '', 'Cost per successful task'));
+  const before = costPerThousand(data.without);
+  const after = costPerThousand(data.with);
+  const copy = el('div', 'cost-copy', el('h2', '', 'Cost per ' + thousandRuns));
   const headline = el('div', 'cost-hero', copy);
   if (before == null || after == null) {
     const which =
@@ -174,30 +171,38 @@ function comparison(data: ImpactSummary) {
     const lower = difference < 0;
     const direction = difference === 0 ? 'same' : lower ? 'lower' : 'higher';
     headline.classList.add(direction);
-    const result = explain(el('p', 'cost-result'), changeHelp(before, after));
-    const description = el('p', 'cost-explanation');
+    const result = explain(
+      el('p', 'cost-result'),
+      changeHelp(before, after, thousandRuns),
+    );
+    const description = el(
+      'p',
+      'cost-explanation',
+      'At this rate, ' + thousandRuns + ' would cost ',
+    );
     if (difference) {
       result.append(
         el('strong', '', changeValue(change)),
         el('span', '', direction),
       );
       description.append(
-        'In these replays, each success cost ',
         explain(
           el(
             'strong',
             '',
             usd(Math.abs(difference)) + (lower ? ' less' : ' more'),
           ),
-          changeHelp(before, after, true),
+          changeHelp(before, after, thousandRuns, true),
         ),
         ' with Criteria.',
       );
     } else {
       result.append(el('strong', '', 'No change'));
       description.append(
-        'A successful replay cost ',
-        explain(el('strong', '', usd(before)), changeHelp(before, after)),
+        explain(
+          el('strong', '', usd(before)),
+          changeHelp(before, after, thousandRuns),
+        ),
         ' with or without Criteria.',
       );
     }
@@ -237,7 +242,7 @@ function unmeasured(features: Feature[], repos: string[], data: ImpactSummary) {
       ),
     );
   } else
-    copy.append(el('h2', 'cost-message', 'Measure cost per successful task'));
+    copy.append(el('h2', 'cost-message', 'Measure cost per ' + thousandRuns));
   if (data.tasks)
     copy.append(
       el(
@@ -327,10 +332,10 @@ function breakdown(
       ),
     );
     if (tasks) {
-      const before = result.without.costPerSuccessUsd;
-      const after = result.with.costPerSuccessUsd;
+      const before = costPerThousand(result.without);
+      const after = costPerThousand(result.with);
       const change = delta(before, after);
-      explain(row, pricesHelp(result));
+      explain(row, pricesHelp(result, thousandRuns));
       row.append(
         cell(
           labels[1],
@@ -338,17 +343,21 @@ function breakdown(
           tasksHelp(result),
           'task-count',
         ),
-        cell(labels[2], usd(before), priceHelp(result.without, labels[2])),
+        cell(
+          labels[2],
+          usd(before),
+          priceHelp(result.without, labels[2], thousandRuns),
+        ),
         cell(
           labels[3],
           usd(after),
-          priceHelp(result.with, labels[3]),
+          priceHelp(result.with, labels[3], thousandRuns),
           'with-price',
         ),
         cell(
           labels[4],
           deltaLabel(before, after),
-          changeHelp(before, after),
+          changeHelp(before, after, thousandRuns),
           'row-change ' +
             (!change?.change ? '' : change.change < 0 ? 'lower' : 'higher'),
         ),
@@ -380,13 +389,8 @@ function breakdown(
     el(
       'h2',
       '',
-      results.length
-        ? byOrg
-          ? 'Impact by organization'
-          : 'Impact by repository'
-        : byOrg
-          ? 'Organizations'
-          : 'Repositories',
+      byOrg ? 'Organizations' : 'Repositories',
+      results.length ? el('span', 'caption', 'Cost per ' + thousandRuns) : '',
     ),
     list,
   );
@@ -401,7 +405,7 @@ export function impactOverview(
   const org = params.get('org') ?? '';
   const scope = impactScope(repositories, org);
   const { repos, owners } = scope;
-  const top = el('div', 'page-bar', el('h1', '', 'Impact'));
+  const top = el('div', 'page-bar', el('h1', '', 'Criteria'));
   if (org && !repos.length)
     return el(
       'article',

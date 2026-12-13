@@ -10,12 +10,14 @@ import {
 import { repositoryImpact } from '../src/viewer/impact.js';
 import {
   comparable,
+  costPerThousand,
   costRows,
   delta,
   deltaLabel,
   impactScope,
   judgeLabel,
   percent,
+  thousandRuns,
   usd,
 } from './impact-model.js';
 
@@ -32,6 +34,44 @@ describe('Impact view', () => {
     expect(deltaLabel(1, 0)).toBe('100% lower');
     expect(deltaLabel(1, 0.99999)).toBe('<0.1% lower');
     expect(deltaLabel(0.1 + 0.2, 0.3)).toBe('Same cost');
+  });
+
+  it('scales costs to 1,000 successful runs before rounding and preserves actual spend', () => {
+    const pair = (costUsd: number, checkPassed = true) =>
+      ['with', 'without'].map((side) => ({
+        repo: 'team/project',
+        side,
+        experiment: 'test',
+        task: '1',
+        prompt: '',
+        patchLines: 1,
+        evaluation: null,
+        checkPassed: side === 'without' || checkPassed,
+        costUsd: side === 'with' ? costUsd : 0.0574,
+      }));
+    const [data] = repositoryImpact([
+      ...pair(0.04),
+      ...pair(0.04),
+      ...pair(0.01586, false),
+    ]);
+    const before = costPerThousand(data.without);
+    const after = costPerThousand(data.with);
+    expect(usd(after)).toBe('$47.93');
+    expect(changeHelp(before, after, thousandRuns).at(-1)).toBe(
+      '$9.47 less · 16.5% lower',
+    );
+    expect(pricesHelp(data, thousandRuns)).toEqual([
+      'Cost per 1,000 successful runs',
+      expect.stringContaining('multiply by 1,000'),
+      'With · $0.096 ÷ 2 × 1,000 ≈ $47.93',
+      'Without · $0.172 ÷ 3 × 1,000 ≈ $57.40',
+    ]);
+    expect(data.with.totalCostUsd).toBeCloseTo(0.09586, 8);
+    expect(priceHelp(data.with, 'With')[2]).toBe('$0.096 ÷ 2 ≈ $0.048');
+    expect(
+      costPerThousand({ ...data.with, costPerSuccessUsd: null }),
+    ).toBeNull();
+    expect(costPerThousand({ ...data.with, costPerSuccessUsd: 0 })).toBe(0);
   });
 
   it('filters by the full organization name without mixing owners', () => {

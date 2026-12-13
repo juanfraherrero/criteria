@@ -110,6 +110,28 @@ describe('summarize', () => {
     });
   });
 
+  it('identifies Criteria context without treating quoted markers as injections', () => {
+    const block = '[criteria] Use the repository tests.\n' + 'x'.repeat(500);
+    const expected = { role: 'advice', text: block, conversation: true };
+    const attachment = (type: string) =>
+      summarize('claude.transcript', 'attachment', {
+        attachment: { type, content: ['[other] unrelated context', block] },
+      });
+    expect(attachment('hook_additional_context')).toEqual(expected);
+    expect(attachment('hook_success').role).toBe('system');
+    const item = (role: string) =>
+      summarize('codex.rollout', 'response_item', {
+        payload: {
+          type: 'message',
+          role,
+          content: [{ type: 'input_text', text: block }],
+        },
+      });
+    expect(item('developer')).toEqual(expected);
+    expect(item('user').role).toBe('user');
+    expect(item('assistant').role).toBe('assistant');
+  });
+
   it('reads Codex rollout items and turn records', () => {
     const item = (payload: object) => ({ type: 'response_item', payload });
     expect(

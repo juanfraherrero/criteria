@@ -206,6 +206,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 |---|---|
 | `playback > turns a session into timed lines: prompt, advice, tool calls, results, text, cost` | Each line is timed from the transcript's own timestamps, the `[criteria]` advice shows as its own line, failed results are marked, a message repeated per content block counts its tokens once, and the session's reported cost comes along. |
 | `playback > shows the original advice in recorded sessions and excludes unrelated hooks` | Replay preserves the advice in the event log, including sessions recorded before the rename. It excludes other tools' context. |
+| `playback > plays logged advice once after the matching prompt unless the transcript has it` | The player shows one block after the matching prompt. It uses the recording when both sources have the same advice. |
 | `playback > marks subagent lines and ignores events that are not transcript lines` | Subagent steps are marked; hook events don't enter the timeline. |
 
 ### Server unit: `server/src/viewer/groups.spec.ts` (the group trees)
@@ -252,6 +253,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `summarize > shows assistant replies from stop hooks, Codex turns and rollout messages` | Conversation only shows the reply text and skips empty replies. |
 | `summarize > reads Claude hooks: prompt, tool call, answer, subagent` | Claude hooks read as prompt, tool + input, answer, subagent start. |
 | `summarize > reads Claude transcript lines: text, thinking, tool use and result, and hides meta lines` | Transcript lines read as user/assistant text, reasoning, tool use, tool result; meta lines and non-message lines stay out of the conversation view. |
+| `summarize > identifies Criteria context without treating quoted markers as injections` | Claude hook context and Codex developer messages retain the full insight text. User and assistant quotes stay ordinary messages. |
 | `summarize > reads Codex rollout items and turn records` | Codex messages, tool calls and turn records (prompt, answer) read right. |
 | `summarize > shows the Codex thread total outside the conversation` | The event list shows USD to six decimal places. The conversation omits the cost event. |
 | `summarize > keeps long text to one line of at most 400 characters` | Summaries are one line, capped. |
@@ -755,13 +757,14 @@ test by its function, a Vitest test by its `describe > it` names. The
 | Test | Guarantees |
 |---|---|
 | `Viewer (e2e) > shows the demo view: repos, replays with their sessions and evaluation, the player, features and insights` | `POST /v1/analysis/replays` needs the ingest token and replaces on re-upload; behind the UI session, the repo is listed and its replays come with their session and evaluation (hidden tests, tests run, judge); a run's session plays back as a timeline (401 without a session, 404 for an unknown one); features and insights answer; a bad repo is a 400. Owner photos require a known repository owner and an image response. |
-| `Viewer (e2e) > serves the page with a strict, nonce-based CSP` | `/ui` is HTML with `default-src 'none'` and a per-request script nonce that matches the page. The title, metadata, sign-in screen and cost comparisons use Criteria. Section paths load the workspace with the layers icon and indexing disabled. The bottom bar starts hidden and lists only Impact, Insights and Traces. Search and sign-out have accessible labels. Direct links to Features still work. The Engine and Groups pages and unknown API paths return 404. |
+| `Viewer (e2e) > serves the page with a strict, nonce-based CSP` | `/ui` is HTML with `default-src 'none'` and a per-request script nonce that matches the page. The title, metadata, sign-in screen and cost comparisons use Criteria. Section paths load the workspace with the layers icon and indexing disabled. The bottom bar starts hidden and lists only Criteria, Insights and Traces. Traces have a session panel button and direct links to all three modes. Search and sign-out have accessible labels. Direct links to Features still work. The Engine and Groups pages and unknown API paths return 404. |
 | `Viewer (e2e) > keeps the API closed without a session, and refuses a wrong password` | Sessions and owner photos require a cookie. A wrong password returns 401. A missing password returns 400. |
 | `Viewer (e2e) > signs in with the master password: an HttpOnly, SameSite=Strict cookie` | The right password sets a 12-hour session cookie with `HttpOnly` and `SameSite=Strict`. |
 | `Viewer (e2e) > remembers the viewer for 30 days when requested` | With `rememberMe: true`, the same cookie protections apply for 30 days and the API accepts the session. |
 | `Viewer (e2e) > lists the session with its first prompt` | Sessions list with agent, host, event count and first prompt. |
 | `Viewer (e2e) > returns a session’s events after a seq, summarized, so the page polls only what is new` | Events come summarized and in order; `after=<last seq>` returns only new ones; a bad session ID is 400. |
 | `Viewer (e2e) > returns one event’s raw payload, and 404 for one that does not exist` | Clicking an event loads its raw JSON; a missing one is 404. |
+| `Viewer (e2e) > links a real injection to one prompt and distinguishes empty eval replays` | Sessions flag actual injections. The first matching prompt and its playback receive the block. Repeated prompts, empty runs and ambiguous session IDs do not receive it. |
 | `Viewer (e2e) > signs out` | Sign-out clears the cookie. |
 | `Viewer (e2e) > serves the repo’s groups tree with its insights, and the impact of its replays` | `/ui/api/groups` and `/ui/api/impact` need the UI session (401) and a valid `owner/name` repo (400). Groups return one tree per category with the new-category alarm from `category_models.unsure_rate`, nodes nested by parent, no-fit attempts, and each node's active insights (kind, source, steps, evidence count, saving); insights without a node or inactive stay out; an unknown repo returns `[]`. Impact aggregates the uploaded replay runs per side, task and experiment: cost per success, median cost, hidden-test rate, tests-run rate, judge verdicts. The protected `/ui/api/impact/summary` reports each repository’s totals without prompts. |
 
@@ -769,6 +772,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 
 | Test | Guarantees |
 |---|---|
+| `traceTurns > keeps advice on the augmented turn and prefers the recorded injection` | A prompt gets its own advice once. Separate attachments remain visible. Child advice stays with the child. |
 | `traceTurns > pairs repeated prompts by turn and keeps activity out of the response` | Interim replies, child replies, and tool calls stay in the turn's steps. |
 | `live workspace > finds a board card by its visible PR number, title or feature code` | Search includes the PR number shown on the card and ignores case and outer whitespace. |
 | `live workspace > loads features and sessions on demand, shares the request and retries errors` | The cost overview can load before the trace index. Search and the other pages share the same data request and can retry it after a failure. |
@@ -800,10 +804,11 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `pricing > matches GPT-6 ids by exact id, dated suffix or provider prefix` | Dated and `openai/` ids work; unlisted versions, a bare `gpt-6.2` or a combined session string never borrow a neighbour's price. |
 | `Attempt data > attributes categories to their evidence` | Stored analysis takes precedence. Ambiguous evidence does not produce a category. |
 | `Attempt data > measures shared traces once and keeps synthetic costs` | Branch rows share the same trace readings. Repository totals count each trace once. Synthetic (sample) sessions keep their recorded cost so sample repos can be measured. |
-| `Criteria workspace > keeps deep links and data requests under the active mount` | Both mounts open Impact, keep the selected organization or repository in links, and send API requests to their own root. |
+| `Criteria workspace > keeps deep links and data requests under the active mount` | Both mounts open Criteria, default trace links to Turns, keep the selected organization or repository in links, and send API requests to their own root. |
 | `Criteria workspace > fits the feature circles without overlap in wide and narrow maps` | Circle edges stay inside the map and clear of other circles at desktop and phone sizes. |
-| `Criteria workspace > keeps earlier exchanges stable when a reply or a later turn arrives` | Turns stay in order. A live update changes only the exchanges with new content or activity. |
+| `Criteria workspace > keeps earlier exchanges stable when a reply or a later turn arrives` | Turns stay in order. A live update changes only the exchanges with new content, injected advice or activity. |
 | `Impact view > shows the cost change with Criteria, lower or higher, and a dash without a baseline` | The change is relative to the cost without Criteria. A zero baseline shows a dollar difference. Missing prices show a dash. |
+| `Impact view > scales costs to 1,000 successful runs before rounding and preserves actual spend` | The chart and explanations use total cost including failures per 1,000 successes. Recorded spend, percentages and individual task costs keep their units. |
 | `Impact view > filters by the full organization name without mixing owners` | Only repositories with the selected owner appear. Similar names remain separate. |
 | `Impact view > ranks organizations by savings per success and opens their repository totals` | Each organization pools charges and successes across its repositories. Owners without replays remain visible. |
 | `Impact view > explains matched runs and uses the correct denominator for each rate` | Hover text uses matched task counts, attempts, successes and hidden tests. It distinguishes missing prices and missing tests from failed runs. |
@@ -832,6 +837,7 @@ path and variable names.
 | Date | What | How | Versions | Result |
 |---|---|---|---|---|
 | 2026-12-13 | Criteria rename | Tested a fresh Compose stack and a separate database with an installation, a session and an event. Ran the schema step twice. Tested both CLI builds with temporary homes. Checked both workspace paths at 320, 390 and 1280 px. | Go 1.27.5, Node 24, PostgreSQL 18.7, Chromium 148 | The original event, logins and grants survived. Both clients sent Claude and Codex events once. The API rejected an extra version field. Sign-in, navigation, refresh, cookie paths and sign-out passed on both paths. |
+| 2026-12-13 | Criteria home and trace views | Checked the cost explanation, desktop session panel, phone navigation, Turns, Conversation, All events and replay playback with sample prompts. | In-app browser, Node 26 | The chart and formula used 1,000 successful runs. Session links opened Turns. The same green marked injected text in each view. The next prompt had no label. |
 | 2026-12-13 | Metric pointer | Checked the cursor on Impact, repository rows and Task costs with local sample data. Hovered over the cost reduction. | In-app browser, Node 26 | Metrics used the standard arrow and links kept the hand pointer. The explanation appeared on hover. |
 | 2026-12-13 | Three workspace tabs | Checked Impact, Insights and Traces at 58 widths. Checked keyboard navigation, direct Features links, active tabs, search and sign-out. | Playwright 1.60, axe-core 4.14, Node 26 | All 348 layout checks and 48 screen and route combinations passed. Five accessibility scans found no violations. |
 | 2026-12-13 | Impact metric explanations | Used sample data to check hover, keyboard focus, Escape, touch, navigation and tooltip placement at five sizes from 320 to 1280 px. Checked light and dark themes. | Playwright 1.60, axe-core 4.14, Node 26 | All 108 interaction checks passed. Two accessibility scans found no violations. |

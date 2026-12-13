@@ -12,9 +12,10 @@ import '../src/viewer/client/styles.css';
 import './workspace.css';
 import type { Workspace } from '../src/criteria/workspace.js';
 import type { SessionView } from '../src/viewer/viewer.service.js';
+import { traceTurns } from '../src/viewer/graph.js';
 import { conversationEvents } from '../src/viewer/conversation.js';
 import { searchSessions } from '../src/viewer/search.js';
-import { createTraces } from '../src/viewer/client/traces.js';
+import { createTraces, traceModes } from '../src/viewer/client/traces.js';
 import { createAnalysis } from '../src/viewer/client/features.js';
 import { createPlayer } from '../src/viewer/client/player.js';
 import { read, workspaceLoader, signIn } from './live.js';
@@ -47,8 +48,9 @@ import {
   CircleMinus,
   Search,
   Layers,
+  PanelLeft,
 } from 'lucide';
-import { el, icon, link } from './ui.js';
+import { augmentation, el, icon, link } from './ui.js';
 
 const $ = (id: string) => document.getElementById(id)!;
 const view = $('view');
@@ -72,6 +74,7 @@ const icons = {
 const ui = {
   $,
   categoryLabel,
+  augmentation,
   picker,
   el,
   icon: (key: keyof typeof icons) => icon(icons[key]),
@@ -93,6 +96,7 @@ function workspace(repos: string[]) {
     {
       ...ui,
       runUrl,
+      traceTurns,
       update: (sessions: SessionView[]) => {
         ws.recent = sessions;
       },
@@ -119,6 +123,7 @@ function workspace(repos: string[]) {
     searchSessions,
   );
   $('back').prepend(icon(ArrowLeft));
+  $('toggle-sessions').append(icon(PanelLeft));
   document.querySelector('.trace-search')!.prepend(icon(Search));
   installSearch(load);
   function stop() {
@@ -177,25 +182,19 @@ function workspace(repos: string[]) {
       );
       return;
     }
+    const traceMode = child ?? 'turns';
     function showTrace(session?: SessionView) {
       view.replaceChildren();
       view.hidden = true;
       crumbs.replaceChildren();
       crumbs.hidden = true;
       $('traces').hidden = false;
-      document.title =
-        (child === 'events'
-          ? 'All events · '
-          : child === 'turns'
-            ? 'Turns · '
-            : '') + 'Traces · Criteria';
-      traces.show(ws.recent, session, child);
+      document.title = traceModes.get(traceMode) + ' · Traces · Criteria';
+      traces.show(ws.recent, session, traceMode);
       window.scrollTo(0, 0);
     }
     const tracePath =
-      page === 'traces' &&
-      (parts.length <= 2 ||
-        (parts.length === 3 && ['turns', 'events'].includes(child)));
+      page === 'traces' && parts.length <= 3 && traceModes.has(traceMode);
     if (tracePath) {
       const session = ws.recent.find((s) => s.id === id);
       if (!id || session) {
@@ -297,7 +296,7 @@ function workspace(repos: string[]) {
         'section',
         'detail-page',
         el('h1', '', 'Page not found'),
-        link(address('impact'), 'text-link', 'Return to impact'),
+        link(address('impact'), 'text-link', 'Return to Criteria'),
       );
     const previousPicker = view.querySelector<HTMLElement>(
       '.picker:focus-within',

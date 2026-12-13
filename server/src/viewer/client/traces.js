@@ -1,5 +1,22 @@
+export const traceModes = new Map([
+  ['turns', 'Turns'],
+  ['conversation', 'Conversation'],
+  ['events', 'All events'],
+]);
+
 export function createTraces(
-  { $, el, icon, api, context, runUrl, turns, update },
+  {
+    $,
+    el,
+    icon,
+    api,
+    context,
+    runUrl,
+    turns,
+    traceTurns,
+    augmentation,
+    update,
+  },
   conversationEvents,
   searchSessions,
 ) {
@@ -7,8 +24,7 @@ export function createTraces(
     active,
     polling,
     timer,
-    mode = 0;
-  const sections = ['', '/turns', '/events'];
+    mode;
   const mobile = matchMedia('(max-width: 760px)');
   const agentName = (s) =>
     ({ claude: 'Claude Code', codex: 'Codex' })[s.agent] || s.agent;
@@ -78,30 +94,32 @@ export function createTraces(
         top,
         el('span', 'session-prompt', s.firstPrompt || s.externalId),
       );
+      if (s.injected) item.append(el('span', 'injection', 'Prompt augmented'));
       if (active?.session.id === s.id)
         item.setAttribute('aria-current', 'true');
       else item.removeAttribute('aria-current');
-      item.href = runUrl(s) + sections[mode];
+      item.href = runUrl(s, mode);
       if (nav.children[index] !== item)
         nav.insertBefore(item, nav.children[index] || null);
     }
     for (const item of items.values()) item.remove();
   }
+  function loadSession(s) {
+    active?.request.abort();
+    active = {
+      request: new AbortController(),
+      session: s,
+      events: [],
+      after: 0,
+      rows: new Map(),
+    };
+    $('timeline').replaceChildren(el('p', 'empty', 'Loading events…'));
+    sessionHeader();
+    listSessions();
+    void loadEvents(active);
+  }
   function select(s) {
-    if (active?.session.id !== s.id) {
-      active?.request.abort();
-      active = {
-        request: new AbortController(),
-        session: s,
-        events: [],
-        after: 0,
-        rows: new Map(),
-      };
-      $('timeline').replaceChildren(el('p', 'empty', 'Loading events…'));
-      sessionHeader();
-      listSessions();
-      void loadEvents(active);
-    }
+    if (active?.session.id !== s.id) loadSession(s);
     $('traces').classList.add('reading');
     if (mobile.matches) $('back').focus();
   }
@@ -146,14 +164,10 @@ export function createTraces(
     info.append(title, el('p', 'caption', metadata(s)));
     info.append(context(s.id));
     const modes = el('div', 'segmented');
-    for (const [i, label] of [
-      'Conversation',
-      'Turns',
-      'All events',
-    ].entries()) {
-      const tab = el('a', mode === i ? 'selected' : '', label);
-      tab.href = runUrl(s) + sections[i];
-      if (mode === i) tab.setAttribute('aria-current', 'page');
+    for (const [key, label] of traceModes) {
+      const tab = el('a', mode === key ? 'selected' : '', label);
+      tab.href = runUrl(s, key);
+      if (mode === key) tab.setAttribute('aria-current', 'page');
       modes.append(tab);
     }
     $('bar').replaceChildren(info, modes);
@@ -206,7 +220,9 @@ export function createTraces(
     const body = el('div', 'message');
     const line = el('div', 'byline');
     const role =
-      e.role === 'user' ? 'User' : e.role[0].toUpperCase() + e.role.slice(1);
+      e.role === 'advice'
+        ? 'Criteria'
+        : e.role[0].toUpperCase() + e.role.slice(1);
     line.append(el('strong', '', role), el('time', '', time(e.capturedAt)));
     if (e.subagentId)
       line.append(el('span', 'pill', 'Subagent ' + e.subagentId.slice(0, 8)));
@@ -240,7 +256,14 @@ export function createTraces(
         details.textContent = 'Could not load this event. Reopen to retry.';
       }
     };
-    body.append(line, el('p', 'txt', e.text || e.type), details);
+    body.append(
+      line,
+      e.role === 'advice'
+        ? augmentation(e.text, !!e.subagentId)
+        : el('p', 'txt', e.text || e.type),
+    );
+    if (e.advice) body.append(augmentation(e.advice));
+    body.append(details);
     row.append(badge, body);
     return row;
   }
@@ -249,19 +272,21 @@ export function createTraces(
     const tl = $('timeline');
     const follow =
       !reset && tl.scrollHeight - tl.scrollTop - tl.clientHeight < 60;
-    if (mode === 1) {
+    const messages = conversationEvents(state.events);
+    const grouped = traceTurns(state.events, messages);
+    if (mode === 'turns') {
       if (reset || !state.thread) {
         state.thread = turns();
         tl.replaceChildren(state.thread.element);
       }
-      state.thread.update(state.events);
+      state.thread.update(grouped);
       if (reset) tl.scrollTop = 0;
       else if (follow) tl.scrollTop = tl.scrollHeight;
       return;
     }
     state.thread = null;
     const shown = (
-      mode === 0 ? conversationEvents(state.events) : state.events.slice()
+      mode === 'conversation' ? messages : state.events.slice()
     ).sort((a, b) => a.capturedAt.localeCompare(b.capturedAt) || a.seq - b.seq);
     if (!shown.length) {
       tl.replaceChildren(
@@ -282,6 +307,14 @@ export function createTraces(
       if (tl.children[index] !== row)
         tl.insertBefore(row, tl.children[index] || null);
     }
+    // The transcript can arrive on a later poll. Keep the raw hook row and
+    // show its logged context only until that turn has the actual attachment.
+    for (const { prompt, steps } of grouped) {
+      if (!prompt?.advice) continue;
+      const panel = state.rows.get(prompt)?.querySelector('.augmentation');
+      if (panel)
+        panel.hidden = steps.some((e) => e.role === 'advice' && !e.subagentId);
+    }
     if (reset) tl.scrollTop = 0;
     else if (follow) tl.scrollTop = tl.scrollHeight;
   }
@@ -300,7 +333,11 @@ export function createTraces(
       update(sessions);
       listSessions();
       const latest = active && sessions.find((s) => s.id === active.session.id);
-      if (latest && latest.events !== active.session.events) {
+      // The first prompt can reach the viewer before the advice request finishes.
+      // Refresh that prompt even if no further events have arrived.
+      if (latest && latest.injected !== active.session.injected)
+        loadSession(latest);
+      else if (latest && latest.events !== active.session.events) {
         active.session = latest;
         $('bar').querySelector('.caption').textContent = metadata(latest);
       }
@@ -326,12 +363,19 @@ export function createTraces(
     }
   }
 
+  const toggle = $('toggle-sessions');
+  toggle.onclick = () => {
+    const hidden = $('traces').classList.toggle('sessions-hidden');
+    toggle.setAttribute('aria-expanded', String(!hidden));
+    toggle.title = hidden ? 'Show sessions' : 'Hide sessions';
+    toggle.setAttribute('aria-label', toggle.title);
+  };
   $('filter').oninput = listSessions;
   return {
     clear: clearTraces,
     show(recent, session, section) {
       sessions = recent;
-      mode = section === 'turns' ? 1 : section === 'events' ? 2 : 0;
+      mode = section;
       listSessions();
       if (session || (!mobile.matches && sessions.length)) {
         const chosen = session ?? sessions[0];

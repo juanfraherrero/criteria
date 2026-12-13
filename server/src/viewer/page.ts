@@ -15,7 +15,7 @@ const favicon = encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><style>path{fill:#171717}@media(prefers-color-scheme:dark){path{fill:#fafafa}}</style><path d="${layers}"/></svg>`,
 );
 const description =
-  'Compare cost per successful task with and without Criteria, then inspect the replays, features and traces.';
+  'Compare costs per 1,000 successful runs with and without Criteria, then inspect the replays, insights and traces.';
 
 export function page(nonce: string): string {
   styles ??= asset('workspace.css');
@@ -39,7 +39,7 @@ export function page(nonce: string): string {
     <meta property="og:description" content="${description}">
     <meta name="apple-mobile-web-app-title" content="Criteria">
     <style nonce="${nonce}">${styles}</style>
-    <title>Impact · Criteria</title>
+    <title>Criteria</title>
   </head>
   <body>
     <footer id="dock" hidden>
@@ -47,7 +47,7 @@ export function page(nonce: string): string {
         <svg class="brand-mark" width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${layers}"/></svg>
       </a>
       <nav aria-label="Workspace">
-        <a data-page="impact" id="impact">Impact</a>
+        <a data-page="impact" id="impact">Criteria</a>
         <a data-page="insights" id="insights">Insights</a>
         <a data-page="traces" id="tab-traces">Traces</a>
       </nav>
@@ -58,14 +58,17 @@ export function page(nonce: string): string {
     <main id="view"><p class="caption">Loading workspace…</p></main>
     <dialog id="finder" aria-label="Search workspace"></dialog>
     <main id="traces" hidden>
-    <aside>
+    <aside id="session-sidebar">
       <h1>Sessions <span id="total"></span><span id="live" role="status" title="Updates every 3 seconds">Connecting</span></h1>
       <label class="trace-search"><input id="filter" type="search" aria-label="Search sessions" placeholder="Search sessions…"></label>
       <nav id="sessions" aria-label="Recent sessions"></nav>
     </aside>
     <section id="detail" aria-label="Session">
       <a id="back" data-page="traces">Sessions</a>
-      <div id="bar"></div>
+      <header class="session-header">
+        <button id="toggle-sessions" aria-controls="session-sidebar" aria-expanded="true" aria-label="Hide sessions" title="Hide sessions"></button>
+        <div id="bar"></div>
+      </header>
       <div id="timeline" tabindex="0" aria-label="Session events"></div>
     </section>
   </main>
