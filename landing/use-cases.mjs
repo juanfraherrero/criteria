@@ -105,23 +105,23 @@ export function useCases(l,caps,icon,mark){
     {
       label:l('Agents','Agentes'),
       before:l('Each session starts from scratch.','Cada sesión arranca de cero.'),
-      problem:l('You switch from Claude Code to Codex and have to explain the same payment bug all over again.','Pasás de Claude Code a Codex y tenés que volver a explicar por qué se duplicó un cobro.'),
-      after:l('Sessions share memory.','Una sesión aprende de otra.'),
-      example:l('Claude Code finds a way to prevent duplicate charges. Codex gets that tip in the next session.','Claude Code descubre cómo evitar cobros duplicados. Codex recibe esa pista en la siguiente sesión.'),
+      problem:l('You switch from Claude Code to Codex and have to explain the same decisions all over again.','Pasás de Claude Code a Codex y tenés que volver a explicar decisiones que ya tomaste.'),
+      after:l('Context carries over.','Una sesión aprende de otra.'),
+      example:l('Switch to Codex and it gets the relevant lessons from Claude Code in the first prompt.','Cuando pasás a Codex, Criteria suma al primer prompt lo que Claude Code aprendió en tareas similares.'),
       draw:sessions
     },{
       label:l('Developers','Desarrolladores'),
-      before:l('Each dev has a different fix.','Cada dev lo hace a su manera.'),
-      problem:l('Juan has already fixed the retry bug. Nico and Pedro are still trying ideas he ruled out.','Juan ya resolvió el error en los reintentos. Nico y Pedro siguen probando lo que él descartó.'),
+      before:l('Knowledge stays with one dev.','Cada dev lo hace a su manera.'),
+      problem:l('Juan already knows which approach works. Nico and Pedro are still trying the ones he ruled out.','Juan ya sabe qué funciona. Nico y Pedro siguen probando lo que él descartó.'),
       after:l('The team shares what works.','El equipo comparte lo aprendido.'),
-      example:l('Juan fixes a retry bug. When Nico and Pedro run into it, their agents can use his fix.','Juan corrige un error en los reintentos. Si vuelve a pasar, los agentes de Nico y Pedro ya conocen la solución.'),
+      example:l('When Nico or Pedro tackles a similar task, their agent can build on what worked for Juan.','Cuando Nico o Pedro encaran una tarea similar, sus agentes pueden partir de lo que le funcionó a Juan.'),
       draw:developers
     },{
       label:l('Company swarm','Swarm empresarial'),
       before:l('Teams follow different rules.','El criterio se diluye.'),
-      problem:l('When a payment fails, one team’s agents retry it while another team’s agents cancel it.','Ante el mismo pago fallido, los agentes de un equipo reintentan el cobro y los del otro lo cancelan.'),
-      after:l('One standard across teams.','Un criterio para todo el swarm.'),
-      example:l('Security, UX and API agents across teams get the same guidance on when to retry a failed payment.','Los agentes de seguridad, UX y API de toda la empresa comparten una regla sobre cuándo reintentar un pago.'),
+      problem:l('The more agents you run in parallel, the harder it gets to keep teams aligned.','Cuantos más agentes trabajan en paralelo, más difícil es mantener un criterio común entre equipos.'),
+      after:l('Shared standards at scale.','Un criterio para todo el swarm.'),
+      example:l('Add agents across teams without teaching each one how your company builds software.','Sumá agentes en todos tus equipos sin tener que explicarles uno por uno cómo trabaja tu empresa.'),
       draw:swarm
     }
   ]

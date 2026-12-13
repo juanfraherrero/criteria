@@ -117,23 +117,23 @@ for(const lang of ['en','es']){
     [l('How can my team get started?','¿Cómo puede empezar mi equipo?'),l('Join the waitlist with your work email. For a team pilot, pick a repository with repeatable tests and a few common tasks. Compare how often the same agent succeeds on the first attempt with and without shared context.','Sumate a la lista de espera con tu email de trabajo. Para un piloto, elegí un repositorio con pruebas reproducibles y algunas tareas frecuentes. Compará cuántas veces el mismo agente acierta al primer intento con y sin contexto compartido.')]
   ]
   const workflow=`<div class="process-visual" data-view="0">
-    <div class="visual-top"><span>${icon('branch')} ${l('Checkout','Compras')} / ${l('Order retries','Reintentos')}</span><span>${l('Example','Ejemplo')}</span></div>
+    <div class="visual-top"><span>${icon('branch')} ${l('Tests / Edge cases','Pruebas / Casos límite')}</span><span>${l('Example','Ejemplo')}</span></div>
     <div class="process-picture">
       <div class="diagram traces">
         <div class="path-node"><div>${mark('codex')}Codex</div><small>${l('Attempt 01','Intento 01')}</small></div>
         <div class="path-node"><div>${mark('claude')}Claude Code</div><small>${l('Attempt 02','Intento 02')}</small></div>
         <svg class="connector" viewBox="0 0 400 94" preserveAspectRatio="none"><path d="M96 0V22C96 56 200 33 200 70V94M304 0V22C304 56 200 33 200 70V94"/><path class="energize" d="M96 0V22C96 56 200 33 200 70V94M304 0V22C304 56 200 33 200 70V94"/></svg>
-        <div class="pr"><span>${mark('github')}${l('One checkout, one order','Una compra, un pedido')}</span><small>${l('Two attempts · Same issue','Dos intentos · Mismo issue')}</small></div>
+        <div class="pr"><span>${mark('github')}${l('Reproduce the bug','Reproducir el bug')}</span><small>${l('Two attempts · Same issue','Dos intentos · Mismo issue')}</small></div>
       </div>
       <div class="diagram comparisons" hidden>
-        <div class="decision bad"><small>${icon('x')}${l('Duplicate order','Pedido duplicado')}</small><p>${l('Create a new ID on every retry.','Crear un ID nuevo en cada intento.')}</p><code>request.id = newId()</code></div>
-        <div class="decision ok"><small>${icon('check')}${l('One order','Un solo pedido')}</small><p>${l('Reuse the original checkout ID.','Reutilizar el ID de la compra original.')}</p><code>request.id = checkout.id</code></div>
+        <div class="decision bad"><small>${icon('x')}${l('Bug missed','El bug pasa inadvertido')}</small><p>${l('Test each condition separately.','Probar cada condición por separado.')}</p><code>test(A) · test(B)</code></div>
+        <div class="decision ok"><small>${icon('check')}${l('Bug reproduced','Bug reproducido')}</small><p>${l('Test both conditions together.','Probar las dos condiciones juntas.')}</p><code>test(A + B)</code></div>
       </div>
       <div class="diagram context" hidden>
         <div class="terminal">
-          <div class="terminal-top">${mark('claude')}Claude Code <span>~/checkout</span></div>
-          <p class="command"><b>›</b>${l('Retry when the payment request times out.','Reintentá si vence el tiempo de espera del pago.')}</p>
-          <div class="lesson"><small>${mark('criteria')} Criteria</small>${l('Reuse the original checkout ID on retries. A lost response can still mean the order went through.','Reutilizá el ID de compra al reintentar. Aunque se pierda la respuesta, el pedido pudo completarse.')}</div>
+          <div class="terminal-top">${mark('claude')}Claude Code <span>~/project</span></div>
+          <p class="command"><b>›</b>${l('Find edge cases our tests missed.','Buscá casos límite que falten en las pruebas.')}</p>
+          <div class="lesson"><small>${mark('criteria')} Criteria</small>${l('Try combining two conditions that pass on their own. That’s how the team caught a similar bug.','Combiná dos condiciones que pasan por separado. Así encontró el equipo un bug similar.')}</div>
           <p class="typed"><i></i> ${l('Context added','Contexto agregado')}</p>
         </div>
       </div>
