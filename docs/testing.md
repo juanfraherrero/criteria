@@ -804,6 +804,8 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `Impact view > shows the cost change with Thought, lower or higher, and a dash without a baseline` | The change is relative to the cost without Thought. A zero baseline shows a dollar difference. Missing prices show a dash. |
 | `Impact view > filters by the full organization name without mixing owners` | Only repositories with the selected owner appear. Similar names remain separate. |
 | `Impact view > ranks organizations by savings per success and opens their repository totals` | Each organization pools charges and successes across its repositories. Owners without replays remain visible. |
+| `Impact view > explains matched runs and uses the correct denominator for each rate` | Hover text uses matched task counts, attempts, successes and hidden tests. It distinguishes missing prices and missing tests from failed runs. |
+| `Impact view > explains changes using unrounded prices and handles a zero baseline` | The explanation matches the headline percentage and gives the dollar difference when the baseline is zero. |
 | `Impact view > formats money, rates and judge counts` | Money, percentages and judge counts read as the view shows them. |
 | `Impact view > offers the side-by-side player only when both sides have a session` | A task row links to the player only when both sides recorded a session. |
 <!-- catalog:end -->
@@ -826,6 +828,7 @@ and add it to the PR's test plan.
 
 | Date | What | How | Versions | Result |
 |---|---|---|---|---|
+| 2026-12-13 | Impact metric explanations | Used sample data to check hover, keyboard focus, Escape, touch, navigation and tooltip placement at five sizes from 320 to 1280 px. Checked light and dark themes. | Playwright 1.60, axe-core 4.14, Node 26 | All 108 interaction checks passed. Two accessibility scans found no violations. |
 | 2026-12-13 | Floating navigation | Checked both workspace paths at 58 widths from 320 to 1920 px. Checked scrolling, feature and trace controls, active links, keyboard search, sign-out retry and the sign-in screen with local sample data. | Playwright 1.60, axe-core 4.14, Node 26 | All 348 layout checks and 48 additional page and screen size combinations passed, including landscape layouts. Five accessibility scans found no violations. |
 | 2026-12-13 | Organization impact and task costs | Used local sample data at both workspace paths. Checked organization selection, repository links, playback, keyboard navigation, both themes, missing and zero costs, errors and sign-in. Tested 52 widths from 320 to 1920 px. | Playwright 1.60, axe-core 4.14, Node 26 | All 312 layout checks passed. The five accessibility scans found no violations. No live jobs ran. |
 | 2026-12-13 | Codex thread cost | Checked the installed app server schemas. Ran the built hook and detached sender against a simulated Unix socket, the local ingest API and a temporary database. | Codex 0.177.1 and 0.177.4 schemas, Go 1.27.5, Node 26, PostgreSQL 16 with default compression | Stop returned in 19 ms with a 900 ms simulated delay. The database held one usage event with the thread ID and 123456 millionths of a dollar. The test used no live billing data. |

@@ -227,3 +227,39 @@ a.cost-row:hover { background: var(--canvas); }
   .task-costs td:nth-child(5) { grid-column: auto; }
   .task-costs td:last-child { grid-column: 1/-1; text-align: left; }
 }
+
+.explained { cursor: help; }
+.explained:focus-visible { outline-offset: 2px; border-radius: 5px; }
+.show-tip { anchor-name: --metric; }
+.metric-tip {
+  position-anchor: --metric;
+  --tip-width: min(300px, 100vw - 24px);
+  position: fixed;
+  inset: auto auto anchor(top) clamp(12px, anchor(center) - var(--tip-width) / 2, 100vw - var(--tip-width) - 12px);
+  position-try-fallbacks: flip-block, --tip-side, --tip-side flip-inline, --tip-center;
+  margin: 8px 0;
+  width: var(--tip-width);
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  border: 1px solid var(--outline);
+  border-radius: 11px;
+  padding: 14px 16px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 8px 28px #0002, 0 2px 5px #0001;
+  font: 400 13px/1.45 var(--sans);
+  text-align: left;
+}
+@position-try --tip-side {
+  inset: 0 auto 0 anchor(right);
+  margin: auto 8px;
+}
+@position-try --tip-center {
+  inset: 0;
+  margin: auto;
+}
+.metric-tip strong { font-weight: 600; }
+.metric-tip p { margin: 4px 0 0; color: var(--muted); }
+.metric-tip div { font-variant-numeric: tabular-nums; font-weight: 500; }
+.metric-tip p + div { margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--line); }
+.metric-tip div + div { margin-top: 2px; }

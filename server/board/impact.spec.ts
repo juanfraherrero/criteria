@@ -1,3 +1,12 @@
+import {
+  changeHelp,
+  hiddenHelp,
+  priceHelp,
+  pricesHelp,
+  runsHelp,
+  successHelp,
+  tasksHelp,
+} from './impact-help.js';
 import { repositoryImpact } from '../src/viewer/impact.js';
 import {
   comparable,
@@ -65,6 +74,57 @@ describe('Impact view', () => {
     expect(
       costRows(impactScope(repos, 'other').groups, data).map((r) => r.name),
     ).toEqual(['other/c', 'other/b']);
+  });
+
+  it('explains matched runs and uses the correct denominator for each rate', () => {
+    const side = {
+      runs: 3,
+      successes: 2,
+      totalCostUsd: 6,
+      costPerSuccessUsd: 3,
+      hiddenPassed: 7,
+      hiddenTotal: 8,
+    };
+    const data = {
+      matched: 1,
+      tasks: 3,
+      with: side,
+      without: {
+        ...side,
+        successes: 0,
+        costPerSuccessUsd: null,
+        hiddenPassed: 0,
+        hiddenTotal: 0,
+      },
+    };
+    expect(tasksHelp(data)[2]).toBe('1 included · 2 excluded · 3 total');
+    expect(runsHelp(data)[2]).toBe('3 with + 3 without = 6');
+    expect(successHelp(data).slice(2)).toEqual([
+      'With · 2 ÷ 3 ≈ 67%',
+      'Without · 0 ÷ 3 ≈ 0%',
+    ]);
+    expect(hiddenHelp(data).slice(2)).toEqual([
+      'With · 7 ÷ 8 ≈ 88%',
+      'Without · No data',
+    ]);
+    expect(pricesHelp(data).slice(2)).toEqual([
+      'With · $6.00 ÷ 2 ≈ $3.00',
+      'Without · No successful runs',
+    ]);
+    expect(
+      priceHelp(
+        { ...side, totalCostUsd: null, costPerSuccessUsd: null },
+        'With Thought',
+      )[2],
+    ).toContain('Missing price');
+  });
+
+  it('explains changes using unrounded prices and handles a zero baseline', () => {
+    expect(changeHelp(0.0574, 0.04793).at(-1)).toContain('16.5% lower');
+    expect(changeHelp(0, 2)[1]).toContain('cannot calculate a percentage');
+    expect(changeHelp(0, 2).at(-1)).toBe('$2.00 more');
+    expect(changeHelp(0, 0)[1]).toContain('same');
+    expect(changeHelp(null, 2)[1]).toContain('complete prices');
   });
 
   it('formats money, rates and judge counts', () => {

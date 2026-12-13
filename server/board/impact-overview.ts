@@ -28,19 +28,39 @@ import {
   percent,
   usd,
 } from './impact-model.js';
+import { explain, type Explanation } from './metric-help.js';
+import {
+  changeHelp,
+  hiddenHelp,
+  priceHelp,
+  pricesHelp,
+  recordedHelp,
+  runsHelp,
+  successHelp,
+  tasksHelp,
+} from './impact-help.js';
 import { read } from './live.js';
 import { picker } from './picker.js';
 import { address, impactUrl, insightsUrl } from './routes.js';
 import { amount, el, icon, link } from './ui.js';
 import './impact.css';
 
-function metric(shape: IconNode, name: string, value: string, note: string) {
-  return el(
-    'div',
-    '',
-    el('dt', '', icon(shape), name),
-    el('dd', '', value),
-    el('dd', 'caption', note),
+function metric(
+  shape: IconNode,
+  name: string,
+  value: string,
+  note: string,
+  help: Explanation,
+) {
+  return explain(
+    el(
+      'div',
+      '',
+      el('dt', '', icon(shape), name),
+      el('dd', '', value),
+      el('dd', 'caption', note),
+    ),
+    help,
   );
 }
 
@@ -56,18 +76,21 @@ function evidence(data: ImpactSummary) {
       'Tasks compared',
       String(matched),
       'of ' + amount(tasks, 'replayed task'),
+      tasksHelp(data),
     ),
     metric(
       Repeat2,
       'Replay runs',
       String(current.runs + base.runs),
       current.runs + ' per side',
+      runsHelp(data),
     ),
     metric(
       CircleCheck,
       'Success rate',
       rate(current.successes, current.runs),
       rate(base.successes, base.runs) + ' without Thought',
+      successHelp(data),
     ),
     metric(
       FlaskConical,
@@ -76,6 +99,7 @@ function evidence(data: ImpactSummary) {
       base.hiddenTotal
         ? rate(base.hiddenPassed, base.hiddenTotal) + ' without Thought'
         : 'No baseline tests',
+      hiddenHelp(data),
     ),
   );
 }
@@ -101,17 +125,20 @@ function method(data: ImpactSummary) {
     ['With Thought', data.with],
   ] as const) {
     math.append(
-      el(
-        'p',
-        'calculation',
-        el('strong', '', label),
-        !side.successes
-          ? 'No successful runs'
-          : usd(side.totalCostUsd) +
-              ' ÷ ' +
-              side.successes +
-              ' = ' +
-              usd(side.costPerSuccessUsd),
+      explain(
+        el(
+          'p',
+          'calculation',
+          el('strong', '', label),
+          !side.successes
+            ? 'No successful runs'
+            : usd(side.totalCostUsd) +
+                ' ÷ ' +
+                side.successes +
+                ' = ' +
+                usd(side.costPerSuccessUsd),
+        ),
+        priceHelp(side, label),
       ),
     );
   }
@@ -147,7 +174,7 @@ function comparison(data: ImpactSummary) {
     const lower = difference < 0;
     const direction = difference === 0 ? 'same' : lower ? 'lower' : 'higher';
     headline.classList.add(direction);
-    const result = el('p', 'cost-result');
+    const result = explain(el('p', 'cost-result'), changeHelp(before, after));
     const description = el('p', 'cost-explanation');
     if (difference) {
       result.append(
@@ -156,21 +183,26 @@ function comparison(data: ImpactSummary) {
       );
       description.append(
         'In these replays, each success cost ',
-        el(
-          'strong',
-          '',
-          usd(Math.abs(difference)) + (lower ? ' less' : ' more'),
+        explain(
+          el(
+            'strong',
+            '',
+            usd(Math.abs(difference)) + (lower ? ' less' : ' more'),
+          ),
+          changeHelp(before, after, true),
         ),
         ' with Thought.',
       );
     } else {
       result.append(el('strong', '', 'No change'));
       description.append(
-        'A successful replay cost ' + usd(before) + ' with or without Thought.',
+        'A successful replay cost ',
+        explain(el('strong', '', usd(before)), changeHelp(before, after)),
+        ' with or without Thought.',
       );
     }
     copy.append(result, description);
-    headline.append(costChart(before, after));
+    headline.append(costChart(data));
   }
   copy.append(method(data));
   return el('section', 'cost-panel', headline, evidence(data));
@@ -189,13 +221,19 @@ function unmeasured(features: Feature[], repos: string[], data: ImpactSummary) {
   if (cost.value != null) {
     copy.append(
       el('h2', '', 'Recorded agent cost'),
-      el('p', 'cost-result', el('strong', '', usd(cost.value))),
+      explain(
+        el('p', 'cost-result', el('strong', '', usd(cost.value))),
+        recordedHelp(cost.count),
+      ),
       el(
         'p',
         'cost-explanation',
-        'Across ' +
-          amount(cost.count, 'priced trace') +
-          '. No replay comparison yet.',
+        'Across ',
+        explain(
+          el('span', '', amount(cost.count, 'priced trace')),
+          recordedHelp(cost.count),
+        ),
+        '. No replay comparison yet.',
       ),
     );
   } else
@@ -248,8 +286,12 @@ function breakdown(
     head.setAttribute('aria-hidden', 'true');
     list.append(head);
   }
-  function cell(label: string, value: string, cls = '') {
-    return el('span', cls, el('span', 'cell-label', label + ' '), value);
+  function cell(label: string, value: string, help: Explanation, cls = '') {
+    return explain(
+      el('span', cls, el('span', 'cell-label', label + ' '), value),
+      help,
+      true,
+    );
   }
 
   for (const result of costRows(groups, results)) {
@@ -267,7 +309,20 @@ function breakdown(
         'cost-repo',
         icon(byOrg ? Building2 : BookMarked),
         byOrg
-          ? el('span', '', el('strong', '', name), ' · ' + count)
+          ? el(
+              'span',
+              '',
+              el('strong', '', name),
+              ' · ',
+              explain(
+                el('span', '', count),
+                [
+                  'Repositories',
+                  'The number of distinct repositories in this organization, including repositories with no replays.',
+                ],
+                true,
+              ),
+            )
           : el('span', '', owner + ' / ', el('strong', '', repo)),
       ),
     );
@@ -275,24 +330,43 @@ function breakdown(
       const before = result.without.costPerSuccessUsd;
       const after = result.with.costPerSuccessUsd;
       const change = delta(before, after);
+      explain(row, pricesHelp(result));
       row.append(
-        cell(labels[1], result.matched + ' of ' + result.tasks, 'task-count'),
-        cell(labels[2], usd(before)),
-        cell(labels[3], usd(after), 'with-price'),
+        cell(
+          labels[1],
+          result.matched + ' of ' + result.tasks,
+          tasksHelp(result),
+          'task-count',
+        ),
+        cell(labels[2], usd(before), priceHelp(result.without, labels[2])),
+        cell(
+          labels[3],
+          usd(after),
+          priceHelp(result.with, labels[3]),
+          'with-price',
+        ),
         cell(
           labels[4],
           deltaLabel(before, after),
+          changeHelp(before, after),
           'row-change ' +
             (!change?.change ? '' : change.change < 0 ? 'lower' : 'higher'),
         ),
       );
     } else {
-      const cost = recordedCost(features, repos).value;
+      const cost = recordedCost(features, repos);
+      if (cost.value != null) explain(row, recordedHelp(cost.count));
       row.append(
         el(
           'span',
           'no-runs',
-          cost == null ? 'No replays' : usd(cost) + ' recorded',
+          cost.value == null
+            ? 'No replays'
+            : explain(
+                el('span', '', usd(cost.value) + ' recorded'),
+                recordedHelp(cost.count),
+                true,
+              ),
           byOrg ? ' · View repositories' : ' · View attempts',
         ),
       );
