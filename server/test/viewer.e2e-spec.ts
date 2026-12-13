@@ -118,7 +118,6 @@ describe('Viewer (e2e)', () => {
     expect([...nav.matchAll(/data-page="([^"]+)"/g)].map((m) => m[1])).toEqual([
       'impact',
       'insights',
-      'features',
       'traces',
     ]);
     expect(res.text).toContain('data:image/svg+xml,');
@@ -360,7 +359,13 @@ describe('Viewer (e2e)', () => {
       ...over,
     });
     await db.insert(insights).values([
-      insight({ source: 'friction', deliverKind: 'fact', evidenceCount: 3 }),
+      // The API sorts by creation time. One insert gives both rows the same default timestamp.
+      insight({
+        source: 'friction',
+        deliverKind: 'fact',
+        evidenceCount: 3,
+        createdAt: new Date(0),
+      }),
       insight({
         source: 'pattern',
         deliverKind: 'playbook',

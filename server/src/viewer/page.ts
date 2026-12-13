@@ -49,7 +49,6 @@ export function page(nonce: string): string {
       <nav aria-label="Workspace">
         <a data-page="impact" id="impact">Impact</a>
         <a data-page="insights" id="insights">Insights</a>
-        <a data-page="features" id="features">Features</a>
         <a data-page="traces" id="tab-traces">Traces</a>
       </nav>
       <button id="find" aria-label="Search workspace" aria-keyshortcuts="Meta+k Control+k"></button>
