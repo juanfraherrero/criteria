@@ -8,7 +8,9 @@ test:
 	go vet ./...
 	go test ./...
 
-# Installs the binary with Go and registers the hooks for Claude Code.
+AGENT ?= claude
+
+# Install the binary and register hooks for the selected agent.
 install:
 	go install ./cmd/thought
-	"$$(go env GOPATH)/bin/thought" install
+	"$$(go env GOPATH)/bin/thought" install --agent "$(AGENT)"

@@ -15,12 +15,30 @@ import (
 	"github.com/Joaco-gavernet/thought/internal/settings"
 )
 
-// Event is one Claude Code hook event and how thought listens to it.
+// Event is one hook event and how thought listens to it.
 type Event struct {
 	Name    string
-	Matcher string // "*" for tool events; "" for events without a matcher
+	Matcher string // empty matches all events of this type
 	Async   bool   // run in the background, never slowing the session down
 	Timeout int    // seconds
+}
+
+// BasicEvents are the events that both agents can report. Codex turn records
+// depend on ordered delivery of the prompt, tool use, and answer.
+func BasicEvents() []Event {
+	return []Event{
+		{Name: "SessionStart", Timeout: 15},
+		{Name: "UserPromptSubmit", Timeout: 60},
+		{Name: "PreToolUse", Timeout: 5},
+		{Name: "PermissionRequest", Timeout: 5},
+		{Name: "PostToolUse", Timeout: 5},
+		{Name: "SubagentStart", Timeout: 5},
+		{Name: "SubagentStop", Timeout: 30},
+		{Name: "PreCompact", Timeout: 5},
+		{Name: "PostCompact", Timeout: 30},
+		{Name: "Stop", Timeout: 60},
+		{Name: "SessionEnd", Timeout: 3},
+	}
 }
 
 type Config struct {

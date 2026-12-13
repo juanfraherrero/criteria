@@ -32,6 +32,8 @@ Windows) and run `thought install`, which registers the hooks.
 | `THOUGHT_INSTALL_DIR=DIR` | install the binary there |
 | `THOUGHT_NO_HOOKS=1` | install the binary only; run `thought install` later |
 
+From this checkout, use `make install AGENT=claude` or `make install AGENT=codex`. Run both commands to register both agents.
+
 **With Go**: `go install github.com/Joaco-gavernet/thought/cmd/thought@latest`, then `thought install`.
 
 > While this repository is private, the scripts can't download releases
@@ -53,7 +55,7 @@ their order), backs the file up first (`settings.json.thought-backup-<time>`),
 and can be run again safely: it replaces its own hooks instead of adding more.
 Sessions that were already open aren't recorded until they're restarted.
 
-The hooks run `"<absolute path to thought>" hook claude`. All of them run in
+The Claude hooks run `"<absolute path to thought>" hook claude`. All of them run in
 the background except `SessionStart` and `SessionEnd`. A hook never prints
 and always exits 0, so it can't break or slow down a session; problems go to
 `~/.thought/errors.log`.
@@ -61,7 +63,7 @@ and always exits 0, so it can't break or slow down a session; problems go to
 ### Codex
 
 Run `thought install --agent codex --scope project` from the project directory.
-Open a new Codex session and use `/hooks` to review and trust the three commands.
+Open a new Codex session and use `/hooks` to review and trust the Thought hooks.
 Use `thought status --agent codex --scope project` to check the installation.
 Omit `--scope project` for user hooks in `$CODEX_HOME/hooks.json`.
 
@@ -79,12 +81,14 @@ The answer's `parent_id` is the prompt's `event_id`. Repeated deliveries
 reuse these records. Files contain the full local payload, including long
 answers and any sensitive content in the transcript.
 
-### What Claude Code records
+### What both agents record
 
-Hook events: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`,
-`PostToolUseFailure`, `PermissionRequest`, `PermissionDenied`, `Notification`,
-`Stop`, `StopFailure`, `SubagentStart`, `SubagentStop`, `PreCompact`,
-`PostCompact`, `SessionEnd`, each with the full JSON the agent sent.
+The basic setup registers 11 events for each agent. The events are
+`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PermissionRequest`,
+`PostToolUse`, `SubagentStart`, `SubagentStop`, `PreCompact`, `PostCompact`,
+`Stop`, and `SessionEnd`. Tool hooks match every tool the agent reports.
+Claude Code also records `PostToolUseFailure`, `PermissionDenied`,
+`Notification`, and `StopFailure`. Each record includes the full hook payload.
 
 After the events that change the transcript, thought also reads the new lines
 of the session transcript and of its subagents' transcripts, remembering how

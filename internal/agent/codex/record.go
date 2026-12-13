@@ -52,6 +52,11 @@ func writeJSON(path string, v any) error {
 // RecordTurn stores the two versioned draft schemas. Retries reuse the first
 // snapshot for a given ID. Raw hook and transcript records stay in the spool.
 func RecordTurn(home string, r event.Record) error {
+	switch r.Event {
+	case "UserPromptSubmit", "PostToolUse", "Stop":
+	default:
+		return nil
+	}
 	var h input
 	if err := json.Unmarshal(r.Payload, &h); err != nil {
 		return err
