@@ -168,6 +168,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `loadEnv > stops on a short token or a non-Postgres URL, saying which` | The app refuses to start with a token under 32 characters or a `DATABASE_URL` that isn't Postgres, naming the variable. |
 | `loadEnv, analysis keys > starts without the analysis keys, and treats empty values as unset` | `ANTHROPIC_API_KEY`, `VOYAGE_API_KEY` and `GITHUB_TOKEN` are optional; empty values (as compose passes them) mean unset. |
 | `loadEnv, analysis keys > refuses a key too short to be real, naming it` | A key that can't be real stops the app, naming the variable. |
+| `loadEnv, advise fit thresholds > are optional numbers, unset when empty` | `ADVISE_FIT_STRONG` and `ADVISE_FIT_WEAK` are optional fractions in 0..1; empty values (as compose passes them) mean unset, a value above 1 stops the app. |
 
 ### Server unit: `server/src/viewer/auth.spec.ts` (the viewer's sign-in)
 
@@ -368,9 +369,18 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `AdviseService > gives a weak fit only facts and done` | A weak fit gets only facts and the done list. |
 | `AdviseService > gives nothing for a poor fit, and logs where the walk ended` | A poor fit gets no block; the log row still records the node where the walk ended. |
 | `AdviseService > says no insights when no node on the path has evidence` | A path without a node holding insights answers `no insights`. |
+| `AdviseService > the fit thresholds default to 0.5 and 0.35, and the env overrides them` | A 0.45 cosine is a weak fit by default, strong with `ADVISE_FIT_STRONG=0.4`, and no match when both are raised. |
+| `AdviseService > delivers the category legacy insights together with the node ones` | The walked node's pipeline insights and the active legacy insights of its category (repo as fact, intent as ask) go in one block. |
+| `AdviseService > delivers the category legacy insights when no node has pipeline insights` | With groups but no pipeline insights on the path, the category's legacy insights are delivered, named after the category root with its member count. |
 | `AdviseService > falls back to the legacy vote when the repo has no groups` | A repo without groups uses the category vote and its legacy insights, with no Haiku call. |
 | `AdviseService > keeps a repo tree for a minute` | The repo's nodes and insights are cached for 60 s and read again after that. |
 | `AdviseService > logs every answer with its block, and answers "" on an error` | Every answer is logged with its block; any failure answers an empty context instead of an error. |
+
+### Server unit: `server/src/advise/advise.repository.spec.ts` (legacy insights as deliverables)
+
+| Test | What it guarantees |
+|---|---|
+| `legacyDeliverable > maps repo to a fact and intent to an ask, with the evidence length and no saving` | A legacy `repo` insight is delivered as a fact and `intent` as an ask, its evidence is the length of the evidence array, its saving null; other kinds are dropped. |
 
 ### Server unit: `server/src/advise/advise.intent.spec.ts` (Haiku intent)
 
@@ -515,6 +525,9 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `normalizeStep > maps Grep and Glob to a bare search` | Grep and Glob become a search step. |
 | `normalizeStep > keeps the subcommand for make, npm, npx, go and git, and only the binary for others` | Commands normalise to the binary plus the subcommand where it matters. |
 | `normalizeStep > looks past cd and pipes to the command that matters` | cd prefixes and pipes don't hide the real command. |
+| `normalizeStep > splits a command line into its commands and keeps every one` | Split on `&&`, `||`, `;` and pipes: `normalizeCommand` returns one run step per command of a chained line (`make setup && make check` is two), and `normalizeSteps` flattens them. |
+| `normalizeStep > treats read-only shell commands as noise` | head, tail, grep, rg, find, wc, sed -n, awk, sort, uniq, diff and git ls-files/log/status/diff/show are dropped; `sed -i` and `git commit` are not. |
+| `normalizeStep > collapses consecutive duplicate steps` | The same step twice in a row counts once; a repeat after another step stays. |
 | `normalizeStep > drops noise commands: ls, pwd, cat, echo, cd` | Noise commands are dropped. |
 | `normalizeStep > keeps other tools by name` | Unknown tools become an other step with their name. |
 | `lcs > returns the longest common subsequence of two normalised sequences` | lcs returns the ordered shared steps. |
@@ -523,7 +536,8 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `consensus > keeps a step 2 of 3 sessions share with its support, and drops it above the bar` | Support is reported and minSupport is honoured. |
 | `consensus > returns nothing for no sequences` | No sequences give no consensus. |
 | `doneSteps > returns the steps most sequences end with` | Steps most sequences end with are the definition of done. |
-| `doneSteps > only looks at the last 3 steps` | Earlier steps never count as done. |
+| `doneSteps > prefers the run steps of the last 5 steps, over a trailing edit` | Verification wins: the run steps common to the end of most sequences (last 5 steps), in support order, even when an edit comes last. |
+| `doneSteps > falls back to the last 3 steps of any kind without run steps` | Without run steps in the tail, the earlier behaviour applies: the last 3 steps of any kind; earlier steps never count. |
 | `discriminative > keeps steps more frequent in good sequences than in bad ones` | Steps more frequent in good sequences are kept with both rates. |
 | `discriminative > treats a step missing from every bad sequence as rate 0` | With no bad sequences the bad rate is 0. |
 
@@ -561,6 +575,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `ExtractService friction > needs 2 members: a node with one member sends nothing to the LLM` | A node with one member writes no friction insights and calls no LLM for it. |
 | `ExtractService friction > sends only attempts that have signals` | Attempts without signals are not sent to Haiku. |
 | `ExtractService pattern > with 3 good attempts writes a playbook of the steps the bad ones lack, and a done list` | From 3 good attempts: a playbook (steps filtered by discriminative against the non-good ones, source pattern) and a done insight. |
+| `ExtractService pattern > writes the done text as just the steps and the playbook text as a one-liner` | The done text is the steps joined with ", then " (no header), the playbook text is "Path of N good attempts", and a chained command line gives separate steps. |
 | `ExtractService pattern > with only 2 good attempts writes nothing` | Fewer than 3 good attempts give no pattern insights. |
 | `ExtractService pattern > without non-good attempts the consensus is not filtered` | With no non-good attempts the playbook is the whole consensus. |
 | `ExtractService contrast > needs a good attempt and a non-good one` | All good, or none good, makes no pair and no Sonnet call. |
@@ -571,6 +586,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `ExtractService writing > replaces the node insights of an earlier run and leaves legacy ones` | A run replaces the node's pipeline insights (no accumulation) and legacy rows survive. |
 | `ExtractService writing > answers 503 without an LLM` | Without an Anthropic key the service answers 503. |
 | `ExtractService incremental > skips a node whose members and analyses did not change, and redoes the ones that did` | A second run skips every node with no LLM call; one re-analysed member redoes only the nodes that contain it. |
+| `ExtractService incremental > force redoes every node even when the hash is unchanged` | `force: true` ignores `extract_hash`: nothing is skipped and every node is extracted again. |
 | `ExtractService incremental > the hash depends on the members and their analysis times, not on their order` | The extract hash ignores member order and changes with the member set or an analysis time. |
 | `ExtractService small repos > a repo under 10 attempts still gets a pattern insight, through the repo fallback` | With 5 attempts (3 good) the repo level rates them through the fallback and a playbook is written. |
 | `ExtractService small repos > with only 2 attempts at the repo level nothing qualifies` | Under the fallback's 3 attempts no attempt is rated, so no pattern insight. |
@@ -581,10 +597,10 @@ test by its function, a Vitest test by its `describe > it` names. The
 
 | Test | Guarantees |
 |---|---|
-| `fitFor > is strong at the strong threshold with enough members` | A similarity of exactly 0.6 on a node with at least 3 members is a strong fit. |
+| `fitFor > is strong at the strong threshold with enough members` | A similarity of exactly 0.5 on a node with at least 3 members is a strong fit. |
 | `fitFor > downgrades to weak when the node has too few members` | A high similarity on a node with fewer than 3 members is only weak. |
-| `fitFor > is weak from the weak threshold up to the strong one` | Similarity from 0.4 up to just below 0.6 is weak. |
-| `fitFor > is none below the weak threshold` | Similarity just below 0.4 is none. |
+| `fitFor > is weak from the weak threshold up to the strong one` | Similarity from 0.35 up to just below 0.5 is weak. |
+| `fitFor > is none below the weak threshold` | Similarity just below 0.35 is none. |
 | `fitFor > honours custom thresholds` | Custom strong and minMembers values change the fit decision. |
 | `rank > orders by evidence times saving, highest first` | Insights are ordered by evidence × savingUsd, descending. |
 | `rank > values an unmeasured saving at a small default` | A null saving ranks as 0.01, so it beats a measured 0.001 saving. |
@@ -596,6 +612,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `select > caps the result after ranking` | maxItems keeps the top-ranked insights. |
 | `buildBlock > renders the exact text of a strong fit in ask mode` | The strong-fit text is exact, with asks phrased "ask the developer before starting". |
 | `buildBlock > renders the exact text of a strong fit in assume mode` | The same insights render with asks phrased "assume the most reasonable answer and state it". |
+| `buildBlock > renders the extractor's playbook and done insights cleanly, with no repeated header` | A playbook renders as a numbered "Path that worked" list and a done insight as one line under "Before finishing", with no header of their own. |
 | `buildBlock > returns null when the fit is none` | A fit of none produces no block. |
 | `buildBlock > returns null when nothing is deliverable` | An empty insight list produces no block. |
 | `buildBlock > leaves asks and the playbook out on a weak fit` | A weak-fit block has only facts and done items. |
@@ -634,6 +651,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `Advise, stage D live path (e2e) > gives nothing to a prompt far from every node` | A prompt far from every node answers `no match`. |
 | `Advise, stage D live path (e2e) > keeps the legacy behaviour for a repo without groups` | A repo without groups goes through the legacy vote. |
 | `Advise, stage D live path (e2e) > never reads a node insight on the legacy path` | The legacy path's insight query returns only `source = legacy` rows, never a pipeline insight of the same category. |
+| `Advise, stage D live path (e2e) > delivers the category legacy facts when the repo has groups but no node has pipeline insights` | A repo with a tree whose nodes have no pipeline insights still gets the category's active legacy facts and asks (not retired ones), named after the root. |
 | `Advise, stage D live path (e2e) > refuses a missing token and an unknown field` | 401 without the token, 400 for an unknown field. |
 
 ### Server e2e: `server/test/analysis.e2e-spec.ts` (sync over real Postgres, fake GitHub)

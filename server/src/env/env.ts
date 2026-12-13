@@ -14,6 +14,12 @@ const optionalSecret = (name: string, min: number) =>
     )
     .optional();
 
+// An optional fraction: empty (as compose passes an unset one) is unset.
+const optionalFraction = z.preprocess(
+  (v) => (v === '' ? undefined : v),
+  z.coerce.number().min(0).max(1).optional(),
+);
+
 const envSchema = z
   .object({
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
@@ -51,6 +57,10 @@ const envSchema = z
     // Advise: how similar (cosine) a prompt must be to recorded attempts
     // before their category's insights are added to it.
     ADVISE_MIN_SIMILARITY: z.coerce.number().min(0).max(1).default(0.35),
+    // Advise fit thresholds (cosine, prompt intent to node centroid). Optional:
+    // the defaults live in pipeline/deliver/block.ts (strong 0.5, weak 0.35).
+    ADVISE_FIT_STRONG: optionalFraction,
+    ADVISE_FIT_WEAK: optionalFraction,
     // Only tests point it elsewhere (a fake GitHub).
     GITHUB_API_URL: z.url().default('https://api.github.com'),
   })

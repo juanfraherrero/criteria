@@ -164,37 +164,44 @@ export class AdviseService {
     const [vector] = await this.embedder.embed([intent.text], 'query');
 
     const path = walkPath(index, vector);
+    const root = path[0];
+    const reached = path[path.length - 1];
+    // The category's legacy insights go with the node's (a UX prompt must
+    // not lose its category facts because the tree exists).
+    const legacy = (root && tree.legacy.get(root.category)) || [];
     const node = deepestWithEvidence(
       path,
       (id) => tree.insights.get(id)?.length ?? 0,
     );
-    if (!node) {
+    // Without a node of its own, the category root speaks for the legacy ones.
+    const at = node ?? (legacy.length ? reached : null);
+    if (!at) {
       return answer('no insights', {
-        category: path[0]?.category ?? null,
-        similarity: path[0] ? cosine(vector, path[0].centroid) : null,
+        category: root?.category ?? null,
+        similarity: root ? cosine(vector, root.centroid) : null,
         intent: intent.text,
       });
     }
-    const similarity = cosine(vector, node.centroid);
-    const fit = fitFor({
-      similarity,
-      nodeDepth: node.depth,
-      nodeMembers: node.members,
-    });
+    const similarity = cosine(vector, at.centroid);
+    const fit = fitFor(
+      { similarity, nodeDepth: at.depth, nodeMembers: at.members },
+      { strong: this.env.ADVISE_FIT_STRONG, weak: this.env.ADVISE_FIT_WEAK },
+    );
     const base = {
-      category: node.category,
+      category: at.category,
       similarity,
-      nodeId: node.id,
+      nodeId: at.id,
       fit,
       intent: intent.text,
     };
     if (fit === 'none') return answer('no match', base);
+    const shown = node ?? root;
     const block = buildBlock({
-      nodeName: node.name ?? node.category,
-      attempts: node.members,
+      nodeName: shown.name ?? shown.category,
+      attempts: shown.members,
       fit,
       mode: req.mode,
-      insights: (tree.insights.get(node.id) ?? [])
+      insights: [...(node ? (tree.insights.get(node.id) ?? []) : []), ...legacy]
         .map(deliverable)
         .filter((i): i is DeliverableInsight => i !== null),
     });

@@ -125,14 +125,24 @@ export class ExtractService {
       );
     }
     try {
-      return await this.runWith(llm, req.repo, req.minCount ?? 10);
+      return await this.runWith(
+        llm,
+        req.repo,
+        req.minCount ?? 10,
+        req.force ?? false,
+      );
     } catch (err) {
       if (err instanceof LlmError) throw new BadGatewayException(err.message);
       throw err;
     }
   }
 
-  private async runWith(llm: Llm, repo: string, minCount: number): Promise<ExtractResult> {
+  private async runWith(
+    llm: Llm,
+    repo: string,
+    minCount: number,
+    force: boolean,
+  ): Promise<ExtractResult> {
     const usage: Usage[] = [];
     const infos = new Map(
       (await this.store.attempts(repo)).map((a) => [a.id, a]),
@@ -193,7 +203,7 @@ export class ExtractService {
         depth: node.depth,
         members: members.length,
       };
-      if (node.extractHash === hash) {
+      if (!force && node.extractHash === hash) {
         result.skipped.push(node.id);
         result.nodes.push({ ...base, skipped: true, counts: empty() });
         continue;
@@ -379,13 +389,12 @@ export class ExtractService {
       detail: 'good attempt',
     }));
     const out: InsightDraft[] = [];
-    const list = (xs: string[]) => xs.map((k, i) => `${i + 1}. ${k}`).join('\n');
     if (steps.length) {
       const keys = steps.map(stepKey);
       out.push({
         source: 'pattern',
         kind: 'playbook',
-        text: `What the ${good.length} good attempts did, in order:\n${list(keys)}`,
+        text: `Path of ${good.length} good attempts`,
         steps: keys,
         evidence,
         evidenceCount: good.length,
@@ -398,7 +407,7 @@ export class ExtractService {
       out.push({
         source: 'pattern',
         kind: 'done',
-        text: `How the good attempts finished (check before stopping):\n${list(done)}`,
+        text: done.join(', then '),
         steps: done,
         evidence,
         evidenceCount: good.length,
