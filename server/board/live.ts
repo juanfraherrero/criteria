@@ -152,6 +152,47 @@ export async function read<T>(path: string, signal?: AbortSignal): Promise<T> {
   return response.json() as Promise<T>;
 }
 
+// An error response, with its status and parsed body (the Engine's 409 carries
+// the running state).
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly body: unknown,
+  ) {
+    super('The server answered ' + status);
+  }
+}
+
+// A POST to the viewer's API (the Engine's actions).
+export async function send<T>(
+  path: string,
+  body: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
+  const response = await fetch(address('api/' + path), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    cache: 'no-store',
+    signal,
+  });
+  if (response.status === 401) {
+    const error = new SignInRequired();
+    window.dispatchEvent(new CustomEvent('session-expired', { detail: error }));
+    throw error;
+  }
+  if (!response.ok) {
+    let data: unknown;
+    try {
+      data = await response.json();
+    } catch {
+      data = undefined;
+    }
+    throw new ApiError(response.status, data);
+  }
+  return response.json() as Promise<T>;
+}
+
 export async function viewerWorkspace() {
   const [repos, sessions] = await Promise.all([
     read<string[]>('repos'),

@@ -130,3 +130,109 @@ export function categoryTrees(
       root,
     }));
 }
+
+// The Engine view's tree: the same nodes, plus the attempts on each leaf and
+// the category's older (legacy) insights.
+export interface AttemptRow {
+  nodeId: string;
+  id: string;
+  branch: string;
+  intent: string | null;
+  outcome: string;
+  costUsd: number | null;
+  sessions: unknown;
+}
+
+export interface AttemptChip {
+  id: string;
+  branch: string;
+  intent: string | null;
+  outcome: string;
+  costUsd: number | null;
+  sessions: {
+    id: string;
+    externalId: string;
+    agent: string;
+    startedAt: string;
+  }[];
+}
+
+export interface LegacyRow {
+  id: string;
+  category: string;
+  kind: string;
+  text: string;
+  evidenceCount: number;
+}
+
+export interface EngineNode extends Omit<GroupNode, 'children'> {
+  attempts?: AttemptChip[]; // only on leaves
+  children: EngineNode[];
+}
+
+export interface EngineTree extends Omit<CategoryTree, 'root'> {
+  legacyInsights: InsightView[];
+  root: EngineNode;
+}
+
+function sessionViews(v: unknown): AttemptChip['sessions'] {
+  if (!Array.isArray(v)) return [];
+  return v.flatMap((s): AttemptChip['sessions'] => {
+    const o = (s ?? {}) as Record<string, unknown>;
+    return typeof o.id === 'string'
+      ? [
+          {
+            id: o.id,
+            externalId: String(o.externalId ?? ''),
+            agent: String(o.agent ?? ''),
+            startedAt: String(o.startedAt ?? ''),
+          },
+        ]
+      : [];
+  });
+}
+
+export function engineTrees(
+  groups: GroupRow[],
+  insights: InsightRow[],
+  legacy: LegacyRow[],
+  attempts: AttemptRow[],
+  unsureRate: number,
+): EngineTree[] {
+  const chips = new Map<string, AttemptChip[]>();
+  for (const a of attempts) {
+    const list = chips.get(a.nodeId) ?? [];
+    list.push({
+      id: a.id,
+      branch: a.branch,
+      intent: a.intent,
+      outcome: a.outcome,
+      costUsd: a.costUsd,
+      sessions: sessionViews(a.sessions),
+    });
+    chips.set(a.nodeId, list);
+  }
+  const decorate = (node: EngineNode): void => {
+    if (node.children.length) node.children.forEach(decorate);
+    else node.attempts = chips.get(node.id) ?? [];
+  };
+  return categoryTrees(groups, insights, unsureRate).map((tree) => {
+    const root = tree.root as EngineNode;
+    decorate(root);
+    return {
+      ...tree,
+      root,
+      legacyInsights: legacy
+        .filter((l) => l.category === tree.category)
+        .map((l) => ({
+          id: l.id,
+          kind: l.kind,
+          source: 'legacy',
+          text: l.text,
+          steps: [],
+          evidenceCount: l.evidenceCount,
+          savingUsd: null,
+        })),
+    };
+  });
+}

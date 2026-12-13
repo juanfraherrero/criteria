@@ -24,9 +24,14 @@ import {
   issueSession,
   verifyPassword,
 } from './auth.js';
+import { EngineRuns } from './engine.runs.js';
 import { page } from './page.js';
 import { UiSessionGuard } from './ui-session.guard.js';
 import {
+  type EnginePipeline,
+  enginePipelineSchema,
+  type EngineRun,
+  engineRunSchema,
   type EventsQuery,
   eventsQuerySchema,
   type Login,
@@ -73,6 +78,7 @@ export class ViewerController {
     'insights/replays',
     'insights/groups',
     'insights/impact',
+    'engine',
     'board',
     'compare',
     'compare/:left/:right',
@@ -131,7 +137,10 @@ export class ViewerController {
 @Controller('ui/api')
 @UseGuards(UiSessionGuard)
 export class ViewerApiController {
-  constructor(private readonly viewer: ViewerService) {}
+  constructor(
+    private readonly viewer: ViewerService,
+    private readonly engine: EngineRuns,
+  ) {}
 
   @Get('sessions')
   sessions(@Query({ schema: sessionsQuerySchema }) q: SessionsQuery) {
@@ -190,6 +199,31 @@ export class ViewerApiController {
   @Get('groups')
   groups(@Query({ schema: repoQuerySchema }) q: RepoQuery) {
     return this.viewer.groups(q.repo);
+  }
+
+  @Get('engine')
+  engineTrees(@Query({ schema: repoQuerySchema }) q: RepoQuery) {
+    return this.viewer.engine(q.repo);
+  }
+
+  // The Engine view's buttons. They spend LLM money: one run at a time per
+  // repo and action (409 while running).
+  @Post('engine/sync')
+  @HttpCode(200)
+  engineSync(@Body({ schema: engineRunSchema }) b: EngineRun) {
+    return this.engine.sync(b.repo);
+  }
+
+  @Post('engine/insights')
+  @HttpCode(200)
+  engineInsights(@Body({ schema: engineRunSchema }) b: EngineRun) {
+    return this.engine.runInsights(b.repo);
+  }
+
+  @Post('engine/pipeline')
+  @HttpCode(200)
+  enginePipeline(@Body({ schema: enginePipelineSchema }) b: EnginePipeline) {
+    return this.engine.runPipeline(b);
   }
 
   @Get('impact')

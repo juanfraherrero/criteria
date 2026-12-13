@@ -25,3 +25,17 @@ export type RepoQuery = z.infer<typeof repoQuerySchema>;
 export const ownerParam = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}$/);
 export const uuidParam = z.uuid();
 export const seqParam = z.coerce.number().int().min(1);
+
+// The Engine view's actions. The pipeline's thresholds are optional: the view
+// lowers them for small repos.
+export const engineRunSchema = z.strictObject({
+  repo: repoQuerySchema.shape.repo,
+});
+export type EngineRun = z.infer<typeof engineRunSchema>;
+export const enginePipelineSchema = z.strictObject({
+  repo: repoQuerySchema.shape.repo,
+  minSplit: z.int().min(2).max(10_000).optional(),
+  minLeaf: z.int().min(1).max(10_000).optional(),
+  minCount: z.int().min(1).max(1000).optional(),
+});
+export type EnginePipeline = z.infer<typeof enginePipelineSchema>;

@@ -99,6 +99,7 @@ describe('Viewer (e2e)', () => {
     expect(res.text).toContain(`<style nonce="${nonce}">`);
     expect(res.text).toContain('data-page="traces"');
     expect(res.text).toContain('data-page="insights"');
+    expect(res.text).toContain('data-page="engine"');
     expect(res.text).toContain('data:image/svg+xml,');
     expect(res.text).toContain('noindex, nofollow');
     for (const path of [
@@ -110,6 +111,7 @@ describe('Viewer (e2e)', () => {
       'insights/replays',
       'insights/groups',
       'insights/impact',
+      'engine',
       'traces/' + randomUUID() + '/turns',
       'traces',
       'compare/a/b',

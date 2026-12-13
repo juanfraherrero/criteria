@@ -4,7 +4,7 @@ import { type SQL, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { QueryResult } from 'pg';
 import { attemptViews } from './attempts.js';
-import { categoryTrees } from './groups.js';
+import { categoryTrees, engineTrees } from './groups.js';
 import { impact } from './impact.js';
 import { type Playback, playback } from './playback.js';
 import { type Role, summarize } from './summarize.js';
@@ -244,9 +244,8 @@ export class ViewerService {
     }));
   }
 
-  // The repo's tree of groups per category, each node with the insights the
-  // pipeline extracted for it.
-  async groups(repo: string) {
+  // The groups, node insights and unsure rate every tree view starts from.
+  private async groupInputs(repo: string) {
     const groups = await this.rows(sql`
       select id, category, parent_id, depth, members, name, no_fit
       from groups where repo = ${repo} order by category, depth, id`);
@@ -257,8 +256,8 @@ export class ViewerService {
       order by created_at`);
     const [model] = await this.rows(sql`
       select unsure_rate from category_models where repo = ${repo}`);
-    return categoryTrees(
-      groups.map((r) => ({
+    return {
+      groups: groups.map((r) => ({
         id: String(r.id),
         category: String(r.category),
         parentId: text(r.parent_id),
@@ -267,7 +266,7 @@ export class ViewerService {
         name: text(r.name),
         noFit: r.no_fit,
       })),
-      insights.map((r) => ({
+      insights: insights.map((r) => ({
         id: String(r.id),
         nodeId: String(r.node_id),
         kind: String(r.kind),
@@ -277,7 +276,63 @@ export class ViewerService {
         evidenceCount: Number(r.evidence_count),
         savingUsd: r.saving_usd == null ? null : Number(r.saving_usd),
       })),
-      model ? Number(model.unsure_rate) : 0,
+      unsureRate: model ? Number(model.unsure_rate) : 0,
+    };
+  }
+
+  // The repo's tree of groups per category, each node with the insights the
+  // pipeline extracted for it.
+  async groups(repo: string) {
+    const { groups, insights, unsureRate } = await this.groupInputs(repo);
+    return categoryTrees(groups, insights, unsureRate);
+  }
+
+  // The Engine view: the same trees, with the attempts on each leaf and the
+  // category's legacy insights.
+  async engine(repo: string) {
+    const { groups, insights, unsureRate } = await this.groupInputs(repo);
+    const legacy = await this.rows(sql`
+      select id, category, kind, text,
+             case when jsonb_typeof(evidence) = 'array' then jsonb_array_length(evidence) else 0 end as n
+      from insights where repo = ${repo} and active and node_id is null
+      order by category, created_at`);
+    const attempts = await this.rows(sql`
+      select gm.group_id, a.id, a.branch, a.outcome, aa.output->>'intent' as intent,
+             (a.data->'metrics'->>'costUsd') as cost,
+             (select json_agg(json_build_object('id', s.id, 'agent', s.agent, 'externalId', s.external_id,
+                        'startedAt', s.started_at) order by s.started_at)
+                from attempt_sessions x join sessions s on s.id = x.session_id
+               where x.attempt_id = a.id) as sessions
+      from group_members gm
+      join groups g on g.id = gm.group_id and g.repo = ${repo}
+      join attempts a on a.id = gm.attempt_id
+      left join lateral (select output from attempt_analyses
+                          where attempt_id = a.id order by created_at desc limit 1) aa on true
+      where not exists (select 1 from groups c where c.parent_id = g.id)
+      order by a.branch`);
+    return engineTrees(
+      groups,
+      insights,
+      legacy.map((r) => ({
+        id: String(r.id),
+        category: String(r.category),
+        kind: String(r.kind),
+        text: String(r.text),
+        evidenceCount: Number(r.n),
+      })),
+      attempts.map((r) => {
+        const cost = r.cost == null ? NaN : Number(r.cost);
+        return {
+          nodeId: String(r.group_id),
+          id: String(r.id),
+          branch: String(r.branch),
+          intent: text(r.intent),
+          outcome: String(r.outcome),
+          costUsd: Number.isFinite(cost) ? cost : null,
+          sessions: r.sessions,
+        };
+      }),
+      unsureRate,
     );
   }
 

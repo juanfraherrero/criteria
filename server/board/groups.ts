@@ -1,5 +1,9 @@
 import { ChevronRight, TriangleAlert } from 'lucide';
-import type { CategoryTree, GroupNode } from '../src/viewer/groups.js';
+import type {
+  CategoryTree,
+  GroupNode,
+  InsightView,
+} from '../src/viewer/groups.js';
 import {
   insightSections,
   selection,
@@ -10,6 +14,39 @@ import {
 import { categoryLabel } from './model.js';
 import { el, icon } from './ui.js';
 import './groups.css';
+
+// A node's insights as one block per kind, in the style of the insights page.
+export function insightBlocks(insights: InsightView[]) {
+  const out: Node[] = [];
+  for (const { label, items } of insightSections(insights)) {
+    const block = el('section', 'group-kind', el('h3', '', label));
+    const list = el('div', 'insight-list');
+    for (const i of items) {
+      const body = el('div', 'insight-body', el('p', '', i.text));
+      if (i.steps.length) {
+        const steps = el('ol', 'group-steps');
+        for (const s of i.steps) steps.append(el('li', '', s));
+        body.append(steps);
+      }
+      const meta = el(
+        'div',
+        'insight-meta',
+        el('span', '', sourceLabel(i.source)),
+        el(
+          'small',
+          '',
+          i.evidenceCount + (i.evidenceCount === 1 ? ' attempt' : ' attempts'),
+        ),
+      );
+      if (i.savingUsd != null)
+        meta.append(el('small', '', 'Saves $' + i.savingUsd.toFixed(2)));
+      list.append(el('article', 'insight-row', meta, body));
+    }
+    block.append(list);
+    out.push(block);
+  }
+  return out;
+}
 
 // The tree per category and the insights of the node you select. Every value
 // goes in as text.
@@ -147,34 +184,7 @@ export function groupsView(trees: CategoryTree[], params: URLSearchParams) {
           'No insights for this node yet. Extraction fills them.',
         ),
       );
-    for (const { label, items } of sections) {
-      const block = el('section', 'group-kind', el('h3', '', label));
-      const list = el('div', 'insight-list');
-      for (const i of items) {
-        const body = el('div', 'insight-body', el('p', '', i.text));
-        if (i.steps.length) {
-          const steps = el('ol', 'group-steps');
-          for (const s of i.steps) steps.append(el('li', '', s));
-          body.append(steps);
-        }
-        const meta = el(
-          'div',
-          'insight-meta',
-          el('span', '', sourceLabel(i.source)),
-          el(
-            'small',
-            '',
-            i.evidenceCount +
-              (i.evidenceCount === 1 ? ' attempt' : ' attempts'),
-          ),
-        );
-        if (i.savingUsd != null)
-          meta.append(el('small', '', 'Saves $' + i.savingUsd.toFixed(2)));
-        list.append(el('article', 'insight-row', meta, body));
-      }
-      block.append(list);
-      out.push(block);
-    }
+    out.push(...insightBlocks(node.insights));
     return out;
   }
 

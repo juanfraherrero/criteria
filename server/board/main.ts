@@ -22,6 +22,7 @@ import { boardView } from './board.js';
 import { compareView } from './compare.js';
 import { contributorView } from './contributors.js';
 import { traceView } from './trace.js';
+import { engineView } from './engine.js';
 import { homeView } from './home.js';
 import { analysisView } from './analysis.js';
 import { categoryLabel, relatedFeatures } from './model.js';
@@ -158,7 +159,9 @@ function workspace(ws: Workspace) {
         ? 'tab-traces'
         : page === 'insights'
           ? 'insights'
-          : 'features';
+          : page === 'engine'
+            ? 'engine'
+            : 'features';
     for (const tab of document.querySelectorAll('.topbar nav a')) {
       if (tab.id === section) tab.setAttribute('aria-current', 'page');
       else tab.removeAttribute('aria-current');
@@ -260,6 +263,8 @@ function workspace(ws: Workspace) {
         signal,
         player.open,
       );
+    if (page === 'engine' && parts.length === 1)
+      content = engineView(ws, params, motion, signal);
     if (page === 'board' && parts.length === 1) content = boardView(ws, motion);
     if (page === 'compare' && (parts.length === 1 || parts.length === 3)) {
       const ordered = ws.features
