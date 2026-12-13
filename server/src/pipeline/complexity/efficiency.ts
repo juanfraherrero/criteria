@@ -30,18 +30,26 @@ export function median(xs: number[]): number {
 /**
  * Median cost of same-complexity attempts at the first level (most specific
  * first) with at least `minCount` of them. Fewer samples than that make a
- * median too noisy, so we widen the level instead.
+ * median too noisy, so we widen the level instead. The last level alone may
+ * qualify with `fallbackMinCount` (when set), so a small repo still gets one.
  */
 export function expectedCost(
   complexity: number,
   levels: Level[],
-  { minCount = 10 }: { minCount?: number } = {},
+  {
+    minCount = 10,
+    fallbackMinCount,
+  }: { minCount?: number; fallbackMinCount?: number } = {},
 ): Expected | null {
-  for (const level of levels) {
+  for (const [i, level] of levels.entries()) {
+    const need =
+      i === levels.length - 1 && fallbackMinCount != null
+        ? Math.min(minCount, fallbackMinCount)
+        : minCount;
     const costs = level.attempts
       .filter((a) => a.complexity === complexity && a.costUsd != null)
       .map((a) => a.costUsd as number);
-    if (costs.length >= minCount) {
+    if (costs.length >= need) {
       return { expected: median(costs), level: level.name, n: costs.length };
     }
   }
@@ -71,7 +79,7 @@ export interface RatedAttempt {
 export function rateAttempts(
   attempts: Attempt[],
   levelsFor: (attempt: Attempt) => Level[],
-  opts: { minCount?: number; goodMax?: number } = {},
+  opts: { minCount?: number; fallbackMinCount?: number; goodMax?: number } = {},
 ): RatedAttempt[] {
   return attempts.map((attempt) => {
     const exp = expectedCost(attempt.complexity, levelsFor(attempt), opts);

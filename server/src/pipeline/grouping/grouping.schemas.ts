@@ -6,6 +6,8 @@ export const groupingRequestSchema = z.strictObject({
   // least minLeaf. Small repos (the demo) lower them: 3 and 2.
   minSplit: z.int().min(2).max(10_000).default(10),
   minLeaf: z.int().min(1).max(10_000).default(5),
+  // Attempts per complexity needed to trust an expected cost in extraction.
+  minCount: z.int().min(1).max(1000).optional(),
 });
 export type GroupingRequest = z.infer<typeof groupingRequestSchema>;
 

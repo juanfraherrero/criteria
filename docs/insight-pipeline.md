@@ -37,7 +37,7 @@ facts.
 
 ## C. Extract: three questions per node (`pipeline/extract/`)
 
-**Wired:** `extract.service.ts` runs it per node, deepest first, after grouping in `POST /v1/analysis/pipeline` or alone with `POST /v1/analysis/pipeline/extract {repo}`; a node whose members and analyses are unchanged (`groups.extract_hash`) is skipped.
+**Wired:** `extract.service.ts` runs it per node, deepest first, after grouping in `POST /v1/analysis/pipeline` or alone with `POST /v1/analysis/pipeline/extract {repo, minCount?}` (both endpoints take `minCount`, default 10: the same-complexity attempts a level needs for an expected cost; the repo level falls back to `min(3, minCount)` so a small repo still rates its attempts); a node whose members and analyses are unchanged (`groups.extract_hash`) is skipped.
 
 - **Friction (`friction.ts`): what did it cost?**
   - The signals are a developer correction, a failed tool followed by a change

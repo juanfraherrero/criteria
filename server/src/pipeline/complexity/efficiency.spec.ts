@@ -69,6 +69,35 @@ describe('expectedCost', () => {
   });
 });
 
+describe('expectedCost fallback', () => {
+  it('lets only the last level qualify with fewer attempts', () => {
+    const levels = [
+      { name: 'node', attempts: many(3, 1) },
+      { name: 'repo', attempts: many(3, 2) },
+    ];
+    expect(expectedCost(3, levels, { fallbackMinCount: 3 })).toEqual({
+      expected: 2,
+      level: 'repo',
+      n: 3,
+    });
+    expect(expectedCost(3, levels)).toBeNull();
+  });
+  it('never raises the bar above minCount', () => {
+    const levels = [{ name: 'repo', attempts: many(2, 2) }];
+    expect(
+      expectedCost(3, levels, { minCount: 2, fallbackMinCount: 3 })?.level,
+    ).toBe('repo');
+  });
+  it('rates a small repo through rateAttempts', () => {
+    const rated = rateAttempts(
+      [att('cheap', 1), att('dear', 4)],
+      () => [{ name: 'repo', attempts: many(4, 2) }],
+      { fallbackMinCount: 3 },
+    );
+    expect(rated.map((r) => r.label)).toEqual(['good', 'costly']);
+  });
+});
+
 describe('efficiencyIndex', () => {
   it('is cost over expected', () => {
     expect(efficiencyIndex(3, 2)).toBe(1.5);

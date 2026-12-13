@@ -78,6 +78,7 @@ export class AdviseRepository {
     return rows.map((r) => ({ ...r, similarity: Number(r.similarity) }));
   }
 
+  // Legacy path only: pipeline insights (any other source) hang from group nodes.
   activeInsights(repo: string, category: string): Promise<AdviceInsight[]> {
     return this.db
       .select({ id: insights.id, kind: insights.kind, text: insights.text })
@@ -87,6 +88,7 @@ export class AdviseRepository {
           eq(insights.repo, repo),
           eq(insights.category, category),
           eq(insights.active, true),
+          eq(insights.source, 'legacy'),
         ),
       )
       .orderBy(insights.createdAt);

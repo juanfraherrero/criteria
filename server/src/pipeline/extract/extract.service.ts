@@ -88,8 +88,11 @@ const ABOUT_DEVELOPER =
 export function extractHash(
   members: readonly string[],
   analyzedAt: ReadonlyMap<string, string>,
+  minCount = 10,
 ): string {
   const parts = [...members].sort().map((id) => `${id}@${analyzedAt.get(id)}`);
+  // The rating threshold changes who is "good": a new one is a new run.
+  if (minCount !== 10) parts.push(`minCount=${minCount}`);
   return createHash('sha256').update(parts.join('\n')).digest('hex');
 }
 
@@ -122,14 +125,14 @@ export class ExtractService {
       );
     }
     try {
-      return await this.runWith(llm, req.repo);
+      return await this.runWith(llm, req.repo, req.minCount ?? 10);
     } catch (err) {
       if (err instanceof LlmError) throw new BadGatewayException(err.message);
       throw err;
     }
   }
 
-  private async runWith(llm: Llm, repo: string): Promise<ExtractResult> {
+  private async runWith(llm: Llm, repo: string, minCount: number): Promise<ExtractResult> {
     const usage: Usage[] = [];
     const infos = new Map(
       (await this.store.attempts(repo)).map((a) => [a.id, a]),
@@ -183,7 +186,7 @@ export class ExtractService {
 
     for (const node of order) {
       const members = node.members.filter((id) => infos.has(id)).sort();
-      const hash = extractHash(members, analyzedAt);
+      const hash = extractHash(members, analyzedAt, minCount);
       const base = {
         nodeId: node.id,
         category: node.category,
@@ -197,7 +200,14 @@ export class ExtractService {
       }
 
       allRecs ??= await Promise.all([...infos.keys()].map(recOf));
-      const rated = await this.rate(node, members, nodeById, recOf, allRecs);
+      const rated = await this.rate(
+        node,
+        members,
+        nodeById,
+        recOf,
+        allRecs,
+        minCount,
+      );
       const drafts: InsightDraft[] = [];
       const counts = empty();
       const add = (more: InsightDraft[]) => {
@@ -251,6 +261,7 @@ export class ExtractService {
     nodeById: Map<string, NodeInfo>,
     recOf: (id: string) => Promise<Rec>,
     allRecs: Rec[],
+    minCount: number,
   ) {
     const chain: NodeInfo[] = [];
     for (let n: NodeInfo | undefined = node; n; ) {
@@ -267,7 +278,11 @@ export class ExtractService {
     );
     levels.push({ name: 'repo', attempts: allRecs });
     const recs = await Promise.all(members.map(recOf));
-    const all = rateAttempts(recs, () => levels);
+    const all = rateAttempts(recs, () => levels, {
+      minCount,
+      // A small repo: the repo level may qualify with a few attempts.
+      fallbackMinCount: Math.min(3, minCount),
+    });
     return {
       all,
       good: all.filter((r) => r.label === 'good').map((r) => r.attempt.id),

@@ -30,7 +30,7 @@ export class PipelineController {
     @Body({ schema: groupingRequestSchema }) req: GroupingRequest,
   ): Promise<GroupingResult & { extract: ExtractResult }> {
     const grouped = await this.grouping.run(req);
-    return { ...grouped, extract: await this.extract.run({ repo: req.repo }) };
+    return { ...grouped, extract: await this.extract.run({ repo: req.repo, minCount: req.minCount }) };
   }
 
   // Extraction alone, over the tree already stored.

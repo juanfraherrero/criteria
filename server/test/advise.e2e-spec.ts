@@ -11,6 +11,7 @@ import { LLM } from './../src/analysis/insights.service.js';
 import type { Llm } from './../src/analysis/llm.js';
 import { EMBEDDER, type Embedder } from './../src/analysis/voyage.js';
 import { AppModule } from './../src/app.module.js';
+import { AdviseRepository } from './../src/advise/advise.repository.js';
 import { adviceLog, groups, insights } from './../src/db/schema.js';
 import { DEFAULT_WORKSPACE } from './../src/ingest/ingest.repository.js';
 import { configureApp } from './../src/setup.js';
@@ -233,6 +234,29 @@ describe('Advise, stage D live path (e2e)', () => {
   it('keeps the legacy behaviour for a repo without groups', async () => {
     const res = await advise('bare', { repo: bare });
     expect(res.body.reason).toBe('no match'); // no analysed attempts either
+  });
+
+  it('never reads a node insight on the legacy path', async () => {
+    const row = (source: string, text: string) => ({
+      workspaceId: DEFAULT_WORKSPACE,
+      repo: bare,
+      category: 'ux',
+      kind: 'repo',
+      text,
+      appliesWhen: '',
+      evidence: [],
+      savings: '',
+      model: 'fake',
+      promptVersion: 'v1',
+      source,
+    });
+    await db
+      .insert(insights)
+      .values([row('legacy', 'legacy one'), row('pattern', 'node one')]);
+    const found = await app
+      .get(AdviseRepository)
+      .activeInsights(bare, 'ux');
+    expect(found.map((i) => i.text)).toEqual(['legacy one']);
   });
 
   it('refuses a missing token and an unknown field', async () => {

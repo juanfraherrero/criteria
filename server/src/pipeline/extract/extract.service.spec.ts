@@ -204,9 +204,18 @@ function world(goodN: number, total = 10, plans?: { good?: Plan; bad?: Plan }) {
   return w;
 }
 
-const run = (w: World, llm: Llm, store = new FakeStore(w)) => {
+const run = (
+  w: World,
+  llm: Llm,
+  store = new FakeStore(w),
+  minCount?: number,
+) => {
   const service = new ExtractService(store, llm);
-  return { store, service, go: () => service.run({ repo: 'acme/shop' }) };
+  return {
+    store,
+    service,
+    go: () => service.run({ repo: 'acme/shop', minCount }),
+  };
 };
 
 describe('ExtractService friction', () => {
@@ -457,5 +466,46 @@ describe('ExtractService incremental', () => {
         ]),
       ),
     ).not.toBe(h);
+  });
+});
+
+describe('ExtractService small repos', () => {
+  const small = () => {
+    const w = world(3, 5); // 3 merged and cheap, 2 closed: under the default 10
+    const ids = w.attempts.map((a) => a.id);
+    w.nodes = [{ id: 'root', depth: 0, members: ids }];
+    return w;
+  };
+
+  it('a repo under 10 attempts still gets a pattern insight, through the repo fallback', async () => {
+    const w = small();
+    const { llm } = fakeLlm({});
+    const { store, go } = run(w, llm);
+    await go();
+    const [playbook] = store.drafts('root', 'pattern');
+    expect(playbook).toMatchObject({ kind: 'playbook', evidenceCount: 3 });
+  });
+
+  it('with only 2 attempts at the repo level nothing qualifies', async () => {
+    const w = world(1, 2);
+    const { llm } = fakeLlm({});
+    const { store, go } = run(w, llm);
+    await go();
+    expect(store.drafts('root', 'pattern')).toEqual([]);
+  });
+
+  it('a lower minCount is a new run for an already extracted node', async () => {
+    const w = small();
+    const { llm } = fakeLlm({});
+    const store = new FakeStore(w);
+    await run(w, llm, store).go();
+    expect((await run(w, llm, store).go()).skipped).toEqual(['root']);
+    expect((await run(w, llm, store, 2).go()).skipped).toEqual([]);
+  });
+
+  it('the hash changes with a non-default minCount only', () => {
+    const at = new Map([['a', '1']]);
+    expect(extractHash(['a'], at, 10)).toBe(extractHash(['a'], at));
+    expect(extractHash(['a'], at, 2)).not.toBe(extractHash(['a'], at));
   });
 });
