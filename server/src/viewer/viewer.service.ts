@@ -185,6 +185,7 @@ export class ViewerService {
         jsonb_build_object(
           'synthetic', e.data->'synthetic',
           'totalCostUSD',e.data->'totalCostUSD',
+          'nativeUsageUsdMicros',e.data->'nativeUsageUsdMicros',
           'message',jsonb_build_object('id',e.data#>'{message,id}','usage',e.data#>'{message,usage}'),
           'payload',jsonb_build_object(
             'type', e.data#>'{payload,type}', 'response_id',e.data#>'{payload,response_id}',
@@ -197,6 +198,7 @@ export class ViewerService {
         join attempts a on a.id=x.attempt_id where a.repo=${repo})
       and (e.type in ('UserPromptSubmit','SessionStart')
         or (e.source='claude.transcript' and e.type in ('assistant','cost-state'))
+        or (e.source='codex.usage' and e.type='cost-state')
         or (e.source='codex.rollout' and (e.type='token_usage_record'
           or (e.type='event_msg' and e.data#>>'{payload,type}'='token_count'))))`);
     return attemptViews(rows, measurements);
@@ -299,6 +301,7 @@ export class ViewerService {
     const attempts = await this.rows(sql`
       select gm.group_id, a.id, a.branch, a.outcome, aa.output->>'intent' as intent,
              (a.data->'metrics'->>'costUsd') as cost,
+             (a.data->'metrics'->>'costSource') as cost_source,
              (select json_agg(json_build_object('id', s.id, 'agent', s.agent, 'externalId', s.external_id,
                         'startedAt', s.started_at) order by s.started_at)
                 from attempt_sessions x join sessions s on s.id = x.session_id
@@ -329,6 +332,10 @@ export class ViewerService {
           intent: text(r.intent),
           outcome: String(r.outcome),
           costUsd: Number.isFinite(cost) ? cost : null,
+          costSource:
+            r.cost_source === 'estimated' || r.cost_source === 'reported'
+              ? r.cost_source
+              : null,
           sessions: r.sessions,
         };
       }),

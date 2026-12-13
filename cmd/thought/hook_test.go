@@ -192,7 +192,7 @@ func TestHookStartsSendingOnlyWithAServer(t *testing.T) {
 	t.Setenv("THOUGHT_TOKEN", "")
 	started := 0
 	orig := spawnFlush
-	spawnFlush = func() error { started++; return nil }
+	spawnFlush = func(string) error { started++; return nil }
 	t.Cleanup(func() { spawnFlush = orig })
 	fire := func() {
 		if runHook([]string{"claude"}, strings.NewReader(`{"session_id":"s1","hook_event_name":"Stop"}`)) != 0 {
@@ -289,7 +289,7 @@ func adviseServer(t *testing.T, status int, reply string) *int {
 	t.Setenv("THOUGHT_SERVER", s.URL)
 	t.Setenv("THOUGHT_TOKEN", "0123456789abcdef0123456789abcdef")
 	orig := spawnFlush
-	spawnFlush = func() error { return nil }
+	spawnFlush = func(string) error { return nil }
 	t.Cleanup(func() { spawnFlush = orig })
 	return &calls
 }
@@ -416,7 +416,7 @@ func TestPromptHookWithTheServerDown(t *testing.T) {
 	t.Setenv("THOUGHT_SERVER", "http://127.0.0.1:1")
 	t.Setenv("THOUGHT_TOKEN", "0123456789abcdef0123456789abcdef")
 	orig := spawnFlush
-	spawnFlush = func() error { return nil }
+	spawnFlush = func(string) error { return nil }
 	t.Cleanup(func() { spawnFlush = orig })
 	var code int
 	out := captureStdout(t, func() {
@@ -484,7 +484,7 @@ func TestPromptHookSendsTheAdviseMode(t *testing.T) {
 		t.Setenv("THOUGHT_SERVER", s.URL)
 		t.Setenv("THOUGHT_TOKEN", "0123456789abcdef0123456789abcdef")
 		orig := spawnFlush
-		spawnFlush = func() error { return nil }
+		spawnFlush = func(string) error { return nil }
 		t.Cleanup(func() { spawnFlush = orig })
 		runHook([]string{"claude"}, strings.NewReader(promptPayload("UserPromptSubmit", "add a button")))
 		if mode != want {
@@ -517,7 +517,7 @@ func TestPromptHookSendsTheEvalMarkerToAdvise(t *testing.T) {
 			t.Setenv("THOUGHT_SERVER", s.URL)
 			t.Setenv("THOUGHT_TOKEN", "0123456789abcdef0123456789abcdef")
 			orig := spawnFlush
-			spawnFlush = func() error { return nil }
+			spawnFlush = func(string) error { return nil }
 			t.Cleanup(func() { spawnFlush = orig })
 			runHook([]string{"claude"}, strings.NewReader(promptPayload("UserPromptSubmit", "add a button")))
 			if (got.Eval == nil) != (c.want == nil) || (c.want != nil && *got.Eval != *c.want) {

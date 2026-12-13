@@ -259,7 +259,7 @@ func (s Sender) wire(line []byte, turns map[string]string) (wireEvent, bool) {
 		ReadAt:     readAt.UTC().Format(time.RFC3339Nano),
 	}
 	switch r.Kind {
-	case event.KindHook, event.KindTurn:
+	case event.KindHook, event.KindTurn, event.KindUsage:
 		ev.Payload = r.Payload
 		if r.Git != nil && len(r.Git.Repo) <= 300 && len(r.Git.Branch) <= 300 && len(r.Git.Commit) <= 64 {
 			ev.Git = r.Git // the server's limits: beyond them, the batch would be refused

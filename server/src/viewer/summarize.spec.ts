@@ -142,6 +142,16 @@ describe('summarize', () => {
     ).toMatchObject({ role: 'assistant', text: '10' });
   });
 
+  it('shows the Codex thread total outside the conversation', () => {
+    expect(
+      summarize('codex.usage', 'cost-state', { nativeUsageUsdMicros: 123456 }),
+    ).toEqual({
+      role: 'system',
+      text: 'Thread cost · $0.123456',
+      conversation: false,
+    });
+  });
+
   it('keeps long text to one line of at most 400 characters', () => {
     const s = summarize('claude.hook', 'UserPromptSubmit', {
       prompt: 'a\n'.repeat(1000),

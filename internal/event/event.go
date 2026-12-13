@@ -1,6 +1,5 @@
 // Package event turns what a coding agent sends a hook into a Record, the one
-// shape thought stores: either a hook event (kind "hook") or a line of the
-// session transcript (kind "transcript").
+// shape thought stores for hooks, transcript lines, turn records and usage.
 package event
 
 import (
@@ -16,7 +15,8 @@ import (
 const (
 	KindHook       = "hook"
 	KindTranscript = "transcript"
-	KindTurn       = "turn" // a Codex turn record (internal/agent/codex)
+	KindTurn       = "turn"  // a Codex turn record (internal/agent/codex)
+	KindUsage      = "usage" // a Codex app server thread cost
 )
 
 // Eval says this session replays session Of, with ("with") or without
@@ -65,7 +65,7 @@ type Record struct {
 	// UserPromptSubmit only, from THOUGHT_EVAL_OF and THOUGHT_EVAL_SIDE).
 	Eval *Eval `json:"eval,omitempty"`
 
-	// Payload is the hook's stdin JSON, as received (kind "hook").
+	// Payload is the original hook JSON, a turn record or a usage snapshot.
 	Payload json.RawMessage `json:"payload,omitempty"`
 	// Source is the transcript file and Line one of its lines (kind "transcript").
 	Source string          `json:"source,omitempty"`

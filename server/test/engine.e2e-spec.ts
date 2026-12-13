@@ -141,7 +141,7 @@ describe('Engine (e2e)', () => {
           repo,
           branch: `feat/${i}`,
           outcome: i === 5 ? 'abandoned' : 'merged',
-          data: { metrics: { costUsd: i + 0.5 } },
+          data: { metrics: { costUsd: i + 0.5, costSource: 'estimated' } },
         })
         .returning({ id: attempts.id });
       await db.insert(attemptAnalyses).values({
@@ -294,6 +294,7 @@ describe('Engine (e2e)', () => {
     expect(second).toMatchObject({
       outcome: 'abandoned',
       costUsd: 5.5,
+      costSource: 'estimated',
       sessions: [],
     });
   });

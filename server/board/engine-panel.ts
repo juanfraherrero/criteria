@@ -96,7 +96,9 @@ function attemptRow(a: AttemptChip) {
   const cost = el(
     'span',
     'engine-cost',
-    a.costUsd == null ? 'Cost unknown' : '$' + a.costUsd.toFixed(2),
+    a.costUsd == null
+      ? 'Cost unknown'
+      : (a.costSource === 'estimated' ? 'Est. $' : '$') + a.costUsd.toFixed(2),
   );
   const session = a.sessions[0];
   return el(

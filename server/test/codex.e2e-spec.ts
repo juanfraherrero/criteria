@@ -25,6 +25,7 @@ import {
 } from './../src/db/schema.js';
 import { DEFAULT_WORKSPACE } from './../src/ingest/ingest.repository.js';
 import { configureApp } from './../src/setup.js';
+import { ViewerService } from './../src/viewer/viewer.service.js';
 
 // Codex attempts through the whole pipeline: Codex rollout lines in, an
 // estimated cost on the attempt's digest and a playbook out of its steps.
@@ -85,7 +86,7 @@ describe('Codex attempts in the insight pipeline (e2e)', () => {
     db = app.get(getDrizzleToken());
 
     // 12 Codex sessions: 9 cheap and merged, 3 costly and closed (10x the
-    // tokens). Only the cheap ones ran `make check`. No cost is stored.
+    // tokens). Only the cheap ones ran `make check`. One has reported costs.
     let seq = 0;
     const events: object[] = [];
     const bad = (i: number) => i >= 9;
@@ -148,6 +149,24 @@ describe('Codex attempts in the insight pipeline (e2e)', () => {
           },
         }),
       );
+      if (i === 1) {
+        for (const [s, micros] of [
+          [6, 25_000],
+          [7, 123_456],
+        ]) {
+          events.push({
+            seq: ++seq,
+            agent: 'codex',
+            kind: 'usage',
+            sessionId: session,
+            readAt: t(s),
+            payload: {
+              threadId: session,
+              nativeUsageUsdMicros: micros,
+            },
+          });
+        }
+      }
     }
     await request(app.getHttpServer())
       .post('/v1/events')
@@ -210,6 +229,31 @@ describe('Codex attempts in the insight pipeline (e2e)', () => {
       ['apply_patch', 'src/table.ts'],
       ['exec_command', 'cd server && make check | tail -5'],
     ]);
+  });
+
+  it('uses reported thread USD in the digest and viewer instead of the token estimate', async () => {
+    const res = await request(app.getHttpServer())
+      .get(`/v1/analysis/attempts/${attemptIds[1]}/digest`)
+      .set('Authorization', auth)
+      .expect(200);
+    expect(res.body.digest.metrics).toMatchObject({
+      costUsd: 0.123456,
+      costSource: 'reported',
+      durationMs: 5000,
+    });
+    const views = await app.get(ViewerService).features(repo);
+    const view = views.find((a) => a.id === attemptIds[1])!;
+    expect(view.metrics).toMatchObject({
+      costUsd: 0.123456,
+      costSource: 'reported',
+    });
+    expect(view.sessions[0].usage).toMatchObject({
+      tokens: 105_000,
+      costUsd: 0.123456,
+    });
+    expect(
+      views.find((a) => a.id === attemptIds[0])!.metrics.costUsd,
+    ).toBeNull();
   });
 
   it('extracts a playbook from Codex steps', async () => {

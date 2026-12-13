@@ -201,15 +201,15 @@ and recomputes `attempts`; GitHub refusing (private repo, rate limit) is a 502:
   `abandonAfterHours` (24 by default), `in_progress` until then.
 
 Each sync also stores every attempt's **metrics** in `attempts.data.metrics`,
-computed from its sessions' Claude transcript lines without an LLM
+computed from Claude and Codex session events without an LLM
 (`server/src/analysis/digest.ts`): the developer's prompts and interruptions,
 tool calls and failed ones, Bash commands that failed more than once, tokens
 (input, output, cache read/write; each message counted once), tokens spent
 before the first edit, files read and edited, subagents, duration, and the
-cost Claude itself reports (`cost-state` lines). `GET
+cost from [reported session totals or labeled estimates](insight-pipeline.md). `GET
 /v1/analysis/attempts/:id/digest` returns the digest: the metrics plus each
 turn's prompt and steps (tool, short input, OK or the failure), as JSON and as
-the text the LLM steps read. Codex rollouts aren't digested yet.
+the text the LLM steps read.
 
 `POST /v1/analysis/insights {repo, force?}` (needs `ANTHROPIC_API_KEY`) runs
 the LLM analysis (`server/src/analysis/insights.*`, prompts in

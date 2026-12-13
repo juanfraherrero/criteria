@@ -18,7 +18,7 @@ export const ingestEventSchema = z.strictObject({
   // the event's identity, so a retry stores nothing twice.
   seq: z.int().nonnegative(),
   agent: z.enum(['claude', 'codex']),
-  kind: z.enum(['hook', 'transcript', 'turn']),
+  kind: z.enum(['hook', 'transcript', 'turn', 'usage']),
   sessionId: id, // the agent's own session_id
   subagentId: id.optional(), // set for a subagent's transcript lines
   turnId: id.optional(), // hint: the last prompt id thought saw in this transcript
@@ -39,7 +39,7 @@ export const ingestEventSchema = z.strictObject({
       side: z.enum(['with', 'without']),
     })
     .optional(),
-  payload: z.json(), // raw: the hook's stdin, a transcript line, a turn record
+  payload: z.json(), // hook input, transcript line, turn record or usage snapshot
 });
 
 export const ingestBatchSchema = z

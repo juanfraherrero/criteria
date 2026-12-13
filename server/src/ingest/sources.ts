@@ -68,6 +68,11 @@ const codexRolloutLine = z.looseObject({
     .optional(),
 });
 
+const codexUsage = z.looseObject({
+  threadId: str,
+  nativeUsageUsdMicros: z.int().nonnegative(),
+});
+
 // thought's own per-turn records (internal/agent/codex/record.go).
 const codexTurn = z.looseObject({
   event_id: str,
@@ -198,6 +203,27 @@ export function parseEvent(event: IngestEvent): ParseResult {
           turnId: p.payload?.turn_id ?? event.turnId ?? null,
           callId: p.payload?.call_id ?? null,
           capturedAt: new Date(p.timestamp),
+        },
+      };
+    }
+    case 'codex.usage': {
+      const r = codexUsage.safeParse(event.payload);
+      if (!r.success) return { ok: false, issues: issuesOf(r.error) };
+      if (r.data.threadId !== event.sessionId)
+        return {
+          ok: false,
+          issues: ["payload.threadId doesn't match sessionId"],
+        };
+      return {
+        ok: true,
+        value: {
+          source: 'codex.usage',
+          version: 1,
+          type: 'cost-state',
+          subagentId: null,
+          turnId: null,
+          callId: null,
+          capturedAt: readAt,
         },
       };
     }

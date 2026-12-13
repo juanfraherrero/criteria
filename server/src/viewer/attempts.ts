@@ -102,6 +102,7 @@ export function attemptViews(rows: Row[], measurements: Row[]) {
         ...metrics,
         tokens: { total: totals.tokens },
         costUsd: totals.costUsd,
+        costSource: totals.costUsd === null ? null : 'reported',
       },
       sessions,
     } satisfies Attempt;

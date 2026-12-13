@@ -10,15 +10,22 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/Joaco-gavernet/thought/internal/agent/codex"
 	"github.com/Joaco-gavernet/thought/internal/config"
+	"github.com/Joaco-gavernet/thought/internal/event"
 	"github.com/Joaco-gavernet/thought/internal/sender"
+	"github.com/Joaco-gavernet/thought/internal/store"
 )
 
-// startSending has the spool sent without making the hook wait: when a server
-// is configured and no sender is running, it starts `thought flush` detached
-// from the agent, and returns at once. Hooks must stay fast (Codex runs them
-// synchronously), so no hook ever waits for the network.
-func startSending(home string) {
+// startSending leaves both cost collection and delivery to a detached process.
+func startSending(home string, rec event.Record) {
+	// A running sender cannot collect this thread's cost. Collect it even
+	// when Thought only records locally, before taking the sender lock.
+	if rec.Agent == "codex" && rec.SessionID != "" && rec.AgentID == "" &&
+		(rec.Event == "Stop" || rec.Event == "SessionEnd") && codex.HasAppServer() {
+		logError(home, spawnFlush(rec.SessionID))
+		return
+	}
 	cfg, err := config.Load(home)
 	if err != nil {
 		logError(home, err)
@@ -30,17 +37,20 @@ func startSending(home string) {
 	if info, err := os.Stat(filepath.Join(home, sender.LockName+".lock")); err == nil && time.Since(info.ModTime()) < time.Minute {
 		return // a sender is running; it reads to the end of the spool
 	}
-	logError(home, spawnFlush())
+	logError(home, spawnFlush(""))
 }
 
 // spawnFlush starts `thought flush --quiet` in the background. A variable so
 // tests can see it called without starting processes.
-var spawnFlush = func() error {
+var spawnFlush = func(thread string) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
 	}
 	cmd := exec.Command(exe, "flush", "--quiet")
+	if thread != "" {
+		cmd.Args = append(cmd.Args, "--codex-thread", thread)
+	}
 	detach(cmd)
 	if err := cmd.Start(); err != nil {
 		return err
@@ -53,6 +63,7 @@ var spawnFlush = func() error {
 func runFlush(args []string, out io.Writer) error {
 	fl := flag.NewFlagSet("flush", flag.ContinueOnError)
 	quiet := fl.Bool("quiet", false, "print nothing; problems go to errors.log")
+	thread := fl.String("codex-thread", "", "record the Codex thread's reported cost before sending")
 	if err := fl.Parse(args); err != nil {
 		return err
 	}
@@ -60,9 +71,21 @@ func runFlush(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if *thread != "" {
+		if cost := codex.ThreadCost(*thread); cost != nil {
+			logError(h, store.JSONL(h).Write(*cost))
+		}
+	}
 	cfg, err := config.Load(h)
 	if err != nil {
+		if *quiet {
+			logError(h, err)
+			return nil
+		}
 		return err
+	}
+	if *thread != "" && !cfg.Sends() {
+		return nil
 	}
 	s := sender.Sender{Home: h, Config: cfg, Version: version, Log: func(err error) { logError(h, err) }}
 	res, err := s.Flush()

@@ -120,6 +120,10 @@ func TestFlushSendsTheSpoolAndEmptiesIt(t *testing.T) {
 		line("s1", "/t/s1.jsonl", "", `{"type":"user","promptId":"p1"}`),
 		line("s1", "/t/s1.jsonl", "", `{"type":"assistant"}`),        // no promptId: takes p1
 		line("s1", sub, "a1", `{"type":"assistant","agentId":"a1"}`), // another file: no hint yet
+		event.Record{
+			Kind: event.KindUsage, Agent: "codex", SessionID: "s2", ReceivedAt: "2026-12-13T01:00:02Z",
+			Payload: json.RawMessage(`{"threadId":"s2","nativeUsageUsdMicros":10000}`),
+		},
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -127,11 +131,11 @@ func TestFlushSendsTheSpoolAndEmptiesIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Batches != 1 || res.Accepted != 4 || len(*logged) != 0 {
+	if res.Batches != 1 || res.Accepted != 5 || len(*logged) != 0 {
 		t.Fatalf("result %+v, logged %v", res, *logged)
 	}
 	got := srv.events()
-	if len(got) != 4 {
+	if len(got) != 5 {
 		t.Fatalf("sent %d events", len(got))
 	}
 	if e := got[0]; e.Seq != 1 || e.Kind != "hook" || e.Agent != "claude" || e.SessionID != "s1" ||
@@ -146,6 +150,10 @@ func TestFlushSendsTheSpoolAndEmptiesIt(t *testing.T) {
 	}
 	if e := got[3]; e.SubagentID != "a1" || e.TurnID != "" {
 		t.Errorf("subagent line %+v", e)
+	}
+	if e := got[4]; e.Kind != "usage" || e.Agent != "codex" || e.SessionID != "s2" ||
+		string(e.Payload) != `{"threadId":"s2","nativeUsageUsdMicros":10000}` {
+		t.Errorf("usage snapshot %+v", e)
 	}
 	inst := srv.batches[0].Installation
 	if inst.ID == "" || inst.ThoughtVersion != "test" {

@@ -5,8 +5,8 @@ storage behind it: [storage-design.md](storage-design.md).
 
 ## Idea
 
-thought sends what it already builds, raw: a hook's stdin, a transcript line,
-a Codex turn record. **The server reads it**: it picks the source, its type and
+Thought sends hook input, transcript lines, Codex turn records and Codex
+usage snapshots. The server picks the source, its type and
 version, and extracts `turn_id`, `call_id` and `captured_at`. When Claude Code
 or Codex change their format, a server deploy fixes it; thought on every
 machine doesn't change.
@@ -56,7 +56,7 @@ Content-Type: application/json
 | `events` | 1 to 500, `seq` unique within the batch | |
 | `seq` | integer ≥ 0 | assigned by thought, increasing per installation. `(installation.id, seq)` is the event's identity: resending it stores nothing twice |
 | `agent` | `claude` \| `codex` | |
-| `kind` | `hook` \| `transcript` \| `turn` | `turn` only for Codex (thought's turn records) |
+| `kind` | `hook` \| `transcript` \| `turn` \| `usage` | Only Codex sends `turn` and `usage` records. Deploy the server before the client. |
 | `sessionId` | 1–200 chars | the agent's own session_id |
 | `subagentId` | optional | for a subagent's transcript lines (from the file name) |
 | `turnId` | optional | the last prompt id thought saw in that transcript: Claude's assistant lines carry none |
@@ -64,7 +64,7 @@ Content-Type: application/json
 | `file` | optional, ≤ 1024 chars | the transcript a line came from |
 | `git` | optional: `{repo?, branch?, commit?}` (≤ 300, 300, 64 chars) | where the session stood in git, sent on `SessionStart` and `UserPromptSubmit` hooks; stored in `session_refs` (an older server refuses it: deploy the server first) |
 | `eval` | optional: `{of, side}` (`of` ≤ 200 chars, `side` `with` or `without`) | marks a session replayed for an evaluation: the original session's id and the side; sent on `SessionStart` and `UserPromptSubmit` hooks when `THOUGHT_EVAL_OF` and `THOUGHT_EVAL_SIDE` are set; stored in the session's `data.eval` (sessions are insert-only, so a session already stored keeps its data; an older server refuses the field) |
-| `payload` | any JSON | raw, stored whole |
+| `payload` | any JSON | Stored whole. The client sends only two fields from the Codex usage response. |
 
 Request body: at most 10 MB (413 above). thought splits larger sends into
 several batches.
@@ -78,6 +78,15 @@ several batches.
 | `codex.hook` | `codex.hook@1` | `hook_event_name`, `session_id` = envelope's | type, turn (`turn_id`), call (`tool_use_id` or `call_id`) |
 | `codex.transcript` | `codex.rollout@1` | `timestamp`, `type` | type, turn and call from `payload`, captured_at |
 | `codex.turn` | `codex.turn@1` | `event_id`, `harness: "codex"`, `session_id` = envelope's, `submission_id`, `received_at` | type (`prompt-submitted` / `prompt-answer`), turn, captured_at |
+| `codex.usage` | `codex.usage@1` | `threadId` equal to `sessionId`, `nativeUsageUsdMicros` a nonnegative safe integer | `cost-state`, captured_at from `readAt` |
+
+After Codex `Stop` and `SessionEnd`, the detached process calls
+[`account/usage/read`](https://github.com/openai/codex/blob/main/codex-rs/app-server/src/request_processors/account_processor.rs)
+with the session ID as `threadId` through the local app server socket.
+The five-second deadline includes connection setup. Only the matching
+`threadUsage.threadId` and `threadUsage.nativeUsageUsdMicros` go to the spool.
+An unavailable socket, missing amount or failed lookup adds no record.
+Account totals, credit estimates and estimated dollars stay out of this event.
 
 Schemas are loose: they require what the server extracts and keep everything
 else. A subagent id in the payload that contradicts the envelope's is an issue.

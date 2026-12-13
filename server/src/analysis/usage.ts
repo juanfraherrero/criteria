@@ -38,6 +38,12 @@ export class SessionUsage {
         this.cost = Math.max(this.cost ?? 0, line.totalCostUSD);
       return;
     }
+    if (source === 'codex.usage' && type === 'cost-state') {
+      const micros = line.nativeUsageUsdMicros;
+      if (integer(micros))
+        this.cost = Math.max(this.cost ?? 0, micros / 1_000_000);
+      return;
+    }
     if (source === 'claude.transcript' && type === 'assistant') {
       const msg = object(line.message),
         u = object(msg.usage);
@@ -99,10 +105,8 @@ export class SessionUsage {
     else this.codexCost += cost;
   }
 
-  // Codex reports tokens, never dollars: an ESTIMATE from the price table
-  // (pricing.ts), summed per token record with the model current at that
-  // point. Null without Codex usage, when any record has an unknown model or
-  // when the session is synthetic.
+  // The insight pipeline can estimate a cost from rollout tokens when the
+  // app server has no native dollar total. Keep it out of provider readings.
   estimatedCost(): number | null {
     if (this.synthetic || this.codex.input + this.codex.output === 0)
       return null;
