@@ -5,7 +5,7 @@ import { Test } from '@nestjs/testing';
 import { randomUUID } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
@@ -124,6 +124,25 @@ describe('Analysis sync (e2e)', () => {
         prompt: 'add an export button',
       },
     });
+    const line = (
+      seq: number,
+      session: string,
+      type: string,
+      data: object,
+    ) => ({
+      seq,
+      agent: 'claude',
+      kind: 'transcript',
+      sessionId: session,
+      readAt: '2026-12-13T10:00:00Z',
+      file: `/t/${session}.jsonl`,
+      payload: {
+        type,
+        sessionId: session,
+        timestamp: `2026-12-13T10:00:0${seq}.000Z`,
+        ...data,
+      },
+    });
     await request(app.getHttpServer())
       .post('/v1/events')
       .set('Authorization', auth)
@@ -134,6 +153,39 @@ describe('Analysis sync (e2e)', () => {
           prompt(2, 'bob', 'feat/export-bob'),
           prompt(3, 'cyd', 'feat/export-cyd'),
           prompt(4, 'cyd', 'main'),
+          // ana's transcript: a prompt, a failing command, Claude's cost.
+          line(5, 'ana', 'user', {
+            message: { role: 'user', content: 'add an export button' },
+          }),
+          line(6, 'ana', 'assistant', {
+            message: {
+              id: 'msg_1',
+              model: 'claude-opus-5-5',
+              usage: { input_tokens: 10, output_tokens: 20 },
+              content: [
+                {
+                  type: 'tool_use',
+                  id: 'toolu_1',
+                  name: 'Bash',
+                  input: { command: 'npm test' },
+                },
+              ],
+            },
+          }),
+          line(7, 'ana', 'user', {
+            message: {
+              role: 'user',
+              content: [
+                {
+                  type: 'tool_result',
+                  tool_use_id: 'toolu_1',
+                  content: 'no test files found',
+                  is_error: true,
+                },
+              ],
+            },
+          }),
+          line(8, 'ana', 'cost-state', { totalCostUSD: 0.42 }),
         ],
       })
       .expect(200);
@@ -175,6 +227,37 @@ describe('Analysis sync (e2e)', () => {
       files: [{ path: 'src/table.tsx', additions: 3 }],
       baseBranch: 'main',
     });
+  });
+
+  it("stores each attempt's metrics and serves its digest", async () => {
+    const [ana] = await db
+      .select()
+      .from(attempts)
+      .where(
+        and(eq(attempts.repo, repo), eq(attempts.branch, 'feat/export-ana')),
+      )
+      .innerJoin(features, eq(features.id, attempts.featureId));
+    expect(ana.attempts.data).toMatchObject({
+      metrics: {
+        prompts: 1,
+        toolCalls: 1,
+        failedToolCalls: 1,
+        costUsd: 0.42,
+        tokens: { input: 10, output: 20, total: 30 },
+      },
+    });
+    const res = await request(app.getHttpServer())
+      .get(`/v1/analysis/attempts/${ana.attempts.id}/digest`)
+      .set('Authorization', auth)
+      .expect(200);
+    expect(res.body.text).toContain('developer: add an export button');
+    expect(res.body.text).toContain(
+      '1. Bash: npm test\n   FAILED: no test files found',
+    );
+    await request(app.getHttpServer())
+      .get(`/v1/analysis/attempts/${randomUUID()}/digest`)
+      .set('Authorization', auth)
+      .expect(404);
   });
 
   it('syncs again without duplicating, and without refetching unchanged files', async () => {

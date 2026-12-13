@@ -1,4 +1,10 @@
-import { BadGatewayException, Inject, Injectable } from '@nestjs/common';
+import {
+  BadGatewayException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { type Digest, digest, renderDigest } from './digest.js';
 import { DEFAULT_WORKSPACE } from '../ingest/ingest.repository.js';
 import { AnalysisRepository, type FeatureRow } from './analysis.repository.js';
 import type { SyncRequest, SyncResult } from './analysis.schemas.js';
@@ -12,6 +18,14 @@ const stateOf = (p: Pull) =>
 
 @Injectable()
 export class AnalysisService {
+  // An attempt's digest: as JSON, or as the text the LLM steps read.
+  async digestOf(id: string): Promise<{ digest: Digest; text: string }> {
+    const attempt = await this.repository.attempt(id);
+    if (!attempt) throw new NotFoundException('no such attempt');
+    const d = digest(await this.repository.eventsOf(attempt.sessionIds));
+    return { digest: d, text: renderDigest(d) };
+  }
+
   constructor(
     private readonly repository: AnalysisRepository,
     @Inject(GITHUB_CLIENT) private readonly github: GithubClient,
@@ -81,6 +95,11 @@ export class AnalysisService {
       },
     );
     await this.repository.saveAttempts(repo, plans);
+    // Each attempt's metrics, from its sessions' events (docs: digest.ts).
+    for (const a of await this.repository.attemptsOf(repo)) {
+      const d = digest(await this.repository.eventsOf(a.sessionIds));
+      await this.repository.setMetrics(a.id, d.metrics);
+    }
 
     const count = (s: string) => features.filter((f) => f.state === s).length;
     const attempts: SyncResult['attempts'] = {
