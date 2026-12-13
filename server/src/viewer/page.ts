@@ -1,3 +1,5 @@
+import { conversationEvents } from './conversation.js';
+
 // The trace viewer: one page, no build, no third-party code. Every value from
 // the database goes through textContent, never innerHTML. The CSP allows only
 // this page's own script and style (by nonce) and calls to this origin.
@@ -169,19 +171,21 @@ pre.raw { grid-column: 1 / -1; margin: 4px 0 8px; padding: 10px; background: var
     loadingEvents = true;
     try {
       let got;
+      const before = lastSeq;
       do {
         got = await api('/ui/api/sessions/' + selected.id + '/events?after=' + lastSeq + '&limit=1000');
         if (got.length) { events.push(...got); lastSeq = got[got.length - 1].seq; }
       } while (got.length === 1000);
-      if (got.length || !$('timeline').querySelector('.ev')) render();
+      if (lastSeq !== before || !$('timeline').querySelector('.ev')) render();
     } finally { loadingEvents = false; }
   }
+
+  ${conversationEvents.toString()}
 
   function render() {
     const tl = $('timeline');
     const atBottom = tl.scrollHeight - tl.scrollTop - tl.clientHeight < 60;
-    const shown = events
-      .filter((e) => !onlyConversation || e.conversation)
+    const shown = (onlyConversation ? conversationEvents(events) : events.slice())
       .sort((a, b) => a.capturedAt.localeCompare(b.capturedAt) || a.seq - b.seq);
     tl.replaceChildren();
     if (!shown.length) { tl.append(el('div', 'empty', events.length ? 'Nothing in the conversation yet: untick "Conversation only" to see every event.' : 'No events yet.')); return; }

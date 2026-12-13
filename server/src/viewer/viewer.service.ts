@@ -31,6 +31,7 @@ export interface EventView {
   role: Role;
   text: string;
   conversation: boolean;
+  replyHash?: string;
 }
 
 type Row = Record<string, unknown>;
@@ -107,9 +108,7 @@ export class ViewerService {
         source: String(r.source),
         type: String(r.type),
         capturedAt: iso(r.captured_at) ?? '',
-        role: s.role,
-        text: s.text,
-        conversation: s.conversation,
+        ...s,
       };
     });
   }

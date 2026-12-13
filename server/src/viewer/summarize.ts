@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 // A one-line reading of an event for the viewer: who speaks and what, from the
 // raw payload of each source. The raw event is always one click away; this
 // only has to make the timeline scannable.
@@ -12,6 +14,7 @@ export type Role =
   | 'system';
 
 export interface Summary {
+  replyHash?: string;
   role: Role;
   text: string;
   conversation: boolean; // part of the "conversation only" view
@@ -27,8 +30,14 @@ const clip = (s: string, n = 400) => {
 };
 
 function assistantReply(value: unknown, fallback = ''): Summary {
-  const text = clip(str(value));
-  return { role: 'assistant', text: text || fallback, conversation: Boolean(text) };
+  const reply = str(value).replace(/\r\n/g, '\n').trim();
+  if (!reply) return { role: 'assistant', text: fallback, conversation: false };
+  return {
+    role: 'assistant',
+    text: clip(reply),
+    conversation: true,
+    replyHash: createHash('sha256').update(reply).digest('hex'),
+  };
 }
 
 function toolInput(input: unknown): string {
@@ -132,6 +141,7 @@ export function summarize(
         return { role: 'system', text: type, conversation: false };
       const { role, text } = contentText(obj(d.message).content);
       const r: Role = role ?? (type === 'user' ? 'user' : 'assistant');
+      if (r === 'assistant') return assistantReply(text);
       if (r === 'user' && d.isMeta)
         return { role: 'system', text: clip(text), conversation: false };
       return { role: r, text: clip(text), conversation: true };
@@ -145,16 +155,12 @@ export function summarize(
         if (pt === 'message') {
           const role = str(p.role);
           const { text } = contentText(p.content);
+          if (role === 'assistant') return assistantReply(text);
           const isUser = role === 'user';
           return {
-            role: isUser
-              ? 'user'
-              : role === 'assistant'
-                ? 'assistant'
-                : 'system',
+            role: isUser ? 'user' : 'system',
             text: clip(text),
-            conversation:
-              role === 'assistant' || (isUser && !text.startsWith('<')),
+            conversation: isUser && !text.startsWith('<'),
           };
         }
         if (pt === 'reasoning') {
