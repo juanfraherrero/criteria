@@ -1,5 +1,5 @@
 import type { Digest, Step, Turn } from '../../analysis/digest.js';
-import { recurring, signals } from './friction.js';
+import { recurring, recurringBySimilarity, signals } from './friction.js';
 
 const step = (tool: string, input: string, ok = true): Step => ({
   tool,
@@ -149,5 +149,66 @@ describe('recurring', () => {
     ];
     expect(recurring(facts).map((x) => x.key)).toEqual(['y', 'x']);
     expect(recurring(facts, 3).map((x) => x.key)).toEqual(['y']);
+  });
+});
+
+describe('recurringBySimilarity', () => {
+  const f = (sessionId: string, key: string, text: string) => ({
+    sessionId,
+    key,
+    text,
+  });
+
+  it('makes two differently-keyed, same-meaning facts recur', () => {
+    const facts = [
+      f('s1', 'tests-location', 'Tests live in spec/'),
+      f('s2', 'spec-dir', 'The suite is under spec/'),
+    ];
+    expect(recurring(facts, 2)).toEqual([]);
+    const { recurring: out, clusters } = recurringBySimilarity(facts, [
+      [1, 0],
+      [0.95, 0.1],
+    ]);
+    expect(clusters).toBe(1);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ count: 2, indices: [0, 1] });
+    expect(out[0].sessionIds.sort()).toEqual(['s1', 's2']);
+  });
+
+  it('keeps unrelated facts apart', () => {
+    const { recurring: out, clusters } = recurringBySimilarity(
+      [f('s1', 'a', 'Tests live in spec/'), f('s2', 'b', 'Use the staging db')],
+      [
+        [1, 0],
+        [0, 1],
+      ],
+    );
+    expect(clusters).toBe(2);
+    expect(out).toEqual([]);
+  });
+
+  it('still matches an exact key without vectors, and counts sessions once', () => {
+    const { recurring: out } = recurringBySimilarity(
+      [f('s1', 'X', 'one'), f('s1', 'x!', 'two'), f('s2', 'x', 'three')],
+      [],
+    );
+    expect(out).toHaveLength(1);
+    expect(out[0].count).toBe(2);
+  });
+
+  it('uses the most central text as the insight text', () => {
+    const { recurring: out } = recurringBySimilarity(
+      [
+        f('s1', 'a', 'edge'),
+        f('s2', 'b', 'middle'),
+        f('s3', 'c', 'other edge'),
+      ],
+      [
+        [1, 0.3],
+        [1, 0],
+        [1, -0.3],
+      ],
+    );
+    expect(out[0].text).toBe('middle');
   });
 });

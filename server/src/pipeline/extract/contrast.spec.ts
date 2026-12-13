@@ -1,6 +1,8 @@
 import {
   aggregate,
+  aggregateBySimilarity,
   pairs,
+  selectPairs,
   type Difference,
   type PairResult,
   type RatedAttempt,
@@ -92,16 +94,15 @@ describe('aggregate', () => {
       result(4, diff('Run make check!')),
       result(3, diff('run make check'), diff('rare')),
     ]);
-    expect(out).toEqual([
-      {
-        key: 'run make check',
-        text: 'run make check',
-        kind: 'context',
-        pairs: 3,
-        direction: 'good',
-        meanGap: 3,
-      },
-    ]);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({
+      key: 'run make check',
+      text: 'run make check',
+      kind: 'context',
+      pairs: 3,
+      direction: 'good',
+      meanGap: 3,
+    });
     expect(
       aggregate([result(1, diff('x')), result(1, diff('x'))], { minPairs: 2 }),
     ).toHaveLength(1);
@@ -138,5 +139,104 @@ describe('aggregate', () => {
       result(1, diff('narrow')),
     ]);
     expect(out.map((x) => x.key)).toEqual(['narrow', 'wide']);
+  });
+});
+
+describe('same-feature pairs without a cost', () => {
+  it('a merged attempt with no index beats the closed ones of its feature', () => {
+    const out = pairs([
+      a('w', 'costly', { featureId: 'f', merged: true, index: null }),
+      a('l1', 'failed', { featureId: 'f' }),
+      a('l2', 'failed', { featureId: 'f' }),
+    ]);
+    expect(out.map((p) => [p.good.id, p.bad.id, p.reason])).toEqual([
+      ['w', 'l1', 'same_feature'],
+      ['w', 'l2', 'same_feature'],
+    ]);
+  });
+
+  it('is not a twin: twins still need an index, and an unrated winner is never a loser', () => {
+    const out = pairs([
+      a('w', 'costly', { merged: true, index: null, vector: [1, 0] }),
+      a('g', 'good', { index: 0.5, vector: [1, 0] }),
+      a('u', 'costly', { merged: true, index: null, vector: [1, 0] }),
+    ]);
+    expect(out).toEqual([]);
+  });
+});
+
+describe('selectPairs', () => {
+  const pair = (feature: string, n: number) => ({
+    good: a(`${feature}-g`, 'good', { featureId: feature }),
+    bad: a(`${feature}-b${n}`, 'failed', { featureId: feature }),
+    reason: 'same_feature' as const,
+  });
+
+  it('spreads the cap across features round-robin', () => {
+    const all = [
+      ...[1, 2, 3, 4, 5].map((n) => pair('A', n)),
+      ...[1, 2].map((n) => pair('B', n)),
+      pair('C', 1),
+    ];
+    const out = selectPairs(all, 4);
+    expect(out.map((p) => p.bad.id)).toEqual(['A-b1', 'B-b1', 'C-b1', 'A-b2']);
+  });
+
+  it('takes twins only after the same-feature pairs', () => {
+    const twin = {
+      good: a('tg', 'good'),
+      bad: a('tb', 'costly'),
+      reason: 'twin' as const,
+    };
+    expect(selectPairs([twin, pair('A', 1)], 2).map((p) => p.reason)).toEqual([
+      'same_feature',
+      'twin',
+    ]);
+    expect(selectPairs([twin, pair('A', 1)], 1)).toHaveLength(1);
+  });
+});
+
+describe('aggregateBySimilarity', () => {
+  const vecs: Record<string, number[]> = {
+    'tests live in spec/': [1, 0, 0],
+    'the suite is under spec/': [0.95, 0.1, 0],
+    'use the staging db': [0, 1, 0],
+  };
+  const vectorOf = (d: Difference) => vecs[d.text];
+  const d = (key: string, text: string): Difference => ({
+    key,
+    text,
+    kind: 'context',
+    presentIn: 'good',
+  });
+  const r = (...differences: Difference[]): PairResult => ({
+    pair: {} as PairResult['pair'],
+    gap: 1,
+    differences,
+  });
+
+  it('counts differently-keyed differences with the same meaning as one', () => {
+    const results = [
+      r(d('tests-location', 'tests live in spec/')),
+      r(d('spec-dir', 'the suite is under spec/')),
+      r(d('where tests are', 'tests live in spec/')),
+      r(d('staging', 'use the staging db')),
+    ];
+    expect(aggregate(results)).toEqual([]);
+    const { insights, clusters } = aggregateBySimilarity(results, vectorOf);
+    expect(clusters).toBe(2);
+    expect(insights).toHaveLength(1);
+    expect(insights[0]).toMatchObject({ pairs: 3, text: 'tests live in spec/' });
+  });
+
+  it('keeps unrelated differences apart', () => {
+    const results = [
+      r(d('a', 'tests live in spec/')),
+      r(d('b', 'use the staging db')),
+      r(d('c', 'tests live in spec/'), d('d', 'use the staging db')),
+    ];
+    expect(
+      aggregateBySimilarity(results, vectorOf, { minPairs: 3 }).insights,
+    ).toEqual([]);
   });
 });

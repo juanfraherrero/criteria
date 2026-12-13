@@ -5,6 +5,7 @@ import {
 } from '../../analysis/codex.js';
 import type { Digest, Step } from '../../analysis/digest.js';
 import { normalizeCommand } from './pattern.js';
+import { clusterBySimilarity, normalizeKey } from './similarity.js';
 
 // What a session learned late: signals that the agent lacked something at
 // the start. Pure: a digest in, signals out. No LLM.
@@ -155,14 +156,7 @@ export function signals(
   return out.sort((a, b) => a.turn - b.turn || a.step - b.step);
 }
 
-// Same fact, different wording: lowercase, no punctuation, one space.
-export function normalizeKey(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
+export { normalizeKey };
 
 export interface Fact {
   sessionId: string;
@@ -195,4 +189,42 @@ export function recurring(facts: Fact[], minSessions = 2): RecurringFact[] {
     }))
     .filter((g) => g.count >= minSessions)
     .sort((a, b) => b.count - a.count);
+}
+
+export interface SimilarFact extends RecurringFact {
+  indices: number[]; // positions in `facts` of the cluster's members
+}
+
+/**
+ * Like `recurring`, but a fact also joins the group whose meaning is close
+ * (cosine >= threshold of the fact texts' vectors). `vectors[i]` belongs to
+ * `facts[i]`; a missing one leaves that fact to the exact-key match. The
+ * text is the cluster's most central one; the count is distinct sessions.
+ * `clusters` is how many clusters there were in all, recurring or not.
+ */
+export function recurringBySimilarity(
+  facts: Fact[],
+  vectors: (number[] | undefined)[],
+  opts: { minSessions?: number; threshold?: number } = {},
+): { recurring: SimilarFact[]; clusters: number } {
+  const minSessions = opts.minSessions ?? 2;
+  const clusters = clusterBySimilarity(
+    facts.map((f, i) => ({ key: f.key, vector: vectors[i] })),
+    opts.threshold,
+  );
+  const found = clusters
+    .map((c) => {
+      const sessions = new Set(c.indices.map((i) => facts[i].sessionId));
+      const central = facts[c.central];
+      return {
+        key: normalizeKey(central.key) || normalizeKey(central.text),
+        text: central.text,
+        count: sessions.size,
+        sessionIds: [...sessions],
+        indices: c.indices,
+      };
+    })
+    .filter((g) => g.count >= minSessions)
+    .sort((a, b) => b.count - a.count);
+  return { recurring: found, clusters: clusters.length };
 }

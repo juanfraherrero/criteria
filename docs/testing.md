@@ -540,6 +540,10 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `signals > gives a zero costShare to an empty session without dividing by zero` | An empty session gives cost share 0, not NaN. |
 | `recurring > groups facts by normalised key and counts distinct sessions, not repeats` | Variants of a fact group together and a session counts once. |
 | `recurring > respects minSessions and sorts by count` | Groups below minSessions are dropped; the rest sort by sessions. |
+| `recurringBySimilarity > makes two differently-keyed, same-meaning facts recur` | Two sessions' facts with different keys but close vectors form one recurring fact. |
+| `recurringBySimilarity > keeps unrelated facts apart` | Facts with distant vectors stay in separate clusters. |
+| `recurringBySimilarity > still matches an exact key without vectors, and counts sessions once` | The exact-key pass works without vectors and a session counts once. |
+| `recurringBySimilarity > uses the most central text as the insight text` | The cluster's text is the member closest to its mean. |
 
 ### Server unit: `server/src/pipeline/extract/pattern.spec.ts` (what successful attempts share)
 
@@ -579,6 +583,12 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `aggregate > reports the side that has it and counts a pair once per key` | The direction is reported and a pair counts once per key. |
 | `aggregate > excludes chance differences however often they repeat` | chance never becomes an insight. |
 | `aggregate > sorts by pairs times mean gap` | Insights sort by pairs × mean gap. |
+| `same-feature pairs without a cost > a merged attempt with no index beats the closed ones of its feature` | A merged attempt without an index is the winner of same-feature pairs. |
+| `same-feature pairs without a cost > is not a twin: twins still need an index, and an unrated winner is never a loser` | Twins need an index, and an unrated merged attempt is never the bad side. |
+| `selectPairs > spreads the cap across features round-robin` | The pair cap takes one pair per feature per round, so no feature is starved. |
+| `selectPairs > takes twins only after the same-feature pairs` | Twins fill what the same-feature pairs leave under the cap. |
+| `aggregateBySimilarity > counts differently-keyed differences with the same meaning as one` | Differences with other keys but close vectors count as one across pairs. |
+| `aggregateBySimilarity > keeps unrelated differences apart` | Differences with distant vectors never merge. |
 
 ### Server unit: `server/src/pipeline/extract/prompts.spec.ts` (the extraction prompts)
 
@@ -609,6 +619,12 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `ExtractService writing > reports usage per model and goes deepest nodes first` | Nodes are extracted deepest first; usage is summed per model. |
 | `ExtractService writing > replaces the node insights of an earlier run and leaves legacy ones` | A run replaces the node's pipeline insights (no accumulation) and legacy rows survive. |
 | `ExtractService writing > answers 503 without an LLM` | Without an Anthropic key the service answers 503. |
+| `ExtractService similarity and diagnostics > facts with different keys and the same meaning become one insight with every session` | Facts worded and keyed differently by each session but close in meaning group into one insight whose evidence is every session. |
+| `ExtractService similarity and diagnostics > without an embedder the same facts do not recur` | Without an embedder only exact keys match, so the differently-keyed facts stay apart. |
+| `ExtractService similarity and diagnostics > a failing embedder falls back to exact keys instead of failing the run` | An embedding error degrades to key matching; the run still completes. |
+| `ExtractService similarity and diagnostics > a merged winner without a cost still pairs with the closed attempts of its feature` | A merged attempt with no cost pairs with its feature's closed attempts, and the counters show it as null-cost. |
+| `ExtractService similarity and diagnostics > spreads the 20-pair cap across features` | With more same-feature pairs than the cap, exactly 20 are analysed. |
+| `ExtractService similarity and diagnostics > returns the counters of each node` | Each node reports its signals, facts, clusters, ratings, pairs and differences. |
 | `ExtractService incremental > skips a node whose members and analyses did not change, and redoes the ones that did` | A second run skips every node with no LLM call; one re-analysed member redoes only the nodes that contain it. |
 | `ExtractService incremental > force redoes every node even when the hash is unchanged` | `force: true` ignores `extract_hash`: nothing is skipped and every node is extracted again. |
 | `ExtractService incremental > the hash depends on the members and their analysis times, not on their order` | The extract hash ignores member order and changes with the member set or an analysis time. |
@@ -660,7 +676,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `Pipeline grouping (e2e) > builds and stores the tree, the classifier and the names` | The endpoint stores groups, group_members, the category model and kind='task' embeddings, and answers the documented contract |
 | `Pipeline grouping (e2e) > rebuilds with the same node ids, a new version, and no new embeddings or names` | A second run keeps every node id, bumps version to 2, and calls neither the embedder nor Haiku |
 | `Pipeline grouping (e2e) > takes the split thresholds from the request` | minSplit in the body changes the tree (no split above the group size) |
-| `Pipeline grouping (e2e) > extracts friction, pattern and contrast insights onto the nodes` | After POST /v1/analysis/pipeline, nodes hold friction (fact and ask), pattern (playbook and done) and contrast (fact and done, 3 pairs) insights with node_id, evidence and evidence_count; the legacy insight stays active. |
+| `Pipeline grouping (e2e) > extracts friction, pattern and contrast insights onto the nodes` | After POST /v1/analysis/pipeline, nodes hold friction (fact and ask), pattern (playbook and done) and contrast (fact and done, 3 pairs) insights with node_id, evidence and evidence_count; the legacy insight stays active. The LLM words and keys each fact differently per call, so the insights only exist because facts and differences group by meaning (fake embeddings); the node's counters are returned. |
 | `Pipeline grouping (e2e) > skips unchanged nodes on a second run, and extracts alone what changed` | A second run skips all 4 nodes (the hash survives the tree rebuild); after one analysis changes, POST /v1/analysis/pipeline/extract redoes only its leaf and root, reports usage per model and replaces rather than accumulates. |
 | `Pipeline grouping (e2e) > validates the extract request` | POST /v1/analysis/pipeline/extract needs the token and a strict `{repo}` body. |
 
