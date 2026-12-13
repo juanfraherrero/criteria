@@ -23,6 +23,16 @@ export const replayUploadSchema = z.strictObject({
         durationS: z.number().nullable(),
         checkPassed: z.boolean(),
         patchLines: z.int().min(0),
+        evaluation: z
+          .strictObject({
+            hiddenPassed: z.int().min(0).optional(), // acceptance tests the agent never saw
+            hiddenTotal: z.int().min(0).optional(),
+            testsRun: z.boolean().optional(), // the agent's own tests run under the repo's check
+            judge: z.enum(['win', 'loss', 'tie']).optional(), // blind pairwise verdict for this run
+            judgeReason: z.string().max(2000).optional(),
+            files: z.array(z.string().max(300)).max(200).optional(),
+          })
+          .optional(),
       }),
     )
     .min(1)
@@ -61,6 +71,7 @@ export class ReplaysRepository {
           durationS: sql`excluded.duration_s`,
           checkPassed: sql`excluded.check_passed`,
           patchLines: sql`excluded.patch_lines`,
+          evaluation: sql`excluded.evaluation`,
         },
       });
     return rows.length;

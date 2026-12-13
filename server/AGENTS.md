@@ -54,7 +54,8 @@ it, [../deploy/README.md](../deploy/README.md).
   (`UiSessionGuard`). `summarize.ts` turns each source's payload into one
   line; a new source or type gets a case and a test there. The **Features**
   tab reads `/ui/api/{repos,features,insights,replays}` (the demo view:
-  comparisons, insights, attempts).
+  comparisons, insights, attempts) and `/ui/api/sessions/:id/playback`
+  (`playback.ts`, pure: a session as timed lines for the side-by-side player).
 - Never log request bodies.
 - The data is sensitive (prompts, file contents, secrets): no telemetry to
   third-party services. The scaffold's `@nestjs/observe` was removed on purpose.

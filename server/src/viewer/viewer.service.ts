@@ -3,6 +3,7 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { type SQL, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { QueryResult } from 'pg';
+import { type Playback, playback } from './playback.js';
 import { type Role, summarize } from './summarize.js';
 
 export interface SessionView {
@@ -175,7 +176,7 @@ export class ViewerService {
   async replays(repo: string) {
     const rows = await this.rows(sql`
       select r.experiment, r.task, r.side, r.run, r.model, r.prompt, r.cost_usd, r.turns, r.duration_s,
-             r.check_passed, r.patch_lines, r.session_id,
+             r.check_passed, r.patch_lines, r.session_id, r.evaluation,
              (select json_build_object('id', s.id, 'agent', s.agent, 'externalId', s.external_id, 'startedAt', s.started_at)
                 from sessions s where s.external_id = r.session_id limit 1) as session,
              (select a.reason from advice_log a where a.session_id = r.session_id order by a.created_at limit 1) as advice
@@ -193,9 +194,32 @@ export class ViewerService {
       durationS: r.duration_s == null ? null : Number(r.duration_s),
       checkPassed: Boolean(r.check_passed),
       patchLines: Number(r.patch_lines),
+      evaluation: r.evaluation ?? null,
       session: r.session ?? null,
       advice: text(r.advice), // injected | no match | … for the "with" side
     }));
+  }
+
+  // One session as a timeline for the side-by-side player (playback.ts).
+  async playback(sessionId: string): Promise<Playback> {
+    const rows = await this.rows(sql`
+      select session_id, source, type, subagent_id, captured_at, data
+      from events
+      where session_id = ${sessionId} and source = 'claude.transcript'
+        and type in ('user', 'assistant', 'attachment', 'cost-state')
+      order by captured_at, seq`);
+    if (!rows.length)
+      throw new NotFoundException('No transcript for this session');
+    return playback(
+      rows.map((r) => ({
+        sessionId: String(r.session_id),
+        source: String(r.source),
+        type: String(r.type),
+        subagentId: text(r.subagent_id),
+        capturedAt: new Date(String(iso(r.captured_at))),
+        data: r.data,
+      })),
+    );
   }
 
   async event(installationId: string, seq: number): Promise<unknown> {

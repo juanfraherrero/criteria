@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "8f3a3a8c-cb41-4d53-b598-cceec16b0af8",
+  "prevIds": [
+    "023c54bb-5d2b-4054-858c-03d97b2f29d9"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "replay_runs",
+        "evaluation"
+      ],
+      "writes": [
+        "s|col|public.replay_runs.evaluation",
+        "n|col|public.replay_runs.evaluation",
+        "e|col|public.replay_runs.evaluation"
+      ],
+      "reads": [
+        "n|tbl|public.replay_runs",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "replay_runs",
+        "name": "evaluation",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}
