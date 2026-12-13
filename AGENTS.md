@@ -63,6 +63,7 @@ server/                    NestJS service in front of Postgres: owns the schema 
                            GET /health. Has its own AGENTS.md
 docs/ingest-api.md         the ingest API contract thought's client follows
 docs/advise-api.md         the advise API contract (context for a prompt)
+docs/insight-pipeline.md   the insight pipeline: stages (group, complexity, extract, deliver), their pure cores
 docs/testing.md            test rules for every PR, the catalog of every test, checks run by hand
 docs/backlog.md            everything pending: fixes, checks, decisions
 scripts/test-catalog.mjs   CI check: the catalog lists exactly the tests in the code

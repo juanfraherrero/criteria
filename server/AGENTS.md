@@ -47,6 +47,7 @@ it, [../deploy/README.md](../deploy/README.md).
   prompt (Voyage, `analysis/voyage.ts`), nearest analysed attempts, a category
   vote (`advise.logic.ts`, pure), its insights; each answer in `advice_log`.
   No LLM on this path.
+- `src/pipeline/` holds the insight pipeline's stages, one folder each: `grouping`, `complexity`, `extract` and `deliver`. Each has a pure core with unit tests; the stages are not wired to services yet. See [../docs/insight-pipeline.md](../docs/insight-pipeline.md).
 - `src/viewer/` serves one page at `/ui` and the Criteria proxy serves the
   same page at `/criteria/`. Build the local workspace in `board/` with
   `npm run build:workspace`. Keep the nonce CSP, render data as text and

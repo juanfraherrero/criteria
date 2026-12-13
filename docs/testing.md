@@ -60,6 +60,8 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `TestHookRecordsWhereTheSessionStandsInGit` | `SessionStart` and `UserPromptSubmit` records carry the repo (`owner/name`), branch and commit of `cwd`; other hooks don't run git. |
 | `TestReinstallKeepsTheSavedToken` | Running `thought install --server URL` again without `--token` keeps the saved token instead of failing; a first install without a token is still refused. |
 | `TestCodexTurnRecordsAreSpooled` | Codex turn records also go to the spool (`kind: turn`, with a seq): the prompt once, despite a retried submit, then its answer. |
+| `TestPromptHookSendsTheAdviseMode` | The prompt hook sends mode ask by default and assume when THOUGHT_ADVISE_MODE=assume. |
+| `TestHookAttachesTheEvalMarkerOnlyWhenBothVarsAreValid` | eval {of, side} is spooled on SessionStart and UserPromptSubmit only when both variables are valid, never on other events. |
 
 ### Go: `internal/config` (server, token, installation)
 
@@ -121,10 +123,12 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `TestAskSendsThePromptAndReturnsTheContext` | `POST /v1/advise` with the bearer token, the prompt, repo, branch and session; the answer's `additionalContext` comes back trimmed. |
 | `TestAskWithoutAdviceIsNotAnError` | 404 (a server without the endpoint), 204 and an empty context are "no advice", not errors. |
 | `TestAskFailsOnServerErrorsAndGarbage` | A 500, a body that isn't JSON, or an unreachable server is an error and no advice. |
-| `TestAskGivesUpAfterTheTimeout` | A server that doesn't answer is abandoned after `advise.Timeout` (2 s). |
+| `TestAskGivesUpAfterTheTimeout` | A server that doesn't answer is abandoned after `advise.Timeout` (5 s). |
 | `TestAskCapsTheContext` | At most `MaxContext` bytes are added, cut on a character boundary. |
 | `TestClaudeOutput` | The output is the JSON Claude Code reads from a `UserPromptSubmit` hook, with the text escaped. |
 | `TestEnabledAndWorth` | Advice is on unless `THOUGHT_ADVISE=0`; blank prompts and the harness's own (`<…>`) aren't sent. |
+| `TestModeDefaultsToAskAndSendsTheMode` | THOUGHT_ADVISE_MODE is assume only when set to that, and the mode reaches the server in the advise request. |
+| `TestTimeoutLeavesRoomForTheLiveLLMCall` | The advise timeout is 5 s, room for the live Haiku call. |
 
 ### Go: `internal/transcript` (reading transcripts)
 
@@ -216,6 +220,11 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `ingestBatchSchema > rejects more than 500 events` | A batch has at most 500. |
 | `ingestBatchSchema > rejects a repeated seq` | `seq` is unique within a batch. |
 | `ingestBatchSchema > rejects a payload that is not JSON` | `payload` is JSON. |
+| `ingestBatchSchema > accepts the eval marker of a replayed session` | An eval {of, side} with side with or without and of up to 200 chars is accepted. |
+| `ingestBatchSchema > rejects an eval marker with a side that is neither with nor without` | Another side is refused. |
+| `ingestBatchSchema > rejects an eval marker with an id over 200 characters` | An eval.of over 200 chars is refused. |
+| `ingestBatchSchema > rejects an eval marker with an unknown field` | The eval object is strict. |
+| `ingestBatchSchema > rejects an eval marker without its side` | An eval without side is refused. |
 
 ### Server unit: `server/src/ingest/sanitize.spec.ts`
 
@@ -249,7 +258,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `App (e2e) > GET /health answers ok, without a token` | Health needs no token and reaches the database. |
 | `App (e2e) > refuses a missing or wrong token with 401` | No token or a wrong one: 401. |
 | `App (e2e) > refuses a malformed envelope with 400, saying where` | A malformed envelope: 400 naming the field. |
-| `App (e2e) > stores the valid events, and where the session stood in git, and reports the invalid one` | A batch with one invalid event stores the others with their extracted columns, creates the session with its earliest `captured_at`, stores the hook's `git` in `session_refs`, and reports the invalid one with its issue. |
+| `App (e2e) > stores the valid events, the eval marker, and where the session stood in git, and reports the invalid one` | A batch with one invalid event stores the others with their extracted columns, creates the session with its earliest `captured_at`, stores the hook's `git` in `session_refs` and the eval marker in the session's `data.eval`, and reports the invalid one with its issue. |
 | `App (e2e) > stores a payload with U+0000 in it, replaced` | A tool output with a NUL character is stored (as U+FFFD) instead of failing the whole batch with a 500. |
 | `App (e2e) > stores nothing twice when thought retries` | Resending a batch stores nothing: `accepted: 0`, all `duplicates`. |
 | `App (e2e) > refuses a body over 10 MB with 413` | A body over 10 MB: 413. |
@@ -289,6 +298,15 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `VoyageEmbedder > sends the texts with the key and returns the vectors in order` | The request carries the model, the input type and the key; vectors come back in input order. |
 | `VoyageEmbedder > fails on an error status` | A non-2xx is an error. |
 
+### Server unit: `server/src/advise/advise.schemas.spec.ts`
+
+| Test | Guarantees |
+|---|---|
+| `adviseRequestSchema > defaults the mode to ask` | A request without mode parses as ask. |
+| `adviseRequestSchema > accepts mode ask` | mode ask is accepted. |
+| `adviseRequestSchema > accepts mode assume` | mode assume is accepted. |
+| `adviseRequestSchema > rejects any other mode` | An unknown mode fails validation. |
+
 ### Server unit: `server/src/advise/advise.logic.spec.ts` (picking advice)
 
 | Test | Guarantees |
@@ -305,6 +323,160 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `GithubClient > reads public repositories without a token` | Without `GITHUB_TOKEN` no `Authorization` header is sent. |
 | `GithubClient > reads the default branch and a pull request files` | Default branch and changed files are read and validated. |
 | `GithubClient > fails on an error status, naming the endpoint, and on an unexpected shape` | A non-2xx is an error naming the endpoint (no query, no token); a response of the wrong shape is refused. |
+
+### Server unit: `server/src/pipeline/grouping/kmeans.spec.ts` (spherical k-means)
+
+| Test | Guarantees |
+|---|---|
+| `kmeans > normalize and cosine behave on basic vectors` | normalize, cosine and centroid give the expected values; a zero vector gives no NaN. |
+| `kmeans > separates two well-separated clusters` | k=2 splits two tight, orthogonal clusters along their boundary. |
+| `kmeans > is deterministic for the same seed` | The same input and seed give identical results. |
+| `kmeans > handles fewer points than k` | With fewer points than k each point is its own cluster; empty input gives empty output. |
+| `kmeans > handles identical points without empty clusters or NaN` | Identical points still give k non-empty clusters with finite centroids. |
+
+### Server unit: `server/src/pipeline/grouping/tree.spec.ts` (the bisecting tree)
+
+| Test | Guarantees |
+|---|---|
+| `buildTree > splits two separated clusters into two leaves` | Two separated clusters become two pure children linked to the root. |
+| `buildTree > does not split a small homogeneous set` | A set below minSplit, or without minGain, stays one leaf. |
+| `buildTree > respects minLeaf` | A split leaving a half under minLeaf is rejected. |
+| `buildTree > uses the injected id generator` | Node ids come from the injected generator, root first. |
+| `insert > walks to the right leaf and updates counts and centroid` | An item reaches the closest leaf and every node on the path gains it. |
+| `insert > puts a far item in the noFit bucket` | An item below the threshold lands in the node's noFit bucket. |
+| `deepestWithEvidence > returns the deepest node with enough members` | The deepest path node with enough members is returned, or null. |
+| `inheritIds > keeps ids across a rebuild with a few more items` | A rebuild on slightly grown data keeps the old node ids. |
+| `inheritIds > gives unrelated nodes their own id` | Nodes with Jaccard overlap below 0.5 don't take an old id. |
+| `noFitAlarms > fires only for a coherent noFit bucket` | An alarm fires for a mutually similar noFit bucket, not a scattered one. |
+| `noFitAlarms > needs at least minItems items` | A noFit bucket below minItems never alarms. |
+
+### Server unit: `server/src/pipeline/grouping/classifier.spec.ts` (the category classifier)
+
+| Test | Guarantees |
+|---|---|
+| `classifier > learns three separable classes` | Softmax regression classifies three separable classes confidently; probabilities sum to 1. |
+| `classifier > is unsure on an ambiguous point` | An equidistant point is flagged unsure; a clear one is not. |
+| `classifier > is deterministic given the seed and serialises to JSON` | The same seed gives the same model, which round-trips through JSON. |
+| `classifier > unsureRate is the share of unsure predictions` | unsureRate is the fraction below the threshold, 0 for none. |
+
+### Server unit: `server/src/pipeline/complexity/complexity.spec.ts` (a task's complexity score)
+
+| Test | Guarantees |
+|---|---|
+| `complexity > scores a tiny change 1` | A one-file, few-line change scores 1. |
+| `complexity > scores a medium change 3` | A 5-file, 150-line, 2-area change scores 3. |
+| `complexity > scores a large cross-cutting change 5` | A 40-file, 2500-line, 6-area change with 12 new files scores 5. |
+| `complexity > weighs test files less than code` | The same change made mostly of tests scores lower, so tests are not penalised. |
+| `complexity > is deterministic and explains itself` | The same input gives the same score, with reasons. |
+| `complexity > survives an empty shape` | An all-zero shape scores 1 without dividing by zero. |
+| `shapeFromFiles > sums lines and counts files and new files` | Additions, deletions, files and added files are summed from the file list. |
+| `shapeFromFiles > counts distinct top-level areas, with root files as one area` | Areas are distinct first path segments; root files share one. |
+| `shapeFromFiles > recognises spec, test, __tests__ and _test.go files` | Test paths are recognised and ordinary code is not. |
+| `shapeFromFiles > handles no files` | An empty file list gives zero files and areas. |
+
+### Server unit: `server/src/pipeline/complexity/efficiency.spec.ts` (expected cost and the efficiency index)
+
+| Test | Guarantees |
+|---|---|
+| `median > takes the middle of an odd count` | The median of an odd-length list is its middle value. |
+| `median > averages the middle two of an even count` | The median of an even-length list averages the two middle values. |
+| `expectedCost > uses the most specific level with enough attempts` | The first level with at least minCount same-complexity attempts wins. |
+| `expectedCost > falls back from node to parent to repo when counts are short` | Levels with too few attempts are skipped in order. |
+| `expectedCost > counts only attempts with a cost and the same complexity` | Attempts without a cost or of another complexity don't count. |
+| `expectedCost > returns null when no level qualifies` | No qualifying level gives null. |
+| `expectedCost > honours a custom minCount` | minCount changes the threshold. |
+| `efficiencyIndex > is cost over expected` | The index is cost divided by expected cost. |
+| `labelAttempt > labels anything not merged as failed` | A non-merged attempt is failed. |
+| `labelAttempt > labels a merged attempt at the goodMax edge as good` | Index exactly 1.0 is good (inclusive). |
+| `labelAttempt > labels a merged attempt just above goodMax as costly` | Index 1.01 is costly. |
+| `labelAttempt > labels a merged attempt with unknown index as costly` | A merged attempt with no index is costly, not good. |
+| `labelAttempt > accepts a custom goodMax` | goodMax moves the good/costly boundary. |
+| `rateAttempts > attaches expected cost, index, level and label to each attempt` | Each attempt gets its expected cost, index, level and label. |
+
+### Server unit: `server/src/pipeline/extract/friction.spec.ts` (what a session learned late)
+
+| Test | Guarantees |
+|---|---|
+| `signals > flags a developer prompt after the first turn, not the first one` | A prompt after the first turn is a dev_correction with its turn and cost share; a single-prompt session has none. |
+| `signals > flags a failed step followed within 3 steps by a different successful one of the same tool` | A failed npm test followed by a successful make check is failed_then_changed. |
+| `signals > does not flag a failure that was retried unchanged, fixed too late, or never fixed` | Identical retries, late fixes or no fix never signal. |
+| `signals > reports exploration before the first edit once, with its count, from 4 reads or searches` | Four or more reads before the first edit give one signal with the count; three give none. |
+| `signals > does not report exploration when the session never edits` | A session without edits has no exploration signal. |
+| `signals > flags files edited but absent from finalFiles, only when finalFiles is given` | Edited files missing from the final files are redone_work, only when final files are given. |
+| `signals > gives a zero costShare to an empty session without dividing by zero` | An empty session gives cost share 0, not NaN. |
+| `recurring > groups facts by normalised key and counts distinct sessions, not repeats` | Variants of a fact group together and a session counts once. |
+| `recurring > respects minSessions and sorts by count` | Groups below minSessions are dropped; the rest sort by sessions. |
+
+### Server unit: `server/src/pipeline/extract/pattern.spec.ts` (what successful attempts share)
+
+| Test | Guarantees |
+|---|---|
+| `normalizeStep > maps Read to read and Edit, Write and MultiEdit to edit, with relative paths and no line ranges` | Read and edit steps become read/edit of a clean path. |
+| `normalizeStep > maps Grep and Glob to a bare search` | Grep and Glob become a search step. |
+| `normalizeStep > keeps the subcommand for make, npm, npx, go and git, and only the binary for others` | Commands normalise to the binary plus the subcommand where it matters. |
+| `normalizeStep > looks past cd and pipes to the command that matters` | cd prefixes and pipes don't hide the real command. |
+| `normalizeStep > drops noise commands: ls, pwd, cat, echo, cd` | Noise commands are dropped. |
+| `normalizeStep > keeps other tools by name` | Unknown tools become an other step with their name. |
+| `lcs > returns the longest common subsequence of two normalised sequences` | lcs returns the ordered shared steps. |
+| `lcs > is empty when nothing is shared` | Disjoint or empty inputs give an empty lcs. |
+| `consensus > recovers the ordered core of 3 sessions from the noise around it` | The route-edit-spec-check core comes out in order from three noisy sessions. |
+| `consensus > keeps a step 2 of 3 sessions share with its support, and drops it above the bar` | Support is reported and minSupport is honoured. |
+| `consensus > returns nothing for no sequences` | No sequences give no consensus. |
+| `doneSteps > returns the steps most sequences end with` | Steps most sequences end with are the definition of done. |
+| `doneSteps > only looks at the last 3 steps` | Earlier steps never count as done. |
+| `discriminative > keeps steps more frequent in good sequences than in bad ones` | Steps more frequent in good sequences are kept with both rates. |
+| `discriminative > treats a step missing from every bad sequence as rate 0` | With no bad sequences the bad rate is 0. |
+
+### Server unit: `server/src/pipeline/extract/contrast.spec.ts` (what made the difference)
+
+| Test | Guarantees |
+|---|---|
+| `pairs > pairs every good winner with every costly or failed loser of the same feature, first` | Same-feature pairs come first, then twins. |
+| `pairs > does not pair good attempts of different features, or two goods` | Different features and good-with-good never pair. |
+| `pairs > matches twins by closest similarity among attempts of equal complexity` | A twin is the most similar non-good attempt of equal complexity. |
+| `pairs > uses a custom similarity and never reuses a loser` | A custom similarity is honoured and a loser pairs once. |
+| `pairs > skips twins when there are no vectors and no similarity` | No twins are invented without vectors or a similarity. |
+| `aggregate > keeps differences seen in at least minPairs pairs, with their mean gap` | Only differences in enough pairs survive, with their mean gap. |
+| `aggregate > drops a difference that shows up on both sides` | Inconsistent differences are excluded. |
+| `aggregate > reports the side that has it and counts a pair once per key` | The direction is reported and a pair counts once per key. |
+| `aggregate > excludes chance differences however often they repeat` | chance never becomes an insight. |
+| `aggregate > sorts by pairs times mean gap` | Insights sort by pairs × mean gap. |
+
+### Server unit: `server/src/pipeline/extract/prompts.spec.ts` (the extraction prompts)
+
+| Test | Guarantees |
+|---|---|
+| `extract prompts > parses a valid friction answer and rejects a bad source` | The friction schema accepts a valid answer and rejects an unknown source. |
+| `extract prompts > parses a valid pair analysis and rejects an unknown kind` | The pair schema accepts a valid answer and rejects an unknown kind. |
+| `extract prompts > tells both LLM steps to give facts only, no final-diff code, and chance when unclear` | Both prompts demand facts only, no final-diff code, and chance when unclear. |
+| `extract prompts > renders signals with their index, share and context` | The friction prompt carries each signal's index, kind, share and context. |
+| `extract prompts > puts both digests and their metrics in the pair prompt` | The pair prompt carries both digests and their metrics. |
+
+### Server unit: `server/src/pipeline/deliver/block.spec.ts` (the advice block of a session's first prompt)
+
+| Test | Guarantees |
+|---|---|
+| `fitFor > is strong at the strong threshold with enough members` | A similarity of exactly 0.6 on a node with at least 3 members is a strong fit. |
+| `fitFor > downgrades to weak when the node has too few members` | A high similarity on a node with fewer than 3 members is only weak. |
+| `fitFor > is weak from the weak threshold up to the strong one` | Similarity from 0.4 up to just below 0.6 is weak. |
+| `fitFor > is none below the weak threshold` | Similarity just below 0.4 is none. |
+| `fitFor > honours custom thresholds` | Custom strong and minMembers values change the fit decision. |
+| `rank > orders by evidence times saving, highest first` | Insights are ordered by evidence × savingUsd, descending. |
+| `rank > values an unmeasured saving at a small default` | A null saving ranks as 0.01, so it beats a measured 0.001 saving. |
+| `rank > puts stale insights last whatever their score` | A stale insight goes after every fresh one. |
+| `rank > breaks ties by id and does not mutate its input` | Equal scores are ordered by id and the input is unchanged. |
+| `select > keeps every kind on a strong fit` | A strong fit keeps facts, asks, playbooks and done items. |
+| `select > drops asks and playbooks on a weak fit` | A weak fit keeps only facts and done items. |
+| `select > selects nothing without a fit` | A fit of none selects nothing. |
+| `select > caps the result after ranking` | maxItems keeps the top-ranked insights. |
+| `buildBlock > renders the exact text of a strong fit in ask mode` | The strong-fit text is exact, with asks phrased "ask the developer before starting". |
+| `buildBlock > renders the exact text of a strong fit in assume mode` | The same insights render with asks phrased "assume the most reasonable answer and state it". |
+| `buildBlock > returns null when the fit is none` | A fit of none produces no block. |
+| `buildBlock > returns null when nothing is deliverable` | An empty insight list produces no block. |
+| `buildBlock > leaves asks and the playbook out on a weak fit` | A weak-fit block has only facts and done items. |
+| `buildBlock > omits empty sections` | Only the header and non-empty sections appear. |
+| `buildBlock > reports insight ids and kinds in output order` | insightIds and kinds follow the rendered order: facts, playbook, done, asks. |
+| `buildBlock > honours maxItems and reports only what was rendered` | Only the capped, rendered insights are reported. |
 
 ### Server e2e: `server/test/analysis.e2e-spec.ts` (sync over real Postgres, fake GitHub)
 
