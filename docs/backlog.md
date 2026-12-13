@@ -17,6 +17,14 @@ Last reviewed: 2026-12-13.
 | TLS for the ingest API | The test server takes events over plain HTTP: prompts, file contents and secrets travel in the clear. Fine for test data only. Needs a domain (Caddy + DNS-01, or Cloudflare Tunnel; 80/443 are IceWarp's on the test server) | [deploy/README.md](../deploy/README.md#reaching-the-api) |
 | Automatic deploy | The Deploy workflow has never run: the `production` environment's secrets need a repo admin. Deploys so far were by hand | [deploy/README.md](../deploy/README.md#deploy) |
 
+## Advice (context for a prompt)
+
+| Item | Why | Where |
+|---|---|---|
+| Server side of `POST /v1/advise` | thought already asks on Claude's `UserPromptSubmit`; until the server has the endpoint it answers 404 and nothing is added | [advise-api.md](advise-api.md) |
+| Advice for Codex | Codex's `UserPromptSubmit` output format for added context isn't checked yet | `internal/agent/codex` |
+| Measure the prompt hook's wait | It's now sync: git (≤ 0.5 s) + the request (≤ 2 s). Measure on real sessions | [advise-api.md](advise-api.md) |
+
 ## Codex
 
 | Item | Why | Where |

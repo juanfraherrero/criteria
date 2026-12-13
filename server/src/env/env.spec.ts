@@ -57,3 +57,27 @@ describe('loadEnv, viewer settings', () => {
     ).toThrow(/UI_PASSWORD_HASH/);
   });
 });
+
+describe('loadEnv, analysis keys', () => {
+  it('starts without the analysis keys, and treats empty values as unset', () => {
+    const env = loadEnv({
+      ...valid,
+      ANTHROPIC_API_KEY: '',
+      VOYAGE_API_KEY: '',
+      GITHUB_TOKEN: '',
+    });
+    expect(env.ANTHROPIC_API_KEY).toBeUndefined();
+    expect(env.VOYAGE_API_KEY).toBeUndefined();
+    expect(env.GITHUB_TOKEN).toBeUndefined();
+    expect(
+      loadEnv({ ...valid, ANTHROPIC_API_KEY: 'k'.repeat(40) })
+        .ANTHROPIC_API_KEY,
+    ).toBe('k'.repeat(40));
+  });
+
+  it('refuses a key too short to be real, naming it', () => {
+    expect(() => loadEnv({ ...valid, VOYAGE_API_KEY: 'x' })).toThrow(
+      /VOYAGE_API_KEY/,
+    );
+  });
+});

@@ -22,7 +22,9 @@ it, [../deploy/README.md](../deploy/README.md).
 - The app connects as `thought_writer` (`DATABASE_URL`): it can insert and
   select, never update or delete. `events` is append-only, and idempotent on
   `(installation_id, seq)`: insert with `on conflict do nothing`. A new table the
-  writer needs gets its `GRANT` in the same migration.
+  writer needs gets its `GRANT` in the same migration. The derived tables
+  (`features`, `attempts`, `attempt_sessions`, `embeddings`) are the exception:
+  recomputed from events and GitHub, so the writer may also update and delete them.
 - **Every input is validated with Zod.** The environment at startup
   (`src/env/env.ts`), every request body through `@Body({ schema })` (the
   global `StandardSchemaValidationPipe`, registered as `APP_PIPE`), and each

@@ -1,14 +1,18 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"time"
 
+	"github.com/Joaco-gavernet/thought/internal/advise"
 	"github.com/Joaco-gavernet/thought/internal/agent"
 	"github.com/Joaco-gavernet/thought/internal/agent/codex"
+	"github.com/Joaco-gavernet/thought/internal/config"
 	"github.com/Joaco-gavernet/thought/internal/event"
 	"github.com/Joaco-gavernet/thought/internal/store"
 	"github.com/Joaco-gavernet/thought/internal/transcript"
@@ -22,7 +26,8 @@ const maxInput = 64 << 20
 
 // runHook handles one hook call. It must never break the agent's session:
 //   - it never writes to stdout (Claude Code adds a SessionStart hook's stdout
-//     to the conversation, and parses some hooks' stdout as decisions);
+//     to the conversation, and parses some hooks' stdout as decisions), except
+//     Claude's UserPromptSubmit advice: one JSON object, or nothing;
 //   - it always exits 0 (a non-zero exit is shown to the user, and exit 2 can
 //     block the action);
 //   - problems go to $THOUGHT_HOME/errors.log.
@@ -90,7 +95,47 @@ func runHook(args []string, stdin io.Reader) (code int) {
 		}
 	}
 	startSending(h)
+	if a.Name() == "claude" && rec.Event == "UserPromptSubmit" {
+		adviseClaude(h, rec)
+	}
 	return 0
+}
+
+// adviseClaude asks the server what Claude should know about this prompt and
+// prints it as additional context. The record is already spooled; any problem
+// means the prompt goes on without advice.
+func adviseClaude(h string, rec event.Record) {
+	if !advise.Enabled() {
+		return
+	}
+	cfg, err := config.Load(h)
+	if err != nil || !cfg.Sends() {
+		logError(h, err)
+		return
+	}
+	var in struct {
+		Prompt string `json:"prompt"`
+	}
+	if json.Unmarshal(rec.Payload, &in) != nil || !advise.Worth(in.Prompt) {
+		return
+	}
+	inst, err := config.InstallationID(h)
+	if err != nil {
+		logError(h, err)
+		return
+	}
+	repo, branch := advise.Git(rec.Cwd)
+	text, err := advise.Ask(context.Background(), nil, cfg, advise.Request{
+		InstallationID: inst, Agent: rec.Agent, SessionID: rec.SessionID,
+		Cwd: rec.Cwd, Repo: repo, Branch: branch, Prompt: in.Prompt,
+	})
+	if err != nil {
+		logError(h, err)
+		return
+	}
+	if text != "" {
+		os.Stdout.Write(advise.ClaudeOutput(text))
+	}
 }
 
 func logError(home string, err error) {

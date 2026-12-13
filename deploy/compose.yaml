@@ -6,7 +6,8 @@ name: thought
 
 services:
   db:
-    image: postgres:18
+    # Postgres 18 with pgvector (similarity search over embeddings).
+    image: pgvector/pgvector:pg18
     restart: unless-stopped
     environment:
       POSTGRES_DB: thought
@@ -39,6 +40,10 @@ services:
       # The trace viewer at /ui: off unless both are set (deploy/README.md).
       UI_PASSWORD_HASH: ${THOUGHT_UI_PASSWORD_HASH:-}
       UI_SESSION_SECRET: ${THOUGHT_UI_SESSION_SECRET:-}
+      # Analysis: optional, each feature that needs one says so (deploy/README.md).
+      ANTHROPIC_API_KEY: ${THOUGHT_ANTHROPIC_API_KEY:-}
+      VOYAGE_API_KEY: ${THOUGHT_VOYAGE_API_KEY:-}
+      GITHUB_TOKEN: ${THOUGHT_GITHUB_TOKEN:-}
       PORT: "3000"
     ports:
       - "${THOUGHT_API_BIND:-127.0.0.1}:${THOUGHT_API_PORT:-3000}:3000"

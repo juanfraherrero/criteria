@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"encoding/json"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -261,5 +263,116 @@ func TestCodexTurnRecordsAreSpooled(t *testing.T) {
 	}
 	if len(turns) != 2 || turns[0]["submission_id"] != "turn" || turns[1]["parent_id"] != turns[0]["event_id"] {
 		t.Fatalf("spooled turn records %v; want the prompt, then its answer", turns)
+	}
+}
+
+// adviseServer is a fake ingest API: it counts /v1/advise calls and answers
+// with reply (a JSON body), or with status when reply is empty.
+func adviseServer(t *testing.T, status int, reply string) *int {
+	t.Helper()
+	calls := 0
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/advise" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		calls++
+		if reply == "" {
+			w.WriteHeader(status)
+			return
+		}
+		w.Write([]byte(reply))
+	}))
+	t.Cleanup(s.Close)
+	t.Setenv("THOUGHT_SERVER", s.URL)
+	t.Setenv("THOUGHT_TOKEN", "0123456789abcdef0123456789abcdef")
+	orig := spawnFlush
+	spawnFlush = func() error { return nil }
+	t.Cleanup(func() { spawnFlush = orig })
+	return &calls
+}
+
+func promptPayload(event, prompt string) string {
+	b, _ := json.Marshal(map[string]string{"session_id": "s1", "hook_event_name": event, "prompt": prompt})
+	return string(b)
+}
+
+func TestPromptHookPrintsAdviceAndStillRecords(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("THOUGHT_HOME", home)
+	t.Setenv("THOUGHT_ADVISE", "")
+	calls := adviseServer(t, 0, `{"additionalContext":"[thought] tests: make test-unit"}`)
+	out := captureStdout(t, func() {
+		runHook([]string{"claude"}, strings.NewReader(promptPayload("UserPromptSubmit", "add a button")))
+	})
+	var got struct {
+		HookSpecificOutput struct {
+			HookEventName     string `json:"hookEventName"`
+			AdditionalContext string `json:"additionalContext"`
+		} `json:"hookSpecificOutput"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil || got.HookSpecificOutput.AdditionalContext != "[thought] tests: make test-unit" || got.HookSpecificOutput.HookEventName != "UserPromptSubmit" {
+		t.Fatalf("stdout %q (%v); want the advice as UserPromptSubmit additionalContext", out, err)
+	}
+	if *calls != 1 {
+		t.Errorf("advise called %d times", *calls)
+	}
+	if recs := spool(t, home); len(recs) != 1 || recs[0].Event != "UserPromptSubmit" {
+		t.Errorf("the prompt must be recorded as before, got %d records", len(recs))
+	}
+}
+
+func TestPromptHookStaysSilentWithoutAdvice(t *testing.T) {
+	cases := map[string]struct {
+		status        int
+		reply, advise string
+		event, prompt string
+		wantCalls     int
+	}{
+		"turned off":        {reply: `{"additionalContext":"x"}`, advise: "0", event: "UserPromptSubmit", prompt: "p", wantCalls: 0},
+		"server without it": {status: 404, event: "UserPromptSubmit", prompt: "p", wantCalls: 1},
+		"server error":      {status: 500, event: "UserPromptSubmit", prompt: "p", wantCalls: 1},
+		"no advice":         {reply: `{"additionalContext":""}`, event: "UserPromptSubmit", prompt: "p", wantCalls: 1},
+		"harness prompt":    {reply: `{"additionalContext":"x"}`, event: "UserPromptSubmit", prompt: "<task-notification>done</task-notification>", wantCalls: 0},
+		"other events":      {reply: `{"additionalContext":"x"}`, event: "PreToolUse", prompt: "p", wantCalls: 0},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("THOUGHT_HOME", home)
+			t.Setenv("THOUGHT_ADVISE", c.advise)
+			calls := adviseServer(t, c.status, c.reply)
+			var code int
+			out := captureStdout(t, func() {
+				code = runHook([]string{"claude"}, strings.NewReader(promptPayload(c.event, c.prompt)))
+			})
+			if code != 0 || out != "" || *calls != c.wantCalls {
+				t.Fatalf("exit %d, stdout %q, %d calls; want 0, nothing, %d calls", code, out, *calls, c.wantCalls)
+			}
+			if recs := spool(t, home); len(recs) != 1 {
+				t.Errorf("the event must be recorded, got %d records", len(recs))
+			}
+		})
+	}
+}
+
+func TestPromptHookWithTheServerDown(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("THOUGHT_HOME", home)
+	t.Setenv("THOUGHT_ADVISE", "")
+	t.Setenv("THOUGHT_SERVER", "http://127.0.0.1:1")
+	t.Setenv("THOUGHT_TOKEN", "0123456789abcdef0123456789abcdef")
+	orig := spawnFlush
+	spawnFlush = func() error { return nil }
+	t.Cleanup(func() { spawnFlush = orig })
+	var code int
+	out := captureStdout(t, func() {
+		code = runHook([]string{"claude"}, strings.NewReader(promptPayload("UserPromptSubmit", "p")))
+	})
+	if code != 0 || out != "" {
+		t.Fatalf("exit %d, stdout %q; want 0 and nothing", code, out)
+	}
+	if b, _ := os.ReadFile(filepath.Join(home, errorsLog)); !strings.Contains(string(b), "advise") {
+		t.Errorf("errors.log %q; want the advise failure", b)
 	}
 }
