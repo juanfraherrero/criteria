@@ -1,4 +1,4 @@
-name: thought-criteria-live
+name: criteria-proxy
 services:
   workspace:
     image: ${CRITERIA_IMAGE:?set the nginx-unprivileged image digest}
@@ -12,13 +12,13 @@ services:
       - "127.0.0.1:4183:8080"
     volumes:
       - ./default.conf:/etc/nginx/conf.d/default.conf:ro
-    networks: [thought]
+    networks: [criteria]
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/criteria/"]
       interval: 15s
       timeout: 4s
       retries: 4
 networks:
-  thought:
+  criteria:
     external: true
-    name: thought_default
+    name: criteria_default

@@ -33,7 +33,7 @@ import {
 
 export interface AdviseResult {
   additionalContext: string; // '' = nothing to add
-  reason: string; // why (docs/advise-api.md); thought's client ignores it
+  reason: string; // why (docs/advise-api.md); Criteria's client ignores it
 }
 
 // One decision, before it is logged.

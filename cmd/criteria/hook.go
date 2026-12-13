@@ -9,14 +9,14 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/Joaco-gavernet/thought/internal/advise"
-	"github.com/Joaco-gavernet/thought/internal/agent"
-	"github.com/Joaco-gavernet/thought/internal/agent/codex"
-	"github.com/Joaco-gavernet/thought/internal/config"
-	"github.com/Joaco-gavernet/thought/internal/event"
-	"github.com/Joaco-gavernet/thought/internal/gitref"
-	"github.com/Joaco-gavernet/thought/internal/store"
-	"github.com/Joaco-gavernet/thought/internal/transcript"
+	"github.com/juanfraherrero/criteria/internal/advise"
+	"github.com/juanfraherrero/criteria/internal/agent"
+	"github.com/juanfraherrero/criteria/internal/agent/codex"
+	"github.com/juanfraherrero/criteria/internal/config"
+	"github.com/juanfraherrero/criteria/internal/event"
+	"github.com/juanfraherrero/criteria/internal/gitref"
+	"github.com/juanfraherrero/criteria/internal/store"
+	"github.com/juanfraherrero/criteria/internal/transcript"
 )
 
 // errorsLog collects what went wrong in hooks, which can't report it any other way.
@@ -31,7 +31,7 @@ const maxInput = 64 << 20
 //     the UserPromptSubmit advice of Claude and Codex: one JSON object, or nothing;
 //   - it always exits 0 (a non-zero exit is shown to the user, and exit 2 can
 //     block the action);
-//   - problems go to $THOUGHT_HOME/errors.log.
+//   - problems go to $CRITERIA_HOME/errors.log.
 func runHook(args []string, stdin io.Reader) (code int) {
 	h, herr := home()
 	defer func() {
@@ -70,7 +70,7 @@ func runHook(args []string, stdin io.Reader) (code int) {
 			rec.Git = &ref
 		}
 	}
-	// Which side of an eval replay this session is (THOUGHT_EVAL_OF/SIDE).
+	// Which side of an eval replay this session is (CRITERIA_EVAL_OF/SIDE).
 	if rec.Event == "SessionStart" || rec.Event == "UserPromptSubmit" {
 		rec.Eval = event.EvalFromEnv()
 	}
@@ -90,7 +90,7 @@ func runHook(args []string, stdin io.Reader) (code int) {
 	}
 
 	// The spool is the outbox: written here, fast and offline; sent to the
-	// server by `thought flush`, which startSending starts in the background.
+	// server by `criteria flush`, which startSending starts in the background.
 	st := store.JSONL(h)
 	if err := st.Write(recs...); err != nil {
 		logError(h, err)

@@ -194,7 +194,7 @@ export function createAnalysis(
       const sides = ['without', 'with'].map((side) =>
         summary(group.filter((r) => r.side === side)),
       );
-      const [without, withThought] = sides;
+      const [without, withCriteria] = sides;
       const info = el(
         'div',
         'replay-meta',
@@ -207,8 +207,8 @@ export function createAnalysis(
         'replay-top',
         el('div', 'replay-description', info, el('h3', '', task.prompt)),
       );
-      if (without.cost && withThought.cost != null) {
-        const change = Math.round((withThought.cost / without.cost - 1) * 100);
+      if (without.cost && withCriteria.cost != null) {
+        const change = Math.round((withCriteria.cost / without.cost - 1) * 100);
         info.append(
           el(
             'span',
@@ -232,7 +232,7 @@ export function createAnalysis(
         play.onclick = () => openPlayer(group);
         header.append(play);
       }
-      const max = Math.max(without.duration, withThought.duration);
+      const max = Math.max(without.duration, withCriteria.duration);
       list.append(
         el(
           'article',
@@ -241,8 +241,8 @@ export function createAnalysis(
           el(
             'div',
             'replay-sides',
-            sidePanel('Without Thought', without, max),
-            sidePanel('With Thought', withThought, max),
+            sidePanel('Without Criteria', without, max),
+            sidePanel('With Criteria', withCriteria, max),
           ),
         ),
       );

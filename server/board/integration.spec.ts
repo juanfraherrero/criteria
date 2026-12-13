@@ -13,7 +13,7 @@ import type { EventView } from '../src/viewer/viewer.service.js';
 import { relatedFeatures, forFeature, sameTurn } from './model.js';
 import { workspaceSearch } from './search.js';
 
-describe('Thought workspace', () => {
+describe('Criteria workspace', () => {
   const session = {
     id: 'old',
     externalId: 'external-archived',

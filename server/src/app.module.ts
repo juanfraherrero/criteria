@@ -12,7 +12,7 @@ import { PipelineModule } from './pipeline/pipeline.module.js';
 import { IngestModule } from './ingest/ingest.module.js';
 import { ViewerModule } from './viewer/viewer.module.js';
 
-// The app connects as thought_writer (DATABASE_URL). Migrations aren't run here:
+// The app connects as criteria_writer (DATABASE_URL). Migrations aren't run here:
 // they're a release step (`npm run db:migrate`, the `migrate` service in
 // deploy/compose.yaml), run as the database owner.
 @Module({

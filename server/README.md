@@ -1,14 +1,14 @@
-# server
+# Criteria server
 
-The NestJS service in front of thought's Postgres: it owns the schema (Drizzle
-migrations in `drizzle/`) and, next, the endpoint thought's hooks send events
-to. Guide for agents and people: [AGENTS.md](AGENTS.md). Running Postgres and
-deploying: [../deploy/README.md](../deploy/README.md).
+The NestJS service stores agent events in Postgres and serves the workspace.
+It owns the database schema and the Drizzle migrations in `drizzle/`.
+See [AGENTS.md](AGENTS.md) for development and the
+[deployment guide](../deploy/README.md) for setup.
 
 ```sh
 npm ci
 npm test                 # unit tests
 npm run build
 npm run db:migrate       # MIGRATE_DATABASE_URL = the owner's URL
-DATABASE_URL=… npm run test:e2e   # against a migrated database, as thought_writer
+DATABASE_URL=… npm run test:e2e   # against a migrated database, as criteria_writer
 ```

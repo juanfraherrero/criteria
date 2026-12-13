@@ -51,19 +51,19 @@ function summary(data: Impact) {
     stat(
       'Cost per success',
       usd(after),
-      usd(before) + ' without Thought',
+      usd(before) + ' without Criteria',
       pricesHelp(total),
     ),
     stat(
       'Hidden tests passed',
       percent(data.with.hiddenPassRate),
-      percent(data.without.hiddenPassRate) + ' without Thought',
+      percent(data.without.hiddenPassRate) + ' without Criteria',
       hiddenHelp(data, true),
     ),
     stat(
       'Test files changed',
       percent(data.with.testsRunRate),
-      percent(data.without.testsRunRate) + ' without Thought',
+      percent(data.without.testsRunRate) + ' without Criteria',
       [
         'Test files changed',
         'We divide runs that changed a test file by all runs that reported this information. This measure does not confirm test execution.',
@@ -87,7 +87,7 @@ function summary(data: Impact) {
             '',
             change === 'Same cost'
               ? 'Cost per success stayed the same. '
-              : 'Cost per success was ' + change + ' with Thought. ',
+              : 'Cost per success was ' + change + ' with Criteria. ',
           ),
           changeHelp(before, after),
         )
@@ -134,22 +134,22 @@ export function impactView<R extends ImpactRun>(
         'p',
         'empty',
         'No runs yet. Use ',
-        el('code', '', 'thought eval'),
-        ' to compare a task with and without Thought.',
+        el('code', '', 'criteria eval'),
+        ' to compare a task with and without Criteria.',
       ),
     ];
 
   const table = el('table', 'task-costs');
   table.createCaption().textContent =
-    'Cost per successful task and test results with Thought';
+    'Cost per successful task and test results with Criteria';
   table.caption!.className = 'sr-only';
   const head = table.createTHead().insertRow();
   for (const h of [
     'Task',
-    'Without Thought',
-    'With Thought',
+    'Without Criteria',
+    'With Criteria',
     'Change',
-    'Results with Thought',
+    'Results with Criteria',
     'Replays',
   ])
     head.append(el('th', '', h));
@@ -196,8 +196,8 @@ export function impactView<R extends ImpactRun>(
       }
       row.append(
         name,
-        price(t.without, 'Without Thought'),
-        price(t.with, 'With Thought'),
+        price(t.without, 'Without Criteria'),
+        price(t.with, 'With Criteria'),
         explain(
           el('td', '', change),
           matchedTask(t)

@@ -68,7 +68,7 @@ export async function verifyPassword(
 // A viewer session is a cookie holding its expiry, signed with
 // UI_SESSION_SECRET: nothing to store server-side, and changing the secret
 // signs everyone out.
-export const SESSION_COOKIE = 'thought_ui';
+export const SESSION_COOKIE = 'criteria_ui';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const REMEMBERED_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 

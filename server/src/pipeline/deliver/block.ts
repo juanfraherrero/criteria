@@ -92,7 +92,7 @@ function askLine(text: string, mode: Mode): string {
     : `- assume the most reasonable answer and state it: ${text}`;
 }
 
-// Marked [thought] so neither the agent nor the analysis confuses it with
+// Marked [criteria] so neither the agent nor the analysis confuses it with
 // what the developer wrote.
 export function buildBlock(
   input: BlockInput,
@@ -110,7 +110,7 @@ export function buildBlock(
   const asks = picked.filter((i) => i.kind === 'ask');
 
   const lines = [
-    `[thought] Similar to "${input.nodeName}" (${input.attempts} earlier attempts in this repository; verify if something looks off).`,
+    `[criteria] Similar to "${input.nodeName}" (${input.attempts} earlier attempts in this repository; verify if something looks off).`,
   ];
   const used: DeliverableInsight[] = [];
   const section = (

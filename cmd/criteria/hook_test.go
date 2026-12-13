@@ -13,11 +13,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Joaco-gavernet/thought/internal/advise"
-	"github.com/Joaco-gavernet/thought/internal/config"
-	"github.com/Joaco-gavernet/thought/internal/event"
-	"github.com/Joaco-gavernet/thought/internal/sender"
-	"github.com/Joaco-gavernet/thought/internal/store"
+	"github.com/juanfraherrero/criteria/internal/advise"
+	"github.com/juanfraherrero/criteria/internal/config"
+	"github.com/juanfraherrero/criteria/internal/event"
+	"github.com/juanfraherrero/criteria/internal/sender"
+	"github.com/juanfraherrero/criteria/internal/store"
 )
 
 // captureStdout runs fn and returns what it printed to stdout.
@@ -58,7 +58,7 @@ func spool(t *testing.T, home string) []event.Record {
 
 func TestHookNeverFailsNorPrints(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("THOUGHT_HOME", home)
+	t.Setenv("CRITERIA_HOME", home)
 	for _, in := range []string{"", "not json", `{"no_event":true}`, `[1,2]`} {
 		var code int
 		out := captureStdout(t, func() { code = runHook([]string{"claude"}, strings.NewReader(in)) })
@@ -79,7 +79,7 @@ func TestHookNeverFailsNorPrints(t *testing.T) {
 
 func TestHookStoresEventAndTranscript(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("THOUGHT_HOME", home)
+	t.Setenv("CRITERIA_HOME", home)
 	tr := filepath.Join(t.TempDir(), "sess.jsonl")
 	os.WriteFile(tr, []byte("{\"type\":\"user\",\"uuid\":\"u1\"}\n{\"type\":\"assistant\",\"uuid\":\"a1\"}\n"), 0o600)
 
@@ -120,7 +120,7 @@ func TestHookStoresEventAndTranscript(t *testing.T) {
 
 func TestCodexDraftTurn(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("THOUGHT_HOME", home)
+	t.Setenv("CRITERIA_HOME", home)
 	t.Setenv("CODEX_HOME", t.TempDir())
 	tr := filepath.Join(t.TempDir(), "rollout.jsonl")
 	if err := os.WriteFile(tr, []byte(`{"type":"session_meta","payload":{"id":"session","base_instructions":{"text":"base"}}}
@@ -187,9 +187,9 @@ func TestCodexDraftTurn(t *testing.T) {
 
 func TestHookStartsSendingOnlyWithAServer(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("THOUGHT_HOME", home)
-	t.Setenv("THOUGHT_SERVER", "")
-	t.Setenv("THOUGHT_TOKEN", "")
+	t.Setenv("CRITERIA_HOME", home)
+	t.Setenv("CRITERIA_SERVER", "")
+	t.Setenv("CRITERIA_TOKEN", "")
 	started := 0
 	orig := spawnFlush
 	spawnFlush = func(string) error { started++; return nil }
@@ -225,7 +225,7 @@ func TestHookStartsSendingOnlyWithAServer(t *testing.T) {
 
 func TestCodexTurnRecordsAreSpooled(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("THOUGHT_HOME", home)
+	t.Setenv("CRITERIA_HOME", home)
 	t.Setenv("CODEX_HOME", t.TempDir())
 	tr := filepath.Join(t.TempDir(), "rollout.jsonl")
 	if err := os.WriteFile(tr, []byte(`{"type":"event_msg","payload":{"type":"task_started","turn_id":"turn"}}`+"\n"), 0o600); err != nil {
@@ -286,8 +286,8 @@ func adviseServer(t *testing.T, status int, reply string) *int {
 		w.Write([]byte(reply))
 	}))
 	t.Cleanup(s.Close)
-	t.Setenv("THOUGHT_SERVER", s.URL)
-	t.Setenv("THOUGHT_TOKEN", "0123456789abcdef0123456789abcdef")
+	t.Setenv("CRITERIA_SERVER", s.URL)
+	t.Setenv("CRITERIA_TOKEN", "0123456789abcdef0123456789abcdef")
 	orig := spawnFlush
 	spawnFlush = func(string) error { return nil }
 	t.Cleanup(func() { spawnFlush = orig })
@@ -301,9 +301,9 @@ func promptPayload(event, prompt string) string {
 
 func TestPromptHookPrintsAdviceAndStillRecords(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("THOUGHT_HOME", home)
-	t.Setenv("THOUGHT_ADVISE", "")
-	calls := adviseServer(t, 0, `{"additionalContext":"[thought] tests: make test-unit"}`)
+	t.Setenv("CRITERIA_HOME", home)
+	t.Setenv("CRITERIA_ADVISE", "")
+	calls := adviseServer(t, 0, `{"additionalContext":"[criteria] tests: make test-unit"}`)
 	out := captureStdout(t, func() {
 		runHook([]string{"claude"}, strings.NewReader(promptPayload("UserPromptSubmit", "add a button")))
 	})
@@ -313,7 +313,7 @@ func TestPromptHookPrintsAdviceAndStillRecords(t *testing.T) {
 			AdditionalContext string `json:"additionalContext"`
 		} `json:"hookSpecificOutput"`
 	}
-	if err := json.Unmarshal([]byte(out), &got); err != nil || got.HookSpecificOutput.AdditionalContext != "[thought] tests: make test-unit" || got.HookSpecificOutput.HookEventName != "UserPromptSubmit" {
+	if err := json.Unmarshal([]byte(out), &got); err != nil || got.HookSpecificOutput.AdditionalContext != "[criteria] tests: make test-unit" || got.HookSpecificOutput.HookEventName != "UserPromptSubmit" {
 		t.Fatalf("stdout %q (%v); want the advice as UserPromptSubmit additionalContext", out, err)
 	}
 	if *calls != 1 {
@@ -326,10 +326,10 @@ func TestPromptHookPrintsAdviceAndStillRecords(t *testing.T) {
 
 func TestCodexPromptHookPrintsAdviceAndStillRecords(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("THOUGHT_HOME", home)
+	t.Setenv("CRITERIA_HOME", home)
 	t.Setenv("CODEX_HOME", t.TempDir())
-	t.Setenv("THOUGHT_ADVISE", "")
-	calls := adviseServer(t, 0, `{"additionalContext":"[thought] tests: make check"}`)
+	t.Setenv("CRITERIA_ADVISE", "")
+	calls := adviseServer(t, 0, `{"additionalContext":"[criteria] tests: make check"}`)
 	out := captureStdout(t, func() {
 		runHook([]string{"codex"}, strings.NewReader(promptPayload("UserPromptSubmit", "add a button")))
 	})
@@ -339,7 +339,7 @@ func TestCodexPromptHookPrintsAdviceAndStillRecords(t *testing.T) {
 			AdditionalContext string `json:"additionalContext"`
 		} `json:"hookSpecificOutput"`
 	}
-	if err := json.Unmarshal([]byte(out), &got); err != nil || got.HookSpecificOutput.AdditionalContext != "[thought] tests: make check" || got.HookSpecificOutput.HookEventName != "UserPromptSubmit" {
+	if err := json.Unmarshal([]byte(out), &got); err != nil || got.HookSpecificOutput.AdditionalContext != "[criteria] tests: make check" || got.HookSpecificOutput.HookEventName != "UserPromptSubmit" {
 		t.Fatalf("stdout %q (%v); want the advice as UserPromptSubmit additionalContext", out, err)
 	}
 	if *calls != 1 {
@@ -360,9 +360,9 @@ func TestCodexPromptHookStaysSilentWithoutAdviceOrOnOtherEvents(t *testing.T) {
 		"other event": {event: "Stop", reply: `{"additionalContext":"x"}`},
 	} {
 		t.Run(name, func(t *testing.T) {
-			t.Setenv("THOUGHT_HOME", t.TempDir())
+			t.Setenv("CRITERIA_HOME", t.TempDir())
 			t.Setenv("CODEX_HOME", t.TempDir())
-			t.Setenv("THOUGHT_ADVISE", c.advise)
+			t.Setenv("CRITERIA_ADVISE", c.advise)
 			calls := adviseServer(t, 0, c.reply)
 			var code int
 			out := captureStdout(t, func() {
@@ -392,8 +392,8 @@ func TestPromptHookStaysSilentWithoutAdvice(t *testing.T) {
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			home := t.TempDir()
-			t.Setenv("THOUGHT_HOME", home)
-			t.Setenv("THOUGHT_ADVISE", c.advise)
+			t.Setenv("CRITERIA_HOME", home)
+			t.Setenv("CRITERIA_ADVISE", c.advise)
 			calls := adviseServer(t, c.status, c.reply)
 			var code int
 			out := captureStdout(t, func() {
@@ -411,10 +411,10 @@ func TestPromptHookStaysSilentWithoutAdvice(t *testing.T) {
 
 func TestPromptHookWithTheServerDown(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("THOUGHT_HOME", home)
-	t.Setenv("THOUGHT_ADVISE", "")
-	t.Setenv("THOUGHT_SERVER", "http://127.0.0.1:1")
-	t.Setenv("THOUGHT_TOKEN", "0123456789abcdef0123456789abcdef")
+	t.Setenv("CRITERIA_HOME", home)
+	t.Setenv("CRITERIA_ADVISE", "")
+	t.Setenv("CRITERIA_SERVER", "http://127.0.0.1:1")
+	t.Setenv("CRITERIA_TOKEN", "0123456789abcdef0123456789abcdef")
 	orig := spawnFlush
 	spawnFlush = func(string) error { return nil }
 	t.Cleanup(func() { spawnFlush = orig })
@@ -432,9 +432,9 @@ func TestPromptHookWithTheServerDown(t *testing.T) {
 
 func TestHookRecordsWhereTheSessionStandsInGit(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("THOUGHT_HOME", home)
-	t.Setenv("THOUGHT_SERVER", "")
-	t.Setenv("THOUGHT_TOKEN", "")
+	t.Setenv("CRITERIA_HOME", home)
+	t.Setenv("CRITERIA_SERVER", "")
+	t.Setenv("CRITERIA_TOKEN", "")
 	repo := t.TempDir()
 	for _, args := range [][]string{
 		{"init", "-q", "-b", "feat/export"},
@@ -468,9 +468,9 @@ func TestHookRecordsWhereTheSessionStandsInGit(t *testing.T) {
 func TestPromptHookSendsTheAdviseMode(t *testing.T) {
 	for env, want := range map[string]string{"": "ask", "assume": "assume"} {
 		home := t.TempDir()
-		t.Setenv("THOUGHT_HOME", home)
-		t.Setenv("THOUGHT_ADVISE", "")
-		t.Setenv("THOUGHT_ADVISE_MODE", env)
+		t.Setenv("CRITERIA_HOME", home)
+		t.Setenv("CRITERIA_ADVISE", "")
+		t.Setenv("CRITERIA_ADVISE_MODE", env)
 		var mode string
 		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			var in struct {
@@ -481,14 +481,14 @@ func TestPromptHookSendsTheAdviseMode(t *testing.T) {
 			w.WriteHeader(http.StatusNoContent)
 		}))
 		t.Cleanup(s.Close)
-		t.Setenv("THOUGHT_SERVER", s.URL)
-		t.Setenv("THOUGHT_TOKEN", "0123456789abcdef0123456789abcdef")
+		t.Setenv("CRITERIA_SERVER", s.URL)
+		t.Setenv("CRITERIA_TOKEN", "0123456789abcdef0123456789abcdef")
 		orig := spawnFlush
 		spawnFlush = func(string) error { return nil }
 		t.Cleanup(func() { spawnFlush = orig })
 		runHook([]string{"claude"}, strings.NewReader(promptPayload("UserPromptSubmit", "add a button")))
 		if mode != want {
-			t.Errorf("THOUGHT_ADVISE_MODE=%q: server got mode %q, want %q", env, mode, want)
+			t.Errorf("CRITERIA_ADVISE_MODE=%q: server got mode %q, want %q", env, mode, want)
 		}
 	}
 }
@@ -504,18 +504,18 @@ func TestPromptHookSendsTheEvalMarkerToAdvise(t *testing.T) {
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			t.Setenv("THOUGHT_HOME", t.TempDir())
-			t.Setenv("THOUGHT_ADVISE", "")
-			t.Setenv("THOUGHT_EVAL_OF", c.of)
-			t.Setenv("THOUGHT_EVAL_SIDE", c.side)
+			t.Setenv("CRITERIA_HOME", t.TempDir())
+			t.Setenv("CRITERIA_ADVISE", "")
+			t.Setenv("CRITERIA_EVAL_OF", c.of)
+			t.Setenv("CRITERIA_EVAL_SIDE", c.side)
 			var got advise.Request
 			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				json.NewDecoder(r.Body).Decode(&got)
 				w.WriteHeader(http.StatusNoContent)
 			}))
 			t.Cleanup(s.Close)
-			t.Setenv("THOUGHT_SERVER", s.URL)
-			t.Setenv("THOUGHT_TOKEN", "0123456789abcdef0123456789abcdef")
+			t.Setenv("CRITERIA_SERVER", s.URL)
+			t.Setenv("CRITERIA_TOKEN", "0123456789abcdef0123456789abcdef")
 			orig := spawnFlush
 			spawnFlush = func(string) error { return nil }
 			t.Cleanup(func() { spawnFlush = orig })
@@ -541,12 +541,12 @@ func TestHookAttachesTheEvalMarkerOnlyWhenBothVarsAreValid(t *testing.T) {
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			home := t.TempDir()
-			t.Setenv("THOUGHT_HOME", home)
-			t.Setenv("THOUGHT_SERVER", "")
-			t.Setenv("THOUGHT_TOKEN", "")
-			t.Setenv("THOUGHT_ADVISE", "0")
-			t.Setenv("THOUGHT_EVAL_OF", c.of)
-			t.Setenv("THOUGHT_EVAL_SIDE", c.side)
+			t.Setenv("CRITERIA_HOME", home)
+			t.Setenv("CRITERIA_SERVER", "")
+			t.Setenv("CRITERIA_TOKEN", "")
+			t.Setenv("CRITERIA_ADVISE", "0")
+			t.Setenv("CRITERIA_EVAL_OF", c.of)
+			t.Setenv("CRITERIA_EVAL_SIDE", c.side)
 			for _, ev := range []string{"SessionStart", "UserPromptSubmit", "PreToolUse"} {
 				runHook([]string{"claude"}, strings.NewReader(promptPayload(ev, "p")))
 			}

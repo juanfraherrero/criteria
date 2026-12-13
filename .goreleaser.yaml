@@ -3,8 +3,8 @@
 version: 2
 
 builds:
-  - main: ./cmd/thought
-    binary: thought
+  - main: ./cmd/criteria
+    binary: criteria
     env: [CGO_ENABLED=0]
     goos: [linux, darwin, windows]
     goarch: [amd64, arm64]
@@ -15,7 +15,7 @@ builds:
 archives:
   # No version in the name, so releases/latest/download/... always works
   # (install.sh, install.ps1).
-  - name_template: "thought_{{ .Os }}_{{ .Arch }}"
+  - name_template: "criteria_{{ .Os }}_{{ .Arch }}"
     formats: [tar.gz]
     format_overrides:
       - goos: windows

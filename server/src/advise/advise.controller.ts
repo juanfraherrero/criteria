@@ -3,7 +3,7 @@ import { IngestTokenGuard } from '../ingest/ingest-token.guard.js';
 import { type AdviseRequest, adviseRequestSchema } from './advise.schemas.js';
 import { type AdviseResult, AdviseService } from './advise.service.js';
 
-// POST /v1/advise: thought's prompt hook asks what the agent should know.
+// POST /v1/advise: Criteria's prompt hook asks what the agent should know.
 // Always 200: an empty additionalContext means nothing to add.
 @Controller('v1/advise')
 @UseGuards(IngestTokenGuard)

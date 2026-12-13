@@ -89,7 +89,7 @@ function evidence(data: ImpactSummary) {
       CircleCheck,
       'Success rate',
       rate(current.successes, current.runs),
-      rate(base.successes, base.runs) + ' without Thought',
+      rate(base.successes, base.runs) + ' without Criteria',
       successHelp(data),
     ),
     metric(
@@ -97,7 +97,7 @@ function evidence(data: ImpactSummary) {
       'Hidden tests passed',
       rate(current.hiddenPassed, current.hiddenTotal),
       base.hiddenTotal
-        ? rate(base.hiddenPassed, base.hiddenTotal) + ' without Thought'
+        ? rate(base.hiddenPassed, base.hiddenTotal) + ' without Criteria'
         : 'No baseline tests',
       hiddenHelp(data),
     ),
@@ -112,7 +112,7 @@ function method(data: ImpactSummary) {
     el(
       'p',
       '',
-      'We compare the same task in the same experiment, with and without Thought. Both sides need the same number of runs and a recorded cost for every run.',
+      'We compare the same task in the same experiment, with and without Criteria. Both sides need the same number of runs and a recorded cost for every run.',
     ),
     el(
       'p',
@@ -121,8 +121,8 @@ function method(data: ImpactSummary) {
     ),
   );
   for (const [label, side] of [
-    ['Without Thought', data.without],
-    ['With Thought', data.with],
+    ['Without Criteria', data.without],
+    ['With Criteria', data.with],
   ] as const) {
     math.append(
       explain(
@@ -155,8 +155,8 @@ function comparison(data: ImpactSummary) {
       before == null && after == null
         ? 'on either side'
         : before == null
-          ? 'without Thought'
-          : 'with Thought';
+          ? 'without Criteria'
+          : 'with Criteria';
     copy.append(
       el('p', 'cost-message', 'No comparison yet'),
       el(
@@ -191,14 +191,14 @@ function comparison(data: ImpactSummary) {
           ),
           changeHelp(before, after, true),
         ),
-        ' with Thought.',
+        ' with Criteria.',
       );
     } else {
       result.append(el('strong', '', 'No change'));
       description.append(
         'A successful replay cost ',
         explain(el('strong', '', usd(before)), changeHelp(before, after)),
-        ' with or without Thought.',
+        ' with or without Criteria.',
       );
     }
     copy.append(result, description);
@@ -252,8 +252,8 @@ function unmeasured(features: Feature[], repos: string[], data: ImpactSummary) {
         'p',
         'cost-explanation',
         'Use ',
-        el('code', '', 'thought eval --session <id>'),
-        ' to compare a task with and without Thought. Replays use model credits.',
+        el('code', '', 'criteria eval --session <id>'),
+        ' to compare a task with and without Criteria. Replays use model credits.',
       ),
       link(address('traces'), 'button', 'Find a trace', icon(ArrowRight)),
     );
@@ -273,8 +273,8 @@ function breakdown(
   const labels = [
     byOrg ? 'Organization' : 'Repository',
     'Tasks compared',
-    'Without Thought',
-    'With Thought',
+    'Without Criteria',
+    'With Criteria',
     'Change',
   ];
   if (results.length) {

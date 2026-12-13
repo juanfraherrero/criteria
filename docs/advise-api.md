@@ -1,13 +1,13 @@
 # Advise API
 
-`POST /v1/advise`: before the agent starts on a session's first prompt, thought
+`POST /v1/advise`: before the agent starts on a session's first prompt, Criteria
 asks the server what it should know, and adds the answer to the agent's
 context. The server answers from what the insight pipeline already computed
 (groups and insights from finished features, docs/insight-pipeline.md, stage D);
 it never runs a long job on this path.
 
 Claude Code and Codex ask, from their `UserPromptSubmit` hook
-(`internal/advise`, `cmd/thought/hook.go`); the request's `agent` says which.
+(`internal/advise`, `cmd/criteria/hook.go`); the request's `agent` says which.
 
 ### What each agent accepts
 
@@ -15,11 +15,11 @@ Claude Code and Codex ask, from their `UserPromptSubmit` hook
 - **Codex** (docs: https://learn.chatgpt.com/docs/hooks): a `UserPromptSubmit`
   hook can add context for the model. The docs say text printed to stdout, or
   `{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"..."}}`,
-  "is added as extra developer context". thought prints the JSON form
+  "is added as extra developer context". Criteria prints the JSON form
   (`advise.CodexOutput`), the same shape as Claude's, and never plain text.
   `Stop` is different: it expects JSON on stdout and plain text is invalid, so
-  thought prints nothing there. Codex's default hook timeout is 600 s and
-  thought registers 60 s for `UserPromptSubmit` (`internal/agent/hooks`), well
+  Criteria prints nothing there. Codex's default hook timeout is 600 s and
+  Criteria registers 60 s for `UserPromptSubmit` (`internal/agent/hooks`), well
   above advise's 5 s: no timeout change was needed. The hook is sync like every
   Codex hook, so Codex waits up to 5 s for advice on each developer prompt.
 
@@ -38,25 +38,25 @@ Content-Type: application/json
   "repo": "owner/name",        // from the origin remote; may be missing
   "branch": "feat/x",          // may be missing
   "prompt": "add an export button to the users table",
-  "mode": "ask",               // "ask" | "assume" (THOUGHT_ADVISE_MODE); default ask
+  "mode": "ask",               // "ask" | "assume" (CRITERIA_ADVISE_MODE); default ask
   "eval": {"of": "<session id>", "side": "with"}   // optional, eval shadows only
 }
 ```
 
-thought doesn't ask for blank prompts or the harness's own (starting with
-`<`, such as `<task-notification>`). `eval` comes from `THOUGHT_EVAL_OF` and
-`THOUGHT_EVAL_SIDE` (the same marker the ingest API stores in `sessions.data.eval`);
+Criteria doesn't ask for blank prompts or the harness's own (starting with
+`<`, such as `<task-notification>`). `eval` comes from `CRITERIA_EVAL_OF` and
+`CRITERIA_EVAL_SIDE` (the same marker the ingest API stores in `sessions.data.eval`);
 an invalid pair is not sent.
 
 ## Response
 
-| Status | Body | thought does |
+| Status | Body | Criteria does |
 |---|---|---|
-| 200 | `{"additionalContext": "[thought] …", "reason": "injected"}` | prints `additionalContext` as the hook's `hookSpecificOutput.additionalContext` (at most 4000 bytes); ignores `reason` |
+| 200 | `{"additionalContext": "[criteria] …", "reason": "injected"}` | prints `additionalContext` as the hook's `hookSpecificOutput.additionalContext` (at most 4000 bytes); ignores `reason` |
 | 200 with `""`, 204, 404 | — | nothing (no advice; 404 = a server without this endpoint) |
 | anything else, or no answer in 5 s | — | nothing, and logs it in `errors.log` |
 
-The prompt always goes on: thought never blocks it. `reason` says why there is
+The prompt always goes on: Criteria never blocks it. `reason` says why there is
 or is not advice; it is also what `advice_log.reason` stores.
 
 ## How the server answers
@@ -124,7 +124,7 @@ original's block, node, fit and kinds.
 
 ## Latency budget
 
-thought waits at most 5 s (`advise.Timeout`). Server side: the two lookups on the
+Criteria waits at most 5 s (`advise.Timeout`). Server side: the two lookups on the
 hot path are one `advice_log` read and the cached tree (a database read at most
 once a minute per repo); Haiku is capped at 2.5 s (it is not cancelled, only
 abandoned); Voyage's query embedding at 1.5 s; the walk and the block are
@@ -133,12 +133,12 @@ prompts call no model.
 
 ## Rules for the server
 
-- Mark what it adds with `[thought]`, keep it short, and only include what has
+- Mark what it adds with `[criteria]`, keep it short, and only include what has
   evidence; below the fit threshold, answer `""`.
 - The injected text reaches the transcript as an attachment, so the analysis
   can tell it apart from what the developer wrote.
 
 ## Turning it off
 
-`THOUGHT_ADVISE=0` in the agent's environment: events are still recorded,
+`CRITERIA_ADVISE=0` in the agent's environment: events are still recorded,
 the server is never asked. Used for the "without" side of a comparison.

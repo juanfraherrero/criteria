@@ -1,21 +1,21 @@
 # Ingest API
 
-How thought's hooks send events to the server (`server/src/ingest/`). The
+How Criteria's hooks send events to the server (`server/src/ingest/`). The
 storage behind it: [storage-design.md](storage-design.md).
 
 ## Idea
 
-Thought sends hook input, transcript lines, Codex turn records and Codex
+Criteria sends hook input, transcript lines, Codex turn records and Codex
 usage snapshots. The server picks the source, its type and
 version, and extracts `turn_id`, `call_id` and `captured_at`. When Claude Code
-or Codex change their format, a server deploy fixes it; thought on every
+or Codex change their format, a server deploy fixes it; Criteria on every
 machine doesn't change.
 
 ## `POST /v1/events`
 
 ```http
 POST /v1/events
-Authorization: Bearer <THOUGHT_INGEST_TOKEN>
+Authorization: Bearer <CRITERIA_INGEST_TOKEN>
 Content-Type: application/json
 ```
 
@@ -50,23 +50,23 @@ Content-Type: application/json
 
 | Field | Rule | Meaning |
 |---|---|---|
-| `installation.id` | UUID | this thought, generated once and kept in `$THOUGHT_HOME` |
+| `installation.id` | UUID | the installation ID, generated once and kept in `$CRITERIA_HOME` |
 | `installation.host`, `.osUser` | ≤ 255 chars | where it runs |
-| `installation.thoughtVersion` | ≤ 64 chars | |
+| `installation.thoughtVersion` | ≤ 64 chars | Criteria client version. This key is part of the v1 contract. |
 | `events` | 1 to 500, `seq` unique within the batch | |
-| `seq` | integer ≥ 0 | assigned by thought, increasing per installation. `(installation.id, seq)` is the event's identity: resending it stores nothing twice |
+| `seq` | integer ≥ 0 | assigned by Criteria, increasing per installation. `(installation.id, seq)` is the event's identity: resending it stores nothing twice |
 | `agent` | `claude` \| `codex` | |
 | `kind` | `hook` \| `transcript` \| `turn` \| `usage` | Only Codex sends `turn` and `usage` records. Deploy the server before the client. |
 | `sessionId` | 1–200 chars | the agent's own session_id |
 | `subagentId` | optional | for a subagent's transcript lines (from the file name) |
-| `turnId` | optional | the last prompt id thought saw in that transcript: Claude's assistant lines carry none |
-| `readAt` | ISO 8601 date-time with offset | when thought read it; `captured_at` falls back to it |
+| `turnId` | optional | the last prompt id Criteria saw in that transcript: Claude's assistant lines carry none |
+| `readAt` | ISO 8601 date-time with offset | when Criteria read it; `captured_at` falls back to it |
 | `file` | optional, ≤ 1024 chars | the transcript a line came from |
 | `git` | optional: `{repo?, branch?, commit?}` (≤ 300, 300, 64 chars) | where the session stood in git, sent on `SessionStart` and `UserPromptSubmit` hooks; stored in `session_refs` (an older server refuses it: deploy the server first) |
-| `eval` | optional: `{of, side}` (`of` ≤ 200 chars, `side` `with` or `without`) | marks a session replayed for an evaluation: the original session's id and the side; sent on `SessionStart` and `UserPromptSubmit` hooks when `THOUGHT_EVAL_OF` and `THOUGHT_EVAL_SIDE` are set; stored in the session's `data.eval` (sessions are insert-only, so a session already stored keeps its data; an older server refuses the field) |
+| `eval` | optional: `{of, side}` (`of` ≤ 200 chars, `side` `with` or `without`) | marks a session replayed for an evaluation: the original session's id and the side; sent on `SessionStart` and `UserPromptSubmit` hooks when `CRITERIA_EVAL_OF` and `CRITERIA_EVAL_SIDE` are set; stored in the session's `data.eval` (sessions are insert-only, so a session already stored keeps its data; an older server refuses the field) |
 | `payload` | any JSON | Stored whole. The client sends only two fields from the Codex usage response. |
 
-Request body: at most 10 MB (413 above). thought splits larger sends into
+Request body: at most 10 MB (413 above). Criteria splits larger sends into
 several batches.
 
 ### Payload (per source: an invalid event is rejected alone)
@@ -104,7 +104,7 @@ else. A subagent id in the payload that contradicts the envelope's is an issue.
 - The batch is one transaction: on a 5xx nothing was stored, and resending it
   is safe.
 
-| Status | When | What thought does |
+| Status | When | What Criteria does |
 |---|---|---|
 | 200 | the batch was read (even if some events were rejected) | drop the batch from the spool; log `rejected` to `errors.log` |
 | 400 | malformed envelope (`message` lists each field) | log it; drop the batch (resending can't fix it) |
@@ -112,22 +112,22 @@ else. A subagent id in the payload that contradicts the envelope's is an issue.
 | 413 | body over 10 MB | split the batch and resend |
 | 5xx / network error | server or database down | keep the spool; retry later |
 
-## The client (thought)
+## The Criteria client
 
-- `thought install --server URL --token TOKEN` saves both in
-  `$THOUGHT_HOME/config.json` (mode 0600) and checks the server takes the
-  token. `THOUGHT_SERVER` / `THOUGHT_TOKEN` override it.
+- `criteria install --server URL --token TOKEN` saves both in
+  `$CRITERIA_HOME/config.json` (mode 0600) and checks the server takes the
+  token. `CRITERIA_SERVER` / `CRITERIA_TOKEN` override it.
 - The spool (`events.jsonl`) is the outbox: each record gets the next `seq`
   there (`events.seq`, saved before the records are written, so a crash leaves
   a gap, never a repeat). The installation ID is in `installation-id`.
-- After writing, a hook starts `thought flush --quiet` detached and returns:
+- After writing, a hook starts `criteria flush --quiet` detached and returns:
   no hook waits for the network. One sender runs at a time (`flush.lock`).
 - The sender reads from where it stopped (`sent.json`), sends batches of up
   to 500 events and 8 MB, and follows the status table above. Once
   everything is acknowledged it empties the spool, under the spool's lock.
-- `thought flush` sends by hand and says what happened; `thought status`
+- `criteria flush` sends by hand and says what happened; `criteria status`
   shows the server.
-- Code: `internal/config`, `internal/sender`, `cmd/thought/flush.go`.
+- Code: `internal/config`, `internal/sender`, `cmd/criteria/flush.go`.
 
 ## On the server
 
@@ -136,7 +136,7 @@ else. A subagent id in the payload that contradicts the envelope's is an issue.
    sessionId, `started_at` = its earliest `captured_at` in the batch.
 3. Events are inserted with `on conflict do nothing`.
 
-All as `thought_writer`, which can't update or delete. Request bodies are
+All as `criteria_writer`, which can't update or delete. Request bodies are
 never logged.
 
 ## Reading it back

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-// What thought's prompt hook sends (docs/advise-api.md, internal/advise).
+// What Criteria's prompt hook sends (docs/advise-api.md, internal/advise).
 export const adviseRequestSchema = z.strictObject({
   installationId: z.string().max(200),
   agent: z.string().max(40),
@@ -9,7 +9,7 @@ export const adviseRequestSchema = z.strictObject({
   repo: z.string().max(300).optional(),
   branch: z.string().max(300).optional(),
   prompt: z.string().max(100_000),
-  // THOUGHT_ADVISE_MODE: whether the advice asks the developer or assumes.
+  // CRITERIA_ADVISE_MODE: whether the advice asks the developer or assumes.
   mode: z.enum(['ask', 'assume']).default('ask'),
   // Set when this session replays another for an evaluation (the same marker
   // the ingest API takes): with = the original's advice, without = none.

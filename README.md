@@ -1,6 +1,6 @@
-# thought
+# Criteria
 
-Records what coding agents do. `thought` adds hooks to the agent's settings;
+Records what coding agents do. `criteria` adds hooks to the agent's settings;
 from then on every session event (prompts, tool calls, permissions, subagents,
 compactions, session start and end) and every new line of the session
 transcript (messages, tool inputs and results, reasoning summaries) is stored.
@@ -9,64 +9,84 @@ Supported agents are **Claude Code** and **Codex**. Claude Code is the default.
 
 ## Install
 
+For this private repository, build from the checkout with Go. Run the command
+for each agent you use.
+
+```sh
+make install AGENT=claude
+make install AGENT=codex
+```
+
+If you already record sessions, close the agents and flush pending events with
+your installed CLI first. Use that CLI to uninstall its hooks at each scope
+where you installed them. Keep the **entire** data directory together,
+including the installation ID, sequence counter, offsets and configuration.
+Set `CRITERIA_HOME` to its location before installing and in each agent's
+environment, or use `~/.criteria`. Do not run two recorders on the same data.
+After installation, restart the agents and review the new hooks in Codex.
+
+### Release installers
+
+Release downloads require a published version and access to
+`juanfraherrero/criteria`. Use the checkout instructions above until the
+repository name and release are available.
+
 **macOS and Linux**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Joaco-gavernet/thought/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/juanfraherrero/criteria/main/install.sh | sh
 ```
 
 **Windows (PowerShell)**
 
 ```powershell
-irm https://raw.githubusercontent.com/Joaco-gavernet/thought/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/juanfraherrero/criteria/main/install.ps1 | iex
 ```
 
-Both download the latest [release](https://github.com/Joaco-gavernet/thought/releases)
+Both download the latest [release](https://github.com/juanfraherrero/criteria/releases)
 for your OS and CPU (amd64 or arm64), check its checksum, install the binary
-(`/usr/local/bin` or `~/.local/bin`; `%LOCALAPPDATA%\Programs\thought` on
-Windows) and run `thought install`, which registers the hooks.
+(`/usr/local/bin` or `~/.local/bin`; `%LOCALAPPDATA%\Programs\criteria` on
+Windows) and run `criteria install`, which registers the hooks.
 
 | Variable | Effect |
 |---|---|
-| `THOUGHT_VERSION=v0.1.0` | install that release instead of the latest |
-| `THOUGHT_INSTALL_DIR=DIR` | install the binary there |
-| `THOUGHT_NO_HOOKS=1` | install the binary only; run `thought install` later |
+| `CRITERIA_VERSION=v0.1.0` | install that release instead of the latest |
+| `CRITERIA_INSTALL_DIR=DIR` | install the binary there |
+| `CRITERIA_NO_HOOKS=1` | install the binary only; run `criteria install` later |
 
-From this checkout, use `make install AGENT=claude` or `make install AGENT=codex`. Run both commands to register both agents.
-
-**With Go**: `go install github.com/Joaco-gavernet/thought/cmd/thought@latest`, then `thought install`.
+**With Go**: `go install github.com/juanfraherrero/criteria/cmd/criteria@latest`, then `criteria install`.
 
 > While this repository is private, the scripts can't download releases
 > without authentication. Use the Go install (with access to the repository),
-> or download the release with `gh release download -R Joaco-gavernet/thought`.
+> or download the release with `gh release download -R juanfraherrero/criteria`.
 
 ## Use
 
 ```sh
-thought install                 # hooks in ~/.claude/settings.json: every project
-thought install --scope project # hooks in ./.claude/settings.json: this project only
-thought install --thinking-summaries  # also ask Claude Code for reasoning summaries
-thought install --server http://host:3000 --token TOKEN  # also send records to a thought server
-thought status                  # which hooks are installed, the server, how many records
-thought flush                   # send the spool to the server now
-thought uninstall               # remove thought's hooks, nothing else
+criteria install                 # hooks in ~/.claude/settings.json: every project
+criteria install --scope project # hooks in ./.claude/settings.json: this project only
+criteria install --thinking-summaries  # also ask Claude Code for reasoning summaries
+criteria install --server http://host:3000 --token TOKEN  # also send records to a Criteria server
+criteria status                  # which hooks are installed, the server, how many records
+criteria flush                   # send the spool to the server now
+criteria uninstall               # remove the Criteria hooks, nothing else
 ```
 
 `install` keeps everything else in the settings file (other hooks, keys and
-their order), backs the file up first (`settings.json.thought-backup-<time>`),
+their order), backs the file up first (`settings.json.criteria-backup-<time>`),
 and can be run again safely: it replaces its own hooks instead of adding more.
 Sessions that were already open aren't recorded until they're restarted.
 
-The Claude hooks run `"<absolute path to thought>" hook claude`. All of them run in
-the background except `SessionStart` and `SessionEnd`. A hook never prints
-and always exits 0, so it can't break or slow down a session; problems go to
-`~/.thought/errors.log`.
+The Claude hooks run `"<absolute path to criteria>" hook claude`. All of them run in
+the background except `SessionStart`, `UserPromptSubmit` and `SessionEnd`.
+Hooks exit with status 0. Only `UserPromptSubmit` can print advice.
+Errors go to `~/.criteria/errors.log`.
 
 ### Codex
 
-Run `thought install --agent codex --scope project` from the project directory.
-Open a new Codex session and use `/hooks` to review and trust the Thought hooks.
-Use `thought status --agent codex --scope project` to check the installation.
+Run `criteria install --agent codex --scope project` from the project directory.
+Open a new Codex session and use `/hooks` to review and trust the Criteria hooks.
+Use `criteria status --agent codex --scope project` to check the installation.
 Omit `--scope project` for user hooks in `$CODEX_HOME/hooks.json`.
 
 `UserPromptSubmit` records the prompt and the available skills and connected
@@ -77,16 +97,16 @@ matching session and turn. Raw events and new transcript lines go to the local
 spool. Hook errors go to `errors.log` and allow the session to continue.
 
 After `Stop` and `SessionEnd`, a background process asks the local Codex
-app server for the thread's cumulative USD cost. Thought records a `usage`
+app server for the thread's cumulative USD cost. Criteria records a `usage`
 event only when Codex returns a native USD amount for that thread. A reported
 zero is valid. If Codex supplies only credits or estimates, the viewer leaves
 the reported cost blank. The analysis pipeline labels token estimates separately.
 
-Update the Thought server before updating the hooks. Older servers reject
+Update the Criteria server before updating the hooks. Older servers reject
 batches that contain the new `usage` event.
 
-Each turn has a directory under `$THOUGHT_HOME/turns` (default
-`~/.thought/turns`). Open `prompt-submitted.v2.json` to read the prompt
+Each turn has a directory under `$CRITERIA_HOME/turns` (default
+`~/.criteria/turns`). Open `prompt-submitted.v2.json` to read the prompt
 and `prompt-answer.v1.<event_id>.json` to read an answer.
 The answer's `parent_id` is the prompt's `event_id`. Repeated deliveries
 reuse these records. Files contain the full local payload, including long
@@ -101,9 +121,9 @@ The basic setup registers 11 events for each agent. The events are
 Claude Code also records `PostToolUseFailure`, `PermissionDenied`,
 `Notification`, and `StopFailure`. Each record includes the full hook payload.
 
-After the events that change the transcript, thought also reads the new lines
+After the events that change the transcript, Criteria also reads the new lines
 of the session transcript and of its subagents' transcripts, remembering how
-far it read (`~/.thought/state/`).
+far it read (`~/.criteria/state/`).
 
 Each record is one JSON object:
 
@@ -116,23 +136,24 @@ Each record is one JSON object:
 
 ### Where it goes
 
-Records are appended to `~/.thought/events.jsonl` (`THOUGHT_HOME` changes
+Records are appended to `~/.criteria/events.jsonl` (`CRITERIA_HOME` changes
 the directory), each with the next `seq`. With a server configured
-(`thought install --server URL --token TOKEN`, or `THOUGHT_SERVER` and
-`THOUGHT_TOKEN`), every hook starts `thought flush` in the background, which
+(`criteria install --server URL --token TOKEN`, or `CRITERIA_SERVER` and
+`CRITERIA_TOKEN`), every hook starts `criteria flush` in the background, which
 sends the spool to the server's ingest API and empties it once the server has
-it all; no hook waits for the network. Without one, records stay in the spool.
+it all. The prompt hook can wait up to five seconds for advice. Without a
+server, records stay in the spool.
 The server side: [server/](server/), [deploy/](deploy/), and
 [docs/ingest-api.md](docs/ingest-api.md).
 
 **The records hold everything the agent saw**: prompts, file contents,
 command output, and any secret that appeared in them. Treat
-`~/.thought/` (and later the database) as sensitive.
+`~/.criteria/` and the database as sensitive.
 
 ## Develop
 
 ```sh
-make build   # bin/thought
+make build   # bin/criteria
 make test    # gofmt, go vet, go test
 ```
 

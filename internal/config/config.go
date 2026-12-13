@@ -1,5 +1,5 @@
-// Package config is where thought sends its records, and who it is: the
-// server's URL and token (config.json, written by `thought install --server`),
+// Package config is where Criteria sends its records, and who it is: the
+// server's URL and token (config.json, written by `criteria install --server`),
 // and the installation's ID, generated once.
 package config
 
@@ -21,7 +21,7 @@ const (
 	InstallationFile = "installation-id"
 )
 
-// Config is what thought needs to send records. An empty Server means it
+// Config is what Criteria needs to send records. An empty Server means it
 // doesn't send: records stay in the spool.
 type Config struct {
 	Server string `json:"server,omitempty"` // e.g. http://189.12.111.83:3000
@@ -31,7 +31,7 @@ type Config struct {
 // Sends reports whether a server is configured.
 func (c Config) Sends() bool { return c.Server != "" }
 
-// Load reads config.json from home; THOUGHT_SERVER and THOUGHT_TOKEN override
+// Load reads config.json from home; CRITERIA_SERVER and CRITERIA_TOKEN override
 // it (a CI runner or a sandbox sets them instead of running install). A
 // missing file is an empty Config.
 func Load(home string) (Config, error) {
@@ -46,10 +46,10 @@ func Load(home string) (Config, error) {
 			return c, fmt.Errorf("%s: %w", filepath.Join(home, File), err)
 		}
 	}
-	if v := os.Getenv("THOUGHT_SERVER"); v != "" {
+	if v := os.Getenv("CRITERIA_SERVER"); v != "" {
 		c.Server = v
 	}
-	if v := os.Getenv("THOUGHT_TOKEN"); v != "" {
+	if v := os.Getenv("CRITERIA_TOKEN"); v != "" {
 		c.Token = v
 	}
 	c.Server = strings.TrimRight(c.Server, "/")
@@ -87,7 +87,7 @@ func Save(home string, c Config) error {
 
 var uuidRE = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
-// InstallationID is this thought's ID, created the first time it's asked for
+// InstallationID is the ID for this installation, created on first use
 // and kept in home. Deleting the file makes a new installation on the server.
 func InstallationID(home string) (string, error) {
 	path := filepath.Join(home, InstallationFile)

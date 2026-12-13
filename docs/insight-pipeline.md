@@ -1,6 +1,6 @@
 # The insight pipeline
 
-How thought turns recorded traces into advice for the next session, and how it
+How Criteria turns recorded traces into advice for the next session, and how it
 proves the advice helps. Each stage is a folder under `server/src/pipeline/`
 with a **pure core** (plain functions, no I/O, unit-tested) and, where it needs
 them, a thin service and repository. A stage can be replaced without touching
@@ -116,7 +116,7 @@ its kind (`fact`, `ask`, `playbook`, `done`) and an estimated saving.
   the category's active legacy ones; a repo with a tree does not lose them.
 - **Questions:**
   - by default they tell the agent to ask the developer before starting;
-  - `THOUGHT_ADVISE_MODE=assume` (headless runs, shadows) tells it to assume
+  - `CRITERIA_ADVISE_MODE=assume` (headless runs, shadows) tells it to assume
     the most reasonable answer and say so.
 - **Later prompts get nothing.** What the developer adds later is the clean
   signal of what was missing.
@@ -129,15 +129,15 @@ its kind (`fact`, `ask`, `playbook`, `done`) and an estimated saving.
   - start from the merged feature's base commit and its first prompt;
   - run with and without the exact block the real session got;
   - the agent is Sonnet in both sides, in `assume` mode, marked
-    `THOUGHT_EVAL_OF` so they never feed stage C.
+    `CRITERIA_EVAL_OF` so they never feed stage C.
 - **Quality:**
   - the merged PR's own tests are applied as hidden tests;
   - a blind pairwise judge compares the results;
   - the efficiency index.
-- **Where shadows run:** locally first (`thought eval`); later on the server,
+- **Where shadows run:** locally first (`criteria eval`); later on the server,
   in an isolated container per run.
 - **The workspace shows:**
-  - cost per success, with and without thought;
+  - cost per success, with and without Criteria;
   - the efficiency index;
   - each feature's side-by-side replay;
   - each insight's lift and violations.

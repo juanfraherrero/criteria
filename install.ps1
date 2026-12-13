@@ -1,47 +1,47 @@
-# Installs the latest thought release on Windows and registers its hooks:
-#   irm https://raw.githubusercontent.com/Joaco-gavernet/thought/main/install.ps1 | iex
-# $env:THOUGHT_VERSION = "v0.1.0" pins a release; $env:THOUGHT_INSTALL_DIR picks the directory;
-# $env:THOUGHT_NO_HOOKS = "1" installs the binary without touching agent settings.
+# Installs the latest criteria release on Windows and registers its hooks:
+#   irm https://raw.githubusercontent.com/juanfraherrero/criteria/main/install.ps1 | iex
+# $env:CRITERIA_VERSION = "v0.1.0" pins a release; $env:CRITERIA_INSTALL_DIR picks the directory;
+# $env:CRITERIA_NO_HOOKS = "1" installs the binary without touching agent settings.
 $ErrorActionPreference = "Stop"
 
-$repo = "Joaco-gavernet/thought"
+$repo = "juanfraherrero/criteria"
 
 switch ($env:PROCESSOR_ARCHITECTURE) {
   "AMD64" { $arch = "amd64" }
   "ARM64" { $arch = "arm64" }
-  default { throw "thought: unsupported CPU $($env:PROCESSOR_ARCHITECTURE); build from source: go install github.com/$repo/cmd/thought@latest" }
+  default { throw "criteria: unsupported CPU $($env:PROCESSOR_ARCHITECTURE); build from source: go install github.com/$repo/cmd/criteria@latest" }
 }
 
-if ($env:THOUGHT_VERSION) {
-  $base = "https://github.com/$repo/releases/download/$($env:THOUGHT_VERSION)"
+if ($env:CRITERIA_VERSION) {
+  $base = "https://github.com/$repo/releases/download/$($env:CRITERIA_VERSION)"
 } else {
   $base = "https://github.com/$repo/releases/latest/download"
 }
-$archive = "thought_windows_$arch.zip"
+$archive = "criteria_windows_$arch.zip"
 
-$tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("thought-" + [System.Guid]::NewGuid())
+$tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("criteria-" + [System.Guid]::NewGuid())
 New-Item -ItemType Directory -Path $tmp | Out-Null
 try {
   Invoke-WebRequest -UseBasicParsing -Uri "$base/$archive" -OutFile (Join-Path $tmp $archive)
   Invoke-WebRequest -UseBasicParsing -Uri "$base/checksums.txt" -OutFile (Join-Path $tmp "checksums.txt")
 
   $line = Get-Content (Join-Path $tmp "checksums.txt") | Where-Object { $_ -match " $([regex]::Escape($archive))$" }
-  if (-not $line) { throw "thought: $archive is not in checksums.txt, not installing" }
+  if (-not $line) { throw "criteria: $archive is not in checksums.txt, not installing" }
   $want = ($line -split " ")[0].ToLower()
   $got = (Get-FileHash -Algorithm SHA256 (Join-Path $tmp $archive)).Hash.ToLower()
-  if ($want -ne $got) { throw "thought: checksum mismatch for $archive, not installing" }
+  if ($want -ne $got) { throw "criteria: checksum mismatch for $archive, not installing" }
 
   Expand-Archive -Path (Join-Path $tmp $archive) -DestinationPath $tmp -Force
 
-  $dir = $env:THOUGHT_INSTALL_DIR
-  if (-not $dir) { $dir = Join-Path $env:LOCALAPPDATA "Programs\thought" }
+  $dir = $env:CRITERIA_INSTALL_DIR
+  if (-not $dir) { $dir = Join-Path $env:LOCALAPPDATA "Programs\criteria" }
   New-Item -ItemType Directory -Force -Path $dir | Out-Null
-  $exe = Join-Path $dir "thought.exe"
-  Move-Item -Force (Join-Path $tmp "thought.exe") $exe
+  $exe = Join-Path $dir "criteria.exe"
+  Move-Item -Force (Join-Path $tmp "criteria.exe") $exe
   Write-Host "installed $(& $exe version) to $exe"
 
   # The hooks point at this binary's absolute path, so they work even before PATH is updated.
-  if (-not $env:THOUGHT_NO_HOOKS) { & $exe install }
+  if (-not $env:CRITERIA_NO_HOOKS) { & $exe install }
 
   $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
   if (($userPath -split ";") -notcontains $dir) {

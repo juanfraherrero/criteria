@@ -31,7 +31,7 @@ import {
 import { DEFAULT_WORKSPACE } from './../src/ingest/ingest.repository.js';
 import { configureApp } from './../src/setup.js';
 
-// Needs a migrated database, as thought_writer (see app.e2e-spec.ts). The
+// Needs a migrated database, as criteria_writer (see app.e2e-spec.ts). The
 // attempts and their analyses are inserted directly; the LLM and the embedder
 // are fakes. Each run uses its own repo name.
 const token = process.env.INGEST_TOKEN!;
@@ -332,9 +332,16 @@ describe('Pipeline grouping (e2e)', () => {
     expect(model.unsureRate).toBe(0);
 
     const tasks = await db
-      .select()
+      .select({ text: embeddings.text })
       .from(embeddings)
-      .where(eq(embeddings.kind, 'task'));
+      .innerJoin(attempts, eq(attempts.id, embeddings.subjectId))
+      .where(
+        and(
+          eq(attempts.repo, repo),
+          eq(embeddings.subjectType, 'attempt'),
+          eq(embeddings.kind, 'task'),
+        ),
+      );
     expect(tasks.filter((t) => t.text.startsWith('export'))).toHaveLength(6);
   });
 

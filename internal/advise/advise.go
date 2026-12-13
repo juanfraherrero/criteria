@@ -14,11 +14,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Joaco-gavernet/thought/internal/config"
+	"github.com/juanfraherrero/criteria/internal/config"
 )
 
 // Timeout bounds the whole request: past it the prompt goes on without advice.
-// It is above the live path's Haiku call and below the hook timeout thought
+// It is above the live path's Haiku call and below the hook timeout criteria
 // install registers for UserPromptSubmit (15 s, internal/agent/claude).
 const Timeout = 5 * time.Second
 
@@ -34,9 +34,9 @@ type Request struct {
 	Repo           string `json:"repo,omitempty"`   // owner/name, from the origin remote
 	Branch         string `json:"branch,omitempty"` // current branch
 	Prompt         string `json:"prompt"`
-	Mode           string `json:"mode"` // "ask" or "assume" (THOUGHT_ADVISE_MODE)
+	Mode           string `json:"mode"` // "ask" or "assume" (CRITERIA_ADVISE_MODE)
 	// Eval is set when this session replays another for an evaluation
-	// (THOUGHT_EVAL_OF/SIDE): the server answers with the original's advice
+	// (CRITERIA_EVAL_OF/SIDE): the server answers with the original's advice
 	// ("with") or none ("without").
 	Eval *Eval `json:"eval,omitempty"`
 }
@@ -51,13 +51,13 @@ type response struct {
 	AdditionalContext string `json:"additionalContext"`
 }
 
-// Enabled is false when THOUGHT_ADVISE=0: the hook records as usual but never
+// Enabled is false when CRITERIA_ADVISE=0: the hook records as usual but never
 // asks (one side of a with/without comparison, or to turn it off).
-func Enabled() bool { return os.Getenv("THOUGHT_ADVISE") != "0" }
+func Enabled() bool { return os.Getenv("CRITERIA_ADVISE") != "0" }
 
-// Mode is THOUGHT_ADVISE_MODE: "assume" or, for anything else, "ask".
+// Mode is CRITERIA_ADVISE_MODE: "assume" or, for anything else, "ask".
 func Mode() string {
-	if strings.TrimSpace(os.Getenv("THOUGHT_ADVISE_MODE")) == "assume" {
+	if strings.TrimSpace(os.Getenv("CRITERIA_ADVISE_MODE")) == "assume" {
 		return "assume"
 	}
 	return "ask"
@@ -119,7 +119,7 @@ func ClaudeOutput(text string) []byte {
 
 // CodexOutput is the UserPromptSubmit hook output that adds developer context
 // in Codex: the same JSON shape as Claude's (learn.chatgpt.com/docs/hooks).
-// Codex's default hook timeout is 600 s and thought registers 60 s for this
+// Codex's default hook timeout is 600 s and Criteria registers 60 s for this
 // event, so no change is needed for advise's 5 s.
 func CodexOutput(text string) []byte { return ClaudeOutput(text) }
 

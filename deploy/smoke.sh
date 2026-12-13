@@ -1,7 +1,7 @@
 #!/bin/sh
 # Checks a migrated database: tables, the default workspace, and that the writer
 # can append (idempotently) but not update or delete. Leaves no rows behind.
-#   ADMIN_URL=postgres://thought_admin:…@host/thought WRITER_URL=postgres://thought_writer:…@host/thought sh deploy/smoke.sh
+#   ADMIN_URL=postgres://criteria_admin:…@host/criteria WRITER_URL=postgres://criteria_writer:…@host/criteria sh deploy/smoke.sh
 # Locally, inside the db container (it has psql):
 #   docker compose -f deploy/compose.yaml --env-file deploy/.env exec -T \
 #     -e ADMIN_URL=… -e WRITER_URL=… db sh -s < deploy/smoke.sh
@@ -24,6 +24,10 @@ echo "ok   tables: $tables"
 
 [ "$(q "$ADMIN_URL" "select name from workspaces where id='00000000-0000-0000-0000-000000000000'")" = default ] || fail "no default workspace"
 echo "ok   default workspace"
+
+[ "$(q "$ADMIN_URL" "select has_table_privilege('criteria_reader', 'events', 'SELECT')
+                       and not has_table_privilege('criteria_reader', 'events', 'INSERT,UPDATE,DELETE')")" = t ] || fail "reader grants"
+echo "ok   reader can read events but cannot write them"
 
 [ "$(q "$ADMIN_URL" "select attcompression from pg_attribute where attrelid='events'::regclass and attname='data'")" = l ] || fail "events.data is not lz4"
 echo "ok   events.data compressed with lz4"

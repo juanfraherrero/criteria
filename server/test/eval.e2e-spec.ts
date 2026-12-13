@@ -17,7 +17,7 @@ import {
 import { DEFAULT_WORKSPACE } from './../src/ingest/ingest.repository.js';
 import { configureApp } from './../src/setup.js';
 
-// Needs a migrated database, as thought_writer (see app.e2e-spec.ts).
+// Needs a migrated database, as criteria_writer (see app.e2e-spec.ts).
 const token = process.env.INGEST_TOKEN!;
 const repo = `acme/eval-${randomUUID().slice(0, 8)}`;
 const sid = `s-${randomUUID()}`;
