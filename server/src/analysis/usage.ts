@@ -121,7 +121,8 @@ export class SessionUsage {
         : null;
     return {
       tokens: this.synthetic ? null : tokens,
-      costUsd: this.synthetic ? null : this.cost,
+      // Synthetic sessions keep their cost so sample data can be measured.
+      costUsd: this.cost,
       synthetic: this.synthetic,
     };
   }
