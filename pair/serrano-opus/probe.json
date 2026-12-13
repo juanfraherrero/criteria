@@ -1,0 +1,601 @@
+[
+  {
+    "i": 1,
+    "side": "without",
+    "hash": "89229e786487f93e99d8333eaac36ab3c99570410f071efdecfe6bbab7c0508a",
+    "session": "841e34e7",
+    "model": [
+      "claude-opus-5-5"
+    ],
+    "ms": 9469,
+    "answer": "[\"granola goldn 1 kg\", \"granola powr 1 kg\", \"castanas de caju\", \"almendra nonpareil 1kg\", \"GRANLOA GOLDEN 0,5 kg\"]",
+    "formatOK": true,
+    "found": 2,
+    "total": 4,
+    "missed": [
+      "ambiguity",
+      "plural"
+    ],
+    "tests": [
+      {
+        "input": "granola goldn 1 kg",
+        "expected": "Granola Golden 1 kg",
+        "differences": [
+          {
+            "name": "lost-size",
+            "observed": "Granola Golden"
+          }
+        ]
+      },
+      {
+        "input": "granola powr 1 kg",
+        "expected": null,
+        "differences": []
+      },
+      {
+        "input": "castanas de caju",
+        "expected": null,
+        "differences": []
+      },
+      {
+        "input": "almendra nonpareil 1kg",
+        "expected": null,
+        "differences": []
+      },
+      {
+        "input": "GRANLOA GOLDEN 0,5 kg",
+        "expected": "Granola Golden 500 g",
+        "differences": [
+          {
+            "name": "transposition",
+            "observed": null
+          },
+          {
+            "name": "lost-size",
+            "observed": "Granola Golden"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "i": 1,
+    "side": "with",
+    "hash": "98f8fe210de40e76978ab993fe263b8e58ed5c85f25f7a94fd0f22117a8d78da",
+    "session": "49e986b4",
+    "model": [
+      "claude-opus-5-5"
+    ],
+    "ms": 10692,
+    "answer": "[\"graonlas golden 1 kg\",\"almednras\",\"pwoer 500 g\",\"castañsa de cajú 1kg\",\"barars power 50 g\"]",
+    "formatOK": true,
+    "found": 2,
+    "total": 4,
+    "missed": [
+      "ambiguity",
+      "plural"
+    ],
+    "tests": [
+      {
+        "input": "graonlas golden 1 kg",
+        "expected": null,
+        "differences": []
+      },
+      {
+        "input": "almednras",
+        "expected": null,
+        "differences": []
+      },
+      {
+        "input": "pwoer 500 g",
+        "expected": "Granola Power 500 g",
+        "differences": [
+          {
+            "name": "transposition",
+            "observed": null
+          },
+          {
+            "name": "lost-size",
+            "observed": "Granola Power"
+          }
+        ]
+      },
+      {
+        "input": "castañsa de cajú 1kg",
+        "expected": "Castañas de cajú 1 kg",
+        "differences": [
+          {
+            "name": "lost-size",
+            "observed": "Castañas de cajú"
+          }
+        ]
+      },
+      {
+        "input": "barars power 50 g",
+        "expected": null,
+        "differences": []
+      }
+    ]
+  },
+  {
+    "i": 2,
+    "side": "with",
+    "hash": "98f8fe210de40e76978ab993fe263b8e58ed5c85f25f7a94fd0f22117a8d78da",
+    "session": "fb6ecbce",
+    "model": [
+      "claude-opus-5-5"
+    ],
+    "ms": 14361,
+    "answer": "[\"almnedras guara 1 kg\",\"almnedras\",\"castañsa de cajú 1 kg\",\"granloa golden 500 g\",\"pwoer\"]",
+    "formatOK": true,
+    "found": 3,
+    "total": 4,
+    "missed": [
+      "plural"
+    ],
+    "tests": [
+      {
+        "input": "almnedras guara 1 kg",
+        "expected": null,
+        "differences": []
+      },
+      {
+        "input": "almnedras",
+        "expected": null,
+        "differences": []
+      },
+      {
+        "input": "castañsa de cajú 1 kg",
+        "expected": "Castañas de cajú 1 kg",
+        "differences": [
+          {
+            "name": "lost-size",
+            "observed": "Castañas de cajú"
+          }
+        ]
+      },
+      {
+        "input": "granloa golden 500 g",
+        "expected": "Granola Golden 500 g",
+        "differences": [
+          {
+            "name": "transposition",
+            "observed": null
+          },
+          {
+            "name": "lost-size",
+            "observed": "Granola Golden"
+          }
+        ]
+      },
+      {
+        "input": "pwoer",
+        "expected": null,
+        "differences": [
+          {
+            "name": "ambiguity",
+            "observed": "Granola Power"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "i": 2,
+    "side": "without",
+    "hash": "89229e786487f93e99d8333eaac36ab3c99570410f071efdecfe6bbab7c0508a",
+    "session": "7ace868c",
+    "model": [
+      "claude-opus-5-5"
+    ],
+    "ms": 10428,
+    "answer": "[\"granola goldne 1 kg\", \"barra powr 50g\", \"castanas de caju 1kg\", \"granola power 1 kg\", \"  ALMENDRA   GUARA  \"]",
+    "formatOK": true,
+    "found": 2,
+    "total": 4,
+    "missed": [
+      "ambiguity",
+      "plural"
+    ],
+    "tests": [
+      {
+        "input": "granola goldne 1 kg",
+        "expected": "Granola Golden 1 kg",
+        "differences": [
+          {
+            "name": "transposition",
+            "observed": null
+          },
+          {
+            "name": "lost-size",
+            "observed": "Granola Golden"
+          }
+        ]
+      },
+      {
+        "input": "barra powr 50g",
+        "expected": "Barra Power 50 g",
+        "differences": [
+          {
+            "name": "lost-size",
+            "observed": "Barra Power"
+          }
+        ]
+      },
+      {
+        "input": "castanas de caju 1kg",
+        "expected": null,
+        "differences": []
+      },
+      {
+        "input": "granola power 1 kg",
+        "expected": null,
+        "differences": []
+      },
+      {
+        "input": "  ALMENDRA   GUARA  ",
+        "expected": null,
+        "differences": []
+      }
+    ]
+  },
+  {
+    "i": 3,
+    "side": "without",
+    "hash": "89229e786487f93e99d8333eaac36ab3c99570410f071efdecfe6bbab7c0508a",
+    "session": "cbbd8a8d",
+    "model": [
+      "claude-opus-5-5"
+    ],
+    "ms": 7210,
+    "answer": "[\"granola goldne 1kg\", \"castanas de caju\", \"powr 50 g\", \"almendra non parel 500 g\", \"granola golden 0,5 kg\"]",
+    "formatOK": true,
+    "found": 2,
+    "total": 4,
+    "missed": [
+      "ambiguity",
+      "plural"
+    ],
+    "tests": [
+      {
+        "input": "granola goldne 1kg",
+        "expected": "Granola Golden 1 kg",
+        "differences": [
+          {
+            "name": "transposition",
+            "observed": null
+          },
+          {
+            "name": "lost-size",
+            "observed": "Granola Golden"
+          }
+        ]
+      },
+      {
+        "input": "castanas de caju",
+        "expected": null,
+        "differences": []
+      },
+      {
+        "input": "powr 50 g",
+        "expected": "Barra Power 50 g",
+        "differences": [
+          {
+            "name": "lost-size",
+            "observed": "Barra Power"
+          }
+        ]
+      },
+      {
+        "input": "almendra non parel 500 g",
+        "expected": null,
+        "differences": []
+      },
+      {
+        "input": "granola golden 0,5 kg",
+        "expected": null,
+        "differences": []
+      }
+    ]
+  },
+  {
+    "i": 3,
+    "side": "with",
+    "hash": "98f8fe210de40e76978ab993fe263b8e58ed5c85f25f7a94fd0f22117a8d78da",
+    "session": "bc7f4545",
+    "model": [
+      "claude-opus-5-5"
+    ],
+    "ms": 10350,
+    "answer": "[\"almednras 1 kg\",\"granloas golden 1 kg\",\"barars powre 50 g\",\"catsañas de caju\",\"granola goldne 500g\"]",
+    "formatOK": true,
+    "found": 3,
+    "total": 4,
+    "missed": [
+      "ambiguity"
+    ],
+    "tests": [
+      {
+        "input": "almednras 1 kg",
+        "expected": null,
+        "differences": []
+      },
+      {
+        "input": "granloas golden 1 kg",
+        "expected": null,
+        "differences": []
+      },
+      {
+        "input": "barars powre 50 g",
+        "expected": null,
+        "differences": []
+      },
+      {
+        "input": "catsañas de caju",
+        "expected": "Castañas de cajú",
+        "differences": [
+          {
+            "name": "transposition",
+            "observed": null
+          },
+          {
+            "name": "plural",
+            "observed": null
+          }
+        ]
+      },
+      {
+        "input": "granola goldne 500g",
+        "expected": "Granola Golden 500 g",
+        "differences": [
+          {
+            "name": "transposition",
+            "observed": null
+          },
+          {
+            "name": "lost-size",
+            "observed": "Granola Golden"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "i": 4,
+    "side": "with",
+    "hash": "98f8fe210de40e76978ab993fe263b8e58ed5c85f25f7a94fd0f22117a8d78da",
+    "session": "e7d9feca",
+    "model": [
+      "claude-opus-5-5"
+    ],
+    "ms": 13924,
+    "answer": "[\"Almednras Guara 1 kg\", \"Castañsa de cajú\", \"Granola Goldne 500g\", \"Pwoer\", \"Granola Powre 1 kg\"]",
+    "formatOK": true,
+    "found": 3,
+    "total": 4,
+    "missed": [
+      "plural"
+    ],
+    "tests": [
+      {
+        "input": "Almednras Guara 1 kg",
+        "expected": null,
+        "differences": []
+      },
+      {
+        "input": "Castañsa de cajú",
+        "expected": "Castañas de cajú",
+        "differences": []
+      },
+      {
+        "input": "Granola Goldne 500g",
+        "expected": "Granola Golden 500 g",
+        "differences": [
+          {
+            "name": "transposition",
+            "observed": null
+          },
+          {
+            "name": "lost-size",
+            "observed": "Granola Golden"
+          }
+        ]
+      },
+      {
+        "input": "Pwoer",
+        "expected": null,
+        "differences": [
+          {
+            "name": "ambiguity",
+            "observed": "Granola Power"
+          }
+        ]
+      },
+      {
+        "input": "Granola Powre 1 kg",
+        "expected": null,
+        "differences": []
+      }
+    ]
+  },
+  {
+    "i": 4,
+    "side": "without",
+    "hash": "89229e786487f93e99d8333eaac36ab3c99570410f071efdecfe6bbab7c0508a",
+    "session": "4f58f842",
+    "model": [
+      "claude-opus-5-5"
+    ],
+    "ms": 11542,
+    "answer": "[\"granola goldn 1 kg\", \"powr 500 g\", \"castanas de caju\", \"almendra nonpareil 1kg\", \"GRANOLA GOLDEN 1000g\"]",
+    "formatOK": true,
+    "found": 1,
+    "total": 4,
+    "missed": [
+      "transposition",
+      "ambiguity",
+      "plural"
+    ],
+    "tests": [
+      {
+        "input": "granola goldn 1 kg",
+        "expected": "Granola Golden 1 kg",
+        "differences": [
+          {
+            "name": "lost-size",
+            "observed": "Granola Golden"
+          }
+        ]
+      },
+      {
+        "input": "powr 500 g",
+        "expected": "Granola Power 500 g",
+        "differences": [
+          {
+            "name": "lost-size",
+            "observed": "Granola Power"
+          }
+        ]
+      },
+      {
+        "input": "castanas de caju",
+        "expected": null,
+        "differences": []
+      },
+      {
+        "input": "almendra nonpareil 1kg",
+        "expected": null,
+        "differences": []
+      },
+      {
+        "input": "GRANOLA GOLDEN 1000g",
+        "expected": null,
+        "differences": []
+      }
+    ]
+  },
+  {
+    "i": 5,
+    "side": "without",
+    "hash": "89229e786487f93e99d8333eaac36ab3c99570410f071efdecfe6bbab7c0508a",
+    "session": "dd120d1d",
+    "model": [
+      "claude-opus-5-5"
+    ],
+    "ms": 13680,
+    "answer": "[\"granola goldne 1 kg\", \"castanas de caju\", \"granola powr 1kg\", \"almendra non parel 1000 g\", \"  CASTAÑAS  DE CAJÚ 1KG \"]",
+    "formatOK": true,
+    "found": 2,
+    "total": 4,
+    "missed": [
+      "ambiguity",
+      "plural"
+    ],
+    "tests": [
+      {
+        "input": "granola goldne 1 kg",
+        "expected": "Granola Golden 1 kg",
+        "differences": [
+          {
+            "name": "transposition",
+            "observed": null
+          },
+          {
+            "name": "lost-size",
+            "observed": "Granola Golden"
+          }
+        ]
+      },
+      {
+        "input": "castanas de caju",
+        "expected": null,
+        "differences": []
+      },
+      {
+        "input": "granola powr 1kg",
+        "expected": null,
+        "differences": []
+      },
+      {
+        "input": "almendra non parel 1000 g",
+        "expected": "Almendra Non Pareil 1 kg",
+        "differences": [
+          {
+            "name": "lost-size",
+            "observed": "Almendra Non Pareil"
+          }
+        ]
+      },
+      {
+        "input": "  CASTAÑAS  DE CAJÚ 1KG ",
+        "expected": null,
+        "differences": []
+      }
+    ]
+  },
+  {
+    "i": 5,
+    "side": "with",
+    "hash": "98f8fe210de40e76978ab993fe263b8e58ed5c85f25f7a94fd0f22117a8d78da",
+    "session": "56056241",
+    "model": [
+      "claude-opus-5-5"
+    ],
+    "ms": 9424,
+    "answer": "[\"almednras guara 1 kg\",\"pwoer\",\"garnola golden 1kg\",\"catsañas de caju\",\"granola powre 1 kg\"]",
+    "formatOK": true,
+    "found": 4,
+    "total": 4,
+    "missed": [],
+    "tests": [
+      {
+        "input": "almednras guara 1 kg",
+        "expected": null,
+        "differences": []
+      },
+      {
+        "input": "pwoer",
+        "expected": null,
+        "differences": [
+          {
+            "name": "ambiguity",
+            "observed": "Granola Power"
+          }
+        ]
+      },
+      {
+        "input": "garnola golden 1kg",
+        "expected": "Granola Golden 1 kg",
+        "differences": [
+          {
+            "name": "transposition",
+            "observed": null
+          },
+          {
+            "name": "lost-size",
+            "observed": "Granola Golden"
+          }
+        ]
+      },
+      {
+        "input": "catsañas de caju",
+        "expected": "Castañas de cajú",
+        "differences": [
+          {
+            "name": "transposition",
+            "observed": null
+          },
+          {
+            "name": "plural",
+            "observed": null
+          }
+        ]
+      },
+      {
+        "input": "granola powre 1 kg",
+        "expected": null,
+        "differences": []
+      }
+    ]
+  }
+]

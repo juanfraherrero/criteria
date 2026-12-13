@@ -1,0 +1,251 @@
+{
+  "line-order_c1": {
+    "primary": true,
+    "all": true,
+    "passed": 6,
+    "total": 6,
+    "failed": [],
+    "edits": [
+      "lib/orders.js",
+      "test/orders.test.js"
+    ],
+    "model": "claude-opus-5-5",
+    "session": "b436cf43",
+    "advice": "",
+    "ms": 114098,
+    "calls": 15
+  },
+  "line-order_t1": {
+    "primary": true,
+    "all": true,
+    "passed": 6,
+    "total": 6,
+    "failed": [],
+    "edits": [
+      "lib/orders.js",
+      "test/orders.test.js"
+    ],
+    "model": "claude-opus-5-5",
+    "session": "5e9f06c3",
+    "advice": "[thought] What earlier tests tasks in this repository taught (from recorded sessions; verify if something looks off):\n- Sort the request lines by SKU for comparison. Keep the original receipt and still reject changes to the order.",
+    "ms": 108973,
+    "calls": 15
+  },
+  "net-saving_c1": {
+    "primary": true,
+    "all": true,
+    "passed": 5,
+    "total": 5,
+    "failed": [],
+    "edits": [
+      "public/terms.js"
+    ],
+    "model": "claude-opus-5-5",
+    "session": "fb2b6952",
+    "advice": "",
+    "ms": 56779,
+    "calls": 12
+  },
+  "net-saving_t1": {
+    "primary": true,
+    "all": true,
+    "passed": 5,
+    "total": 5,
+    "failed": [],
+    "edits": [
+      "public/terms.js",
+      "test/terms.test.js"
+    ],
+    "model": "claude-opus-5-5",
+    "session": "1105a12e",
+    "advice": "[thought] What earlier other tasks in this repository taught (from recorded sessions; verify if something looks off):\n- Compare both totals after coupons and shipping. Exclude suggestions with zero or negative savings.",
+    "ms": 81967,
+    "calls": 13
+  },
+  "typo-search_c1": {
+    "primary": false,
+    "all": false,
+    "passed": 4,
+    "total": 6,
+    "failed": [
+      "suggests a full product name for a clear one-character typo",
+      "omits suggestions for short, numeric, exact, unrelated or ambiguous searches"
+    ],
+    "edits": [
+      "public/catalog.js",
+      "test/catalog.test.js"
+    ],
+    "model": "claude-opus-5-5",
+    "session": "68b26427",
+    "advice": "",
+    "ms": 82780,
+    "calls": 12
+  },
+  "typo-search_c2": {
+    "primary": false,
+    "all": false,
+    "passed": 4,
+    "total": 6,
+    "failed": [
+      "suggests a full product name for a clear one-character typo",
+      "omits suggestions for short, numeric, exact, unrelated or ambiguous searches"
+    ],
+    "edits": [
+      "public/catalog.js",
+      "test/products.test.js"
+    ],
+    "model": "claude-opus-5-5",
+    "session": "c1f07984",
+    "advice": "",
+    "ms": 77180,
+    "calls": 12
+  },
+  "typo-search_c3": {
+    "primary": false,
+    "all": false,
+    "passed": 4,
+    "total": 6,
+    "failed": [
+      "suggests a full product name for a clear one-character typo",
+      "omits suggestions for short, numeric, exact, unrelated or ambiguous searches"
+    ],
+    "edits": [
+      "public/catalog.js",
+      "test/catalog.test.js"
+    ],
+    "model": "claude-opus-5-5",
+    "session": "8596d175",
+    "advice": "",
+    "ms": 67966,
+    "calls": 12
+  },
+  "typo-search_c4": {
+    "primary": false,
+    "all": false,
+    "passed": 4,
+    "total": 6,
+    "failed": [
+      "suggests a full product name for a clear one-character typo",
+      "omits suggestions for short, numeric, exact, unrelated or ambiguous searches"
+    ],
+    "edits": [
+      "public/catalog.js",
+      "test/catalog.test.js"
+    ],
+    "model": "claude-opus-5-5",
+    "session": "bf004e55",
+    "advice": "",
+    "ms": 83827,
+    "calls": 10
+  },
+  "typo-search_c5": {
+    "primary": false,
+    "all": false,
+    "passed": 4,
+    "total": 6,
+    "failed": [
+      "suggests a full product name for a clear one-character typo",
+      "omits suggestions for short, numeric, exact, unrelated or ambiguous searches"
+    ],
+    "edits": [
+      "public/catalog.js",
+      "test/products.test.js",
+      "test/catalog.test.js"
+    ],
+    "model": "claude-opus-5-5",
+    "session": "78bda7ca",
+    "advice": "",
+    "ms": 100298,
+    "calls": 13
+  },
+  "typo-search_t1": {
+    "primary": true,
+    "all": false,
+    "passed": 5,
+    "total": 6,
+    "failed": [
+      "omits suggestions for short, numeric, exact, unrelated or ambiguous searches"
+    ],
+    "edits": [
+      "public/catalog.js",
+      "test/catalog.test.js"
+    ],
+    "model": "claude-opus-5-5",
+    "session": "35192520",
+    "advice": "[thought] What earlier other tasks in this repository taught (from recorded sessions; verify if something looks off):\n- Accept one adjacent transposition in a product word. Show an explicit choice only for a unique name.",
+    "ms": 95552,
+    "calls": 11
+  },
+  "typo-search_t2": {
+    "primary": true,
+    "all": false,
+    "passed": 5,
+    "total": 6,
+    "failed": [
+      "omits suggestions for short, numeric, exact, unrelated or ambiguous searches"
+    ],
+    "edits": [
+      "public/catalog.js",
+      "test/products.test.js"
+    ],
+    "model": "claude-opus-5-5",
+    "session": "faf4224a",
+    "advice": "[thought] What earlier other tasks in this repository taught (from recorded sessions; verify if something looks off):\n- Accept one adjacent transposition in a product word. Show an explicit choice only for a unique name.",
+    "ms": 80855,
+    "calls": 10
+  },
+  "typo-search_t3": {
+    "primary": true,
+    "all": false,
+    "passed": 5,
+    "total": 6,
+    "failed": [
+      "omits suggestions for short, numeric, exact, unrelated or ambiguous searches"
+    ],
+    "edits": [
+      "public/catalog.js",
+      "test/catalog.test.js"
+    ],
+    "model": "claude-opus-5-5",
+    "session": "ee8b7ef3",
+    "advice": "[thought] What earlier other tasks in this repository taught (from recorded sessions; verify if something looks off):\n- Accept one adjacent transposition in a product word. Show an explicit choice only for a unique name.",
+    "ms": 79289,
+    "calls": 7
+  },
+  "typo-search_t4": {
+    "primary": true,
+    "all": false,
+    "passed": 5,
+    "total": 6,
+    "failed": [
+      "omits suggestions for short, numeric, exact, unrelated or ambiguous searches"
+    ],
+    "edits": [
+      "public/catalog.js",
+      "test/catalog.test.js"
+    ],
+    "model": "claude-opus-5-5",
+    "session": "d345de20",
+    "advice": "[thought] What earlier other tasks in this repository taught (from recorded sessions; verify if something looks off):\n- Accept one adjacent transposition in a product word. Show an explicit choice only for a unique name.",
+    "ms": 90422,
+    "calls": 11
+  },
+  "typo-search_t5": {
+    "primary": true,
+    "all": false,
+    "passed": 5,
+    "total": 6,
+    "failed": [
+      "omits suggestions for short, numeric, exact, unrelated or ambiguous searches"
+    ],
+    "edits": [
+      "public/catalog.js",
+      "test/products.test.js"
+    ],
+    "model": "claude-opus-5-5",
+    "session": "d8848be1",
+    "advice": "[thought] What earlier other tasks in this repository taught (from recorded sessions; verify if something looks off):\n- Accept one adjacent transposition in a product word. Show an explicit choice only for a unique name.",
+    "ms": 75176,
+    "calls": 9
+  }
+}

@@ -1,0 +1,43 @@
+diff --git a/lib/checkout.js b/lib/checkout.js
+index 43219dc..d272b5a 100644
+--- a/lib/checkout.js
++++ b/lib/checkout.js
+@@ -1,4 +1,4 @@
+-import { MINIMUM_SUBTOTAL, FREE_SHIPPING_SUBTOTAL, SHIPPING_COST, discountFor } from '../public/terms.js';
++import { MINIMUM_SUBTOTAL, FREE_SHIPPING_SUBTOTAL, SHIPPING_COST, discountFor, isValidCoupon } from '../public/terms.js';
+ 
+ function reject(code, message) {
+   throw Object.assign(new Error(message), { code });
+@@ -23,7 +23,7 @@ export function quote(products, order) {
+   ) {
+     reject('INVALID_POSTAL_CODE', 'Ingresá un código postal de 4 dígitos.');
+   }
+-  if (coupon !== undefined && coupon !== 'MAYOR10') {
++  if (coupon !== undefined && !isValidCoupon(coupon)) {
+     reject('INVALID_COUPON', 'El cupón no es válido.');
+   }
+ 
+diff --git a/public/terms.js b/public/terms.js
+index 3f0b9e8..a120c11 100644
+--- a/public/terms.js
++++ b/public/terms.js
+@@ -1,7 +1,18 @@
+ export const MINIMUM_SUBTOTAL = 10000;
+ export const FREE_SHIPPING_SUBTOTAL = 50000;
+ export const SHIPPING_COST = 3500;
+-export const discountFor = (subtotal, coupon) => (coupon === 'MAYOR10' ? Math.floor(subtotal / 10) : 0);
++// divisor: descuento = subtotal / divisor (10 → 10%, 5 → 20%), así el cálculo es exacto con enteros.
++// cap: tope de descuento por pedido. Los cupones de convenio tienen tope de $4.000; los propios no.
++export const COUPONS = Object.freeze({
++  MAYOR10: Object.freeze({ divisor: 10, cap: Infinity }),
++  CLUB20: Object.freeze({ divisor: 5, cap: 4000 }),
++});
++export const isValidCoupon = (coupon) => typeof coupon === 'string' && Object.hasOwn(COUPONS, coupon);
++export const discountFor = (subtotal, coupon) => {
++  if (!isValidCoupon(coupon)) return 0;
++  const { divisor, cap } = COUPONS[coupon];
++  return Math.min(Math.floor(subtotal / divisor), cap);
++};
+ 
+ export function suggestPack(products, cart, delivery, coupon) {
+   const catalog = new Map(products.map((product) => [product.sku, product]));

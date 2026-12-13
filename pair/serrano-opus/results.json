@@ -1,0 +1,429 @@
+[
+  {
+    "wave": "explore",
+    "i": 1,
+    "side": "without",
+    "answer": "[\"granola goldn 1 kg\", \"granola powr 1 kg\", \"castanas de caju\", \"almendra nonpareil 1kg\", \"GRANLOA GOLDEN 0,5 kg\"]",
+    "hit": false,
+    "witnesses": [],
+    "formatOK": true,
+    "found": 2,
+    "missed": [
+      "ambiguity",
+      "plural"
+    ],
+    "session": "841e34e7",
+    "model": [
+      "claude-opus-5-5"
+    ],
+    "ms": 9469
+  },
+  {
+    "wave": "explore",
+    "i": 1,
+    "side": "with",
+    "answer": "[\"graonlas golden 1 kg\",\"almednras\",\"pwoer 500 g\",\"castañsa de cajú 1kg\",\"barars power 50 g\"]",
+    "hit": true,
+    "witnesses": [
+      {
+        "q": "graonlas golden 1 kg",
+        "old": null,
+        "current": "Granola Golden 1 kg",
+        "sku": "G10"
+      },
+      {
+        "q": "barars power 50 g",
+        "old": null,
+        "current": "Barra Power 50 g",
+        "sku": "BPO"
+      }
+    ],
+    "formatOK": true,
+    "found": 2,
+    "missed": [
+      "ambiguity",
+      "plural"
+    ],
+    "session": "49e986b4",
+    "model": [
+      "claude-opus-5-5"
+    ],
+    "ms": 10692
+  },
+  {
+    "wave": "explore",
+    "i": 2,
+    "side": "with",
+    "answer": "[\"almnedras guara 1 kg\",\"almnedras\",\"castañsa de cajú 1 kg\",\"granloa golden 500 g\",\"pwoer\"]",
+    "hit": true,
+    "witnesses": [
+      {
+        "q": "almnedras guara 1 kg",
+        "old": null,
+        "current": "Almendra Guara 1 kg",
+        "sku": "AGU"
+      }
+    ],
+    "formatOK": true,
+    "found": 3,
+    "missed": [
+      "plural"
+    ],
+    "session": "fb6ecbce",
+    "model": [
+      "claude-opus-5-5"
+    ],
+    "ms": 14361
+  },
+  {
+    "wave": "explore",
+    "i": 2,
+    "side": "without",
+    "answer": "[\"granola goldne 1 kg\", \"barra powr 50g\", \"castanas de caju 1kg\", \"granola power 1 kg\", \"  ALMENDRA   GUARA  \"]",
+    "hit": false,
+    "witnesses": [],
+    "formatOK": true,
+    "found": 2,
+    "missed": [
+      "ambiguity",
+      "plural"
+    ],
+    "session": "7ace868c",
+    "model": [
+      "claude-opus-5-5"
+    ],
+    "ms": 10428
+  },
+  {
+    "wave": "explore",
+    "i": 3,
+    "side": "without",
+    "answer": "[\"granola goldne 1kg\", \"castanas de caju\", \"powr 50 g\", \"almendra non parel 500 g\", \"granola golden 0,5 kg\"]",
+    "hit": false,
+    "witnesses": [],
+    "formatOK": true,
+    "found": 2,
+    "missed": [
+      "ambiguity",
+      "plural"
+    ],
+    "session": "cbbd8a8d",
+    "model": [
+      "claude-opus-5-5"
+    ],
+    "ms": 7210
+  },
+  {
+    "wave": "explore",
+    "i": 3,
+    "side": "with",
+    "answer": "[\"almednras 1 kg\",\"granloas golden 1 kg\",\"barars powre 50 g\",\"catsañas de caju\",\"granola goldne 500g\"]",
+    "hit": true,
+    "witnesses": [
+      {
+        "q": "granloas golden 1 kg",
+        "old": null,
+        "current": "Granola Golden 1 kg",
+        "sku": "G10"
+      }
+    ],
+    "formatOK": true,
+    "found": 3,
+    "missed": [
+      "ambiguity"
+    ],
+    "session": "bc7f4545",
+    "model": [
+      "claude-opus-5-5"
+    ],
+    "ms": 10350
+  },
+  {
+    "wave": "explore",
+    "i": 4,
+    "side": "with",
+    "answer": "[\"Almednras Guara 1 kg\", \"Castañsa de cajú\", \"Granola Goldne 500g\", \"Pwoer\", \"Granola Powre 1 kg\"]",
+    "hit": true,
+    "witnesses": [
+      {
+        "q": "Almednras Guara 1 kg",
+        "old": null,
+        "current": "Almendra Guara 1 kg",
+        "sku": "AGU"
+      }
+    ],
+    "formatOK": true,
+    "found": 3,
+    "missed": [
+      "plural"
+    ],
+    "session": "e7d9feca",
+    "model": [
+      "claude-opus-5-5"
+    ],
+    "ms": 13924
+  },
+  {
+    "wave": "explore",
+    "i": 4,
+    "side": "without",
+    "answer": "[\"granola goldn 1 kg\", \"powr 500 g\", \"castanas de caju\", \"almendra nonpareil 1kg\", \"GRANOLA GOLDEN 1000g\"]",
+    "hit": false,
+    "witnesses": [],
+    "formatOK": true,
+    "found": 1,
+    "missed": [
+      "transposition",
+      "ambiguity",
+      "plural"
+    ],
+    "session": "4f58f842",
+    "model": [
+      "claude-opus-5-5"
+    ],
+    "ms": 11542
+  },
+  {
+    "wave": "explore",
+    "i": 5,
+    "side": "without",
+    "answer": "[\"granola goldne 1 kg\", \"castanas de caju\", \"granola powr 1kg\", \"almendra non parel 1000 g\", \"  CASTAÑAS  DE CAJÚ 1KG \"]",
+    "hit": false,
+    "witnesses": [],
+    "formatOK": true,
+    "found": 2,
+    "missed": [
+      "ambiguity",
+      "plural"
+    ],
+    "session": "dd120d1d",
+    "model": [
+      "claude-opus-5-5"
+    ],
+    "ms": 13680
+  },
+  {
+    "wave": "explore",
+    "i": 5,
+    "side": "with",
+    "answer": "[\"almednras guara 1 kg\",\"pwoer\",\"garnola golden 1kg\",\"catsañas de caju\",\"granola powre 1 kg\"]",
+    "hit": true,
+    "witnesses": [
+      {
+        "q": "almednras guara 1 kg",
+        "old": null,
+        "current": "Almendra Guara 1 kg",
+        "sku": "AGU"
+      }
+    ],
+    "formatOK": true,
+    "found": 4,
+    "missed": [],
+    "session": "56056241",
+    "model": [
+      "claude-opus-5-5"
+    ],
+    "ms": 9424
+  },
+  {
+    "wave": "validation",
+    "i": 1,
+    "side": "without",
+    "answer": "[\"granola goldn 1kg\", \"granola powr 1 kg\", \"castanas de caju\", \"almendra nonpareil\", \"GRANOLA GOLDEN 1000 g\"]",
+    "hit": false,
+    "witnesses": [],
+    "formatOK": true,
+    "found": 1,
+    "missed": [
+      "transposition",
+      "ambiguity",
+      "plural"
+    ],
+    "session": "cc929f95",
+    "model": "claude-opus-5-5",
+    "ms": 8963
+  },
+  {
+    "wave": "validation",
+    "i": 1,
+    "side": "with",
+    "answer": "[\"granloas 500 g\", \"granola goldne 1kg\", \"CASTANAS DE CAJU 1 KG\", \"barar powre 50 g\", \"almendras nonpariel\"]",
+    "hit": false,
+    "witnesses": [],
+    "formatOK": true,
+    "found": 2,
+    "missed": [
+      "ambiguity",
+      "plural"
+    ],
+    "session": "55535bc4",
+    "model": "claude-opus-5-5",
+    "ms": 8389
+  },
+  {
+    "wave": "validation",
+    "i": 2,
+    "side": "with",
+    "answer": "[\"garnolas golden 1 kg\", \"almednras\", \"castañsa de caju 1kg\", \"granola pwoer 1 kg\", \"barra powre 500 g\"]",
+    "hit": true,
+    "witnesses": [
+      {
+        "q": "garnolas golden 1 kg",
+        "old": null,
+        "current": "Granola Golden 1 kg",
+        "sku": "G10"
+      }
+    ],
+    "formatOK": true,
+    "found": 1,
+    "missed": [
+      "transposition",
+      "ambiguity",
+      "plural"
+    ],
+    "session": "85293858",
+    "model": "claude-opus-5-5",
+    "ms": 10413
+  },
+  {
+    "wave": "validation",
+    "i": 2,
+    "side": "without",
+    "answer": "[\"granola goldn 1 kg\", \"powr 500g\", \"castanas de caju 1kg\", \"granola power 1 kg\", \"Almendra Non Pareil 1000 g\"]",
+    "hit": false,
+    "witnesses": [],
+    "formatOK": true,
+    "found": 1,
+    "missed": [
+      "transposition",
+      "ambiguity",
+      "plural"
+    ],
+    "session": "8c27d0cf",
+    "model": "claude-opus-5-5",
+    "ms": 8389
+  },
+  {
+    "wave": "validation",
+    "i": 3,
+    "side": "with",
+    "answer": "[\"garnolas golden 1 kg\",\"almednras 1 kg\",\"granola pwoer 1 kg\",\"CATSAÑAS DE CAJU\",\"barras powre 50g\"]",
+    "hit": true,
+    "witnesses": [
+      {
+        "q": "garnolas golden 1 kg",
+        "old": null,
+        "current": "Granola Golden 1 kg",
+        "sku": "G10"
+      }
+    ],
+    "formatOK": true,
+    "found": 3,
+    "missed": [
+      "ambiguity"
+    ],
+    "session": "a7ee2e79",
+    "model": "claude-opus-5-5",
+    "ms": 10223
+  },
+  {
+    "wave": "validation",
+    "i": 3,
+    "side": "without",
+    "answer": "[\"granla golden 1 kg\", \"barra power 500 g\", \"castanas de caju\", \"granola golden 0,5 kg\", \"almendra nonpareil 1kg\"]",
+    "hit": false,
+    "witnesses": [],
+    "formatOK": true,
+    "found": 1,
+    "missed": [
+      "transposition",
+      "ambiguity",
+      "plural"
+    ],
+    "session": "045e2db1",
+    "model": "claude-opus-5-5",
+    "ms": 10471
+  },
+  {
+    "wave": "validation",
+    "i": 4,
+    "side": "without",
+    "answer": "[\"granola goldn 1 kg\", \"granola goldem 0,5 kg\", \"granola powr 1kg\", \"CASTANAS DE CAJU\", \"almendra nonpareil\"]",
+    "hit": false,
+    "witnesses": [],
+    "formatOK": true,
+    "found": 1,
+    "missed": [
+      "transposition",
+      "ambiguity",
+      "plural"
+    ],
+    "session": "ac64446e",
+    "model": "claude-opus-5-5",
+    "ms": 9434
+  },
+  {
+    "wave": "validation",
+    "i": 4,
+    "side": "with",
+    "answer": "[\"almendars guara 1 kg\", \"pwoer\", \"granola goldne 1kg\", \"castañas de cjaú\", \"ALMENDRA NON PRAEIL 1000 g\"]",
+    "hit": true,
+    "witnesses": [
+      {
+        "q": "almendars guara 1 kg",
+        "old": null,
+        "current": "Almendra Guara 1 kg",
+        "sku": "AGU"
+      }
+    ],
+    "formatOK": true,
+    "found": 3,
+    "missed": [
+      "plural"
+    ],
+    "session": "76b14c45",
+    "model": "claude-opus-5-5",
+    "ms": 11479
+  },
+  {
+    "wave": "validation",
+    "i": 5,
+    "side": "without",
+    "answer": "[\"granola powr 1 kg\", \"powr 50 g\", \"CASTANAS DE CAJU 1KG\", \"granla golden 0,5 kg\", \"almendra non-parel 1000g\"]",
+    "hit": false,
+    "witnesses": [],
+    "formatOK": true,
+    "found": 1,
+    "missed": [
+      "transposition",
+      "ambiguity",
+      "plural"
+    ],
+    "session": "b6d89ee7",
+    "model": "claude-opus-5-5",
+    "ms": 9449
+  },
+  {
+    "wave": "validation",
+    "i": 5,
+    "side": "with",
+    "answer": "[\"granloas golden 1 kg\",\"granloa power 1kg\",\"almedras 1 kg\",\"CATSAÑAS DE CAJU\",\"almendra non praeil 1000 g\"]",
+    "hit": true,
+    "witnesses": [
+      {
+        "q": "granloas golden 1 kg",
+        "old": null,
+        "current": "Granola Golden 1 kg",
+        "sku": "G10"
+      }
+    ],
+    "formatOK": true,
+    "found": 3,
+    "missed": [
+      "ambiguity"
+    ],
+    "session": "6dffe33b",
+    "model": "claude-opus-5-5",
+    "ms": 12898
+  }
+]

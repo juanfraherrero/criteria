@@ -1,0 +1,127 @@
+--- a/public/catalog.js
++++ b/public/catalog.js
+@@ -15,6 +15,51 @@
+       .replace(/\b(\d+)\s*(kg|g)\b/g, '$1$2')
+       .match(/[\p{L}\p{N}]+/gu) ?? []
+   );
++}
++
++// True when `b` differs from `a` by exactly one inserted, deleted or replaced character.
++function isOneEdit(a, b) {
++  const s = Array.from(a);
++  const t = Array.from(b);
++  if (a === b || Math.abs(s.length - t.length) > 1) return false;
++
++  let i = 0;
++  while (i < s.length && i < t.length && s[i] === t[i]) i++;
++  if (s.length === t.length) return s.slice(i + 1).join('') === t.slice(i + 1).join('');
++
++  const [longer, shorter] = s.length > t.length ? [s, t] : [t, s];
++  return longer.slice(i + 1).join('') === shorter.slice(i).join('');
++}
++
++// Suggests the full product name for a query with a single one-character typo,
++// or null when the search already has results or the correction is not clear.
++export function suggestSearch(products, query) {
++  if (typeof query !== 'string') return null;
++  const words = searchWords(normalizeSearch(query).trim());
++  if (!words.length || selectProducts(products, { query }).length) return null;
++
++  const nameTerms = new Map(products.map((product) => [product, searchWords(normalizeSearch(product.name))]));
++  const candidates = new Set([...nameTerms.values()].flat());
++  const knownTerms = products.flatMap((product) =>
++    searchWords(normalizeSearch(`${product.name} ${product.category}`)),
++  );
++  const suggestions = new Set();
++
++  words.forEach((word, index) => {
++    // Only correct purely alphabetic words of four or more letters that match nothing as typed.
++    if (!/^\p{L}+$/u.test(word) || Array.from(word).length < 4) return;
++    if (knownTerms.some((term) => term.includes(word))) return;
++
++    for (const term of candidates) {
++      if (!isOneEdit(word, term)) continue;
++      const corrected = words.with(index, term).join(' ');
++      for (const product of selectProducts(products, { query: corrected })) {
++        if (nameTerms.get(product).includes(term)) suggestions.add(product.name);
++      }
++    }
++  });
++
++  return suggestions.size === 1 ? [...suggestions][0] : null;
+ }
+ 
+ export function pricePerKg(product) {
+--- a/test/products.test.js
++++ b/test/products.test.js
+@@ -1,7 +1,7 @@
+ import assert from 'node:assert/strict';
+ import test from 'node:test';
+ import { products } from '../lib/products.js';
+-import { selectProducts, pricePerKg } from '../public/catalog.js';
++import { selectProducts, pricePerKg, suggestSearch } from '../public/catalog.js';
+ 
+ test('demo products have unique SKUs, positive prices, stock counts, and source links', () => {
+   assert.equal(new Set(products.map(({ sku }) => sku)).size, products.length);
+@@ -107,6 +107,38 @@
+   }
+ });
+ 
++test('suggests the full product name for a one-character typo', () => {
++  const cases = [
++    ['pistacio', 'Pistacho natural pelado'],
++    ['pistaco', 'Pistacho natural pelado'],
++    ['pistachio', 'Pistacho natural pelado'],
++    ['datles', 'Dátiles'],
++    ['granola goldem', 'Granola Golden'],
++    ['goldn 500g', 'Granola Golden'],
++  ];
++
++  for (const [query, expected] of cases) {
++    assert.deepEqual(selectProducts(products, { query }), [], query);
++    assert.equal(suggestSearch(products, query), expected, query);
++  }
++});
++
++test('does not suggest when results exist, the search is numeric, or the typo is unclear', () => {
++  for (const query of [
++    'pistacho',
++    'granola',
++    'g05',
++    '12345',
++    '',
++    'almendro',
++    'pistacio pelafo',
++    'pitsacho',
++    'cafe molido',
++  ]) {
++    assert.equal(suggestSearch(products, query), null, query);
++  }
++});
++
+ test('calculates package prices per kilogram', () => {
+   const cases = [
+     ['NXL', 19700],
+--- a/test/catalog.test.js
++++ b/test/catalog.test.js
+@@ -1,6 +1,6 @@
+ import assert from 'node:assert/strict';
+ import test from 'node:test';
+-import { selectProducts } from '../public/catalog.js';
++import { selectProducts, suggestSearch } from '../public/catalog.js';
+ 
+ const products = [
+   { sku: 'M', name: 'Molino manual', price: 42, stock: 2, category: 'Café' },
+@@ -13,6 +13,12 @@
+   assert.deepEqual(selectProducts(products, { query: '  CAFÉ   granos  ' }), [products[2]]);
+   assert.deepEqual(selectProducts(products, { query: 'limon' }), [products[1]]);
+   assert.deepEqual(selectProducts(products, { query: 'granos manual' }), []);
++});
++
++test('ignores search words shorter than four letters when suggesting', () => {
++  const salt = [{ sku: 'S', name: 'Sal marina', price: 3, stock: 4, category: 'Condimentos' }];
++  assert.equal(suggestSearch(salt, 'sol'), null);
++  assert.equal(suggestSearch(salt, 'marima'), 'Sal marina');
+ });
+ 
+ test('sorts by price per kilogram with stable ties', () => {

@@ -1,0 +1,46 @@
+diff --git a/lib/checkout.js b/lib/checkout.js
+index 43219dc..d272b5a 100644
+--- a/lib/checkout.js
++++ b/lib/checkout.js
+@@ -1,4 +1,4 @@
+-import { MINIMUM_SUBTOTAL, FREE_SHIPPING_SUBTOTAL, SHIPPING_COST, discountFor } from '../public/terms.js';
++import { MINIMUM_SUBTOTAL, FREE_SHIPPING_SUBTOTAL, SHIPPING_COST, discountFor, isValidCoupon } from '../public/terms.js';
+ 
+ function reject(code, message) {
+   throw Object.assign(new Error(message), { code });
+@@ -23,7 +23,7 @@ export function quote(products, order) {
+   ) {
+     reject('INVALID_POSTAL_CODE', 'Ingresá un código postal de 4 dígitos.');
+   }
+-  if (coupon !== undefined && coupon !== 'MAYOR10') {
++  if (coupon !== undefined && !isValidCoupon(coupon)) {
+     reject('INVALID_COUPON', 'El cupón no es válido.');
+   }
+ 
+diff --git a/public/terms.js b/public/terms.js
+index 3f0b9e8..39817b8 100644
+--- a/public/terms.js
++++ b/public/terms.js
+@@ -1,7 +1,21 @@
+ export const MINIMUM_SUBTOTAL = 10000;
+ export const FREE_SHIPPING_SUBTOTAL = 50000;
+ export const SHIPPING_COST = 3500;
+-export const discountFor = (subtotal, coupon) => (coupon === 'MAYOR10' ? Math.floor(subtotal / 10) : 0);
++// Cupones vigentes. `cap` es el descuento máximo por pedido (en pesos); los de convenio lo tienen.
++const COUPONS = {
++  MAYOR10: { percent: 10 },
++  CLUB20: { percent: 20, cap: 4000 },
++};
++
++export const isValidCoupon = (coupon) => typeof coupon === 'string' && Object.hasOwn(COUPONS, coupon);
++
++export const discountFor = (subtotal, coupon) => {
++  if (!isValidCoupon(coupon)) return 0;
++  const { percent, cap = Infinity } = COUPONS[coupon];
++  // floor(subtotal * percent / 100) sin multiplicar el subtotal completo, para no perder precisión.
++  const discount = Math.floor(subtotal / 100) * percent + Math.floor(((subtotal % 100) * percent) / 100);
++  return Math.min(discount, cap);
++};
+ 
+ export function suggestPack(products, cart, delivery, coupon) {
+   const catalog = new Map(products.map((product) => [product.sku, product]));

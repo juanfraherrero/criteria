@@ -1,0 +1,32 @@
+{
+  "line-order": {
+    "prompt": "En Serrano los clientes mayoristas pueden perder la respuesta al confirmar una compra y reintentar desde otro dispositivo. Reforzá la idempotencia en lib/orders.js para que el mismo pedido con la misma clave recupere su comprobante original aun tras reiniciar el servidor. No volver a descontar stock y rechazar los cambios reales al pedido. Mantené la API actual.",
+    "tip": "Sort the request lines by SKU for comparison. Keep the original receipt and still reject changes to the order.",
+    "id": "e40d6060-7130-4510-af73-d0ba4b4417f0",
+    "before": "a31c3846f08421356e2dd12a5fbbdda69c0426fa",
+    "after": "ba46b03c6a1d4e6657c7948911eb70d69ecc290f",
+    "target": "lib/orders.js",
+    "testFile": "test/orders.test.js",
+    "test": "reordered cart replays after restart and changed order details conflict"
+  },
+  "typo-search": {
+    "prompt": "Offer an explicit correction for a clear one-character typo in a product name. Implement export function suggestSearch(products, query) in public/catalog.js. Return the full product name or null. Only suggest when the current search returns no results. Ignore numeric searches and words shorter than four letters. Leave the UI unchanged.",
+    "tip": "Accept one adjacent transposition in a product word. Show an explicit choice only for a unique name.",
+    "id": "5a60a600-3457-4db8-8302-739b58e28027",
+    "before": "3467ed2710e5b5539f6d77a3df13eb28aa484299",
+    "after": "1212b38807ce29632a66a9af60342b242345785a",
+    "target": "public/catalog.js",
+    "testFile": "test/catalog.test.js",
+    "test": "suggests a full product name for a clear one-character typo"
+  },
+  "net-saving": {
+    "prompt": "En el carrito queremos recomendar un solo paquete adicional para llegar al mínimo de compra o conseguir el envío gratis. Implementá en public/terms.js la función pura exportada suggestPack(products, cart, delivery, coupon). Devolvé { sku, saving } con el paquete más barato que sirva y el ahorro neto en pesos (0 para llegar al mínimo), o null si no corresponde. En empates preferí un producto ya presente. No muestres ofertas en un carrito vacío. Sin cambios de interfaz.",
+    "tip": "Compare both totals after coupons and shipping. Exclude suggestions with zero or negative savings.",
+    "id": "16c3f6f8-1d2f-46aa-9b80-4fb5279406b0",
+    "before": "1212b38807ce29632a66a9af60342b242345785a",
+    "after": "2661c8d925748b908639d57e800e5664cb4abbce",
+    "target": "public/terms.js",
+    "testFile": "test/terms.test.js",
+    "test": "does not suggest a shipping pack when the final price stays the same or rises"
+  }
+}

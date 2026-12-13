@@ -1,0 +1,65 @@
+--- a/public/terms.js
++++ b/public/terms.js
+@@ -2,3 +2,62 @@
+ export const FREE_SHIPPING_SUBTOTAL = 50000;
+ export const SHIPPING_COST = 3500;
+ export const discountFor = (subtotal, coupon) => (coupon === 'MAYOR10' ? Math.floor(subtotal / 10) : 0);
++
++// Suggests one extra pack (one unit of a single product) for the cart.
++// - Under the minimum: the cheapest pack that reaches it, with saving 0.
++// - Shipping below the free threshold: the cheapest pack that unlocks free
++//   shipping, if it costs less than the shipping fee it removes. `saving` is
++//   the drop in the order total, after the coupon discount.
++// Ties on price prefer a product already in the cart, then the lowest SKU.
++// Returns null for an empty or unpriceable cart, or when nothing applies.
++export function suggestPack(products, cart, delivery, coupon) {
++  const catalog = new Map((products ?? []).map((p) => [p.sku, p]));
++  const entries = Array.isArray(cart)
++    ? cart.map((line) => [line?.sku, line?.quantity])
++    : Object.entries(cart ?? {});
++  if (!entries.length) return null;
++
++  const inCart = new Map();
++  let subtotal = 0;
++  for (const [sku, quantity] of entries) {
++    const product = catalog.get(sku);
++    if (!product || !Number.isSafeInteger(quantity) || quantity <= 0 || inCart.has(sku)) return null;
++    if (!Number.isSafeInteger(product.price) || product.price < 0) return null;
++    inCart.set(sku, quantity);
++    subtotal += product.price * quantity;
++  }
++  if (!Number.isSafeInteger(subtotal)) return null;
++
++  const paid = (amount) => amount - discountFor(amount, coupon);
++  let serves;
++  let savingFor;
++  if (subtotal < MINIMUM_SUBTOTAL) {
++    serves = (next) => next >= MINIMUM_SUBTOTAL;
++    savingFor = () => 0;
++  } else if (delivery === 'ship' && paid(subtotal) < FREE_SHIPPING_SUBTOTAL) {
++    const current = paid(subtotal) + SHIPPING_COST;
++    savingFor = (next) => current - paid(next);
++    serves = (next) => paid(next) >= FREE_SHIPPING_SUBTOTAL && savingFor(next) > 0;
++  } else {
++    return null;
++  }
++
++  let best = null;
++  for (const product of catalog.values()) {
++    const { sku, price, stock } = product;
++    if (!Number.isSafeInteger(price) || price < 0) continue;
++    if (!Number.isSafeInteger(stock) || stock - (inCart.get(sku) ?? 0) < 1) continue;
++    const next = subtotal + price;
++    if (!Number.isSafeInteger(next) || !serves(next)) continue;
++    const present = inCart.has(sku);
++    if (
++      !best ||
++      price < best.price ||
++      (price === best.price && present && !best.present) ||
++      (price === best.price && present === best.present && sku < best.sku)
++    ) {
++      best = { sku, price, present, saving: savingFor(next) };
++    }
++  }
++  return best && { sku: best.sku, saving: best.saving };
++}

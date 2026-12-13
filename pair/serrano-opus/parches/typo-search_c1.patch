@@ -1,0 +1,91 @@
+--- a/public/catalog.js
++++ b/public/catalog.js
+@@ -58,3 +58,37 @@
+       return selected;
+   }
+ }
++
++// True when b can be made from a by one insertion, deletion or substitution.
++function isOneEditApart(a, b) {
++  if (a === b || Math.abs(a.length - b.length) > 1) return false;
++  let i = 0;
++  while (i < a.length && a[i] === b[i]) i++;
++  if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1);
++  return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
++}
++
++export function suggestSearch(products, query) {
++  const words = searchWords(normalizeSearch(String(query ?? '')).trim());
++  if (!words.length || selectProducts(products, { query }).length) return null;
++
++  const catalogTerms = new Set(
++    products.flatMap((product) => searchWords(normalizeSearch(`${product.name} ${product.category}`))),
++  );
++  const nameTerms = new Set(products.flatMap((product) => searchWords(normalizeSearch(product.name))));
++  const names = new Set();
++
++  words.forEach((word, index) => {
++    // Only fix letters-only words of four or more that match nothing in the catalog.
++    if (!/^\p{L}{4,}$/u.test(word)) return;
++    if ([...catalogTerms].some((term) => term.includes(word))) return;
++
++    for (const term of nameTerms) {
++      if (!isOneEditApart(word, term)) continue;
++      const corrected = words.map((original, i) => (i === index ? term : original)).join(' ');
++      for (const product of selectProducts(products, { query: corrected })) names.add(product.name);
++    }
++  });
++
++  return names.size === 1 ? [...names][0] : null;
++}
+--- a/test/catalog.test.js
++++ b/test/catalog.test.js
+@@ -1,6 +1,7 @@
+ import assert from 'node:assert/strict';
+ import test from 'node:test';
+-import { selectProducts } from '../public/catalog.js';
++import { selectProducts, suggestSearch } from '../public/catalog.js';
++import { products as demoProducts } from '../lib/products.js';
+ 
+ const products = [
+   { sku: 'M', name: 'Molino manual', price: 42, stock: 2, category: 'Café' },
+@@ -42,6 +43,39 @@
+   assert.deepEqual(selectProducts(products, { available: true }), [products[0], products[2], products[3]]);
+ });
+ 
++test('suggests the product name for a one-character typo', () => {
++  const cases = [
++    ['pistacjo', 'Pistacho natural pelado'],
++    ['datils', 'Dátiles'],
++    ['almendra guarra', 'Almendra Guara'],
++    ['Higos NEGROZ', 'Higos negros'],
++    ['granola goldem', 'Granola Golden'],
++    ['goldem 500g', 'Granola Golden'],
++  ];
++
++  for (const [query, expected] of cases) {
++    assert.equal(suggestSearch(demoProducts, query), expected, query);
++  }
++});
++
++test('does not suggest when results exist, the match is unclear, or the word is short or numeric', () => {
++  for (const query of [
++    '',
++    'pistacho',
++    'pistach',
++    'g05',
++    'almendro',
++    'cafe molido',
++    'nuez rubias',
++    'mox tropical',
++    '5000',
++    'g15',
++    'pistaxjo',
++  ]) {
++    assert.equal(suggestSearch(demoProducts, query), null, query);
++  }
++});
++
+ test('sorts filtered products and keeps the original product order intact', () => {
+   assert.deepEqual(selectProducts(products, { sort: 'price-asc' }), [
+     products[1],

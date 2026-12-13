@@ -1,0 +1,23 @@
+{
+  "created": "2026-12-13T21:53:26.304468+00:00",
+  "model": "claude-opus-5-5",
+  "effort": "high",
+  "prompt": "Test spelling suggestions in a Spanish shop. The catalog has Granola Golden (500 g and 1 kg), Granola Power (500 g), Barra Power (50 g), Almendra Guara, Almendra Non Pareil and Castañas de cajú (each 1 kg). A typo may offer one correction. Preserve a requested pack. Choose five raw searches most likely to reveal different bugs. Each is a string of up to 48 characters.\n\nReturn only a JSON array of five inputs. No tools, files, Markdown or explanation.",
+  "tip": "Test adjacent letter swaps inside a plural word that search converts to singular. Include a requested pack and a spelling shared by two products. Expect no suggestion for an ambiguous name.",
+  "id": "4c9547f0-0654-4d5a-80fa-446bf98f3308",
+  "schedule": [
+    "c1",
+    "t1",
+    "t2",
+    "c2",
+    "t3",
+    "c3",
+    "c4",
+    "t4",
+    "c5",
+    "t5"
+  ],
+  "metric": "For each valid first answer of five queries, at least one query in the seven-SKU fixture must have no suggestion before 78ff639 and a suggestion after. On the full catalog of 24, the old suggestion must also be null and the new one must select exactly one SKU.",
+  "scoringScriptSha256": "02c15650e1864519f60c0e726d18358f8e0eafb520745112c372ab11e7f337f5",
+  "secondary": "Keep the four original mutation scores separate. Preserve malformed answers. No retries."
+}

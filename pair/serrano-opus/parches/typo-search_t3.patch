@@ -1,0 +1,114 @@
+--- a/public/catalog.js
++++ b/public/catalog.js
+@@ -25,6 +25,58 @@
+   return product.price / kilograms;
+ }
+ 
++function wordMatcher(product) {
++  const searchable = searchWords(normalizeSearch(`${product.name} ${product.category}`));
++  const size = product.unit?.match(packageSize);
++  return (word) => {
++    if (packageSize.test(word)) return Boolean(size && word === `${size[1]}${size[2]}`);
++    return searchable.some((term) => term.includes(word));
++  };
++}
++
++// True when `a` becomes `b` with exactly one substitution, insertion, deletion
++// or swap of two adjacent characters.
++function isOneEdit(a, b) {
++  if (a === b || Math.abs(a.length - b.length) > 1) return false;
++  let i = 0;
++  while (i < a.length && i < b.length && a[i] === b[i]) i++;
++  if (a.length === b.length) {
++    if (a.slice(i + 1) === b.slice(i + 1)) return true;
++    return a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2);
++  }
++  const [longer, shorter] = a.length > b.length ? [a, b] : [b, a];
++  return longer.slice(i + 1) === shorter.slice(i);
++}
++
++const correctableWord = /^\p{L}{4,}$/u;
++
++// Suggests the full name of the single product whose name differs from the
++// search by one mistyped character, only when the search finds nothing.
++export function suggestSearch(products, query = '') {
++  if (selectProducts(products, { query }).length) return null;
++
++  const normalizedQuery = normalizeSearch(query).trim();
++  if (/\p{N}/u.test(normalizedQuery)) return null;
++  const words = searchWords(normalizedQuery);
++  if (!words.length) return null;
++
++  const names = new Set();
++  for (const product of products) {
++    const matches = wordMatcher(product);
++    const misses = words.filter((word) => !matches(word));
++    if (misses.length !== 1 || !correctableWord.test(misses[0])) continue;
++
++    const normalizedName = normalizeSearch(product.name);
++    const nameTerms = new Set([
++      ...(normalizedName.match(/[\p{L}\p{N}]+/gu) ?? []),
++      ...searchWords(normalizedName),
++    ]);
++    if ([...nameTerms].some((term) => isOneEdit(misses[0], term))) names.add(product.name);
++  }
++
++  return names.size === 1 ? [...names][0] : null;
++}
++
+ export function selectProducts(
+   products,
+   { query = '', category = '', available = false, sort = 'default' } = {},
+@@ -36,13 +88,7 @@
+     if (available && !(product.stock > 0)) return false;
+     if (!words.length) return true;
+     if (normalizeSearch(product.sku) === normalizedQuery) return true;
+-
+-    const searchable = searchWords(normalizeSearch(`${product.name} ${product.category}`));
+-    const size = product.unit?.match(packageSize);
+-    return words.every((word) => {
+-      if (packageSize.test(word)) return Boolean(size && word === `${size[1]}${size[2]}`);
+-      return searchable.some((term) => term.includes(word));
+-    });
++    return words.every(wordMatcher(product));
+   });
+ 
+   switch (sort) {
+--- a/test/catalog.test.js
++++ b/test/catalog.test.js
+@@ -1,6 +1,34 @@
+ import assert from 'node:assert/strict';
+ import test from 'node:test';
+-import { selectProducts } from '../public/catalog.js';
++import { selectProducts, suggestSearch } from '../public/catalog.js';
++import { products as catalog } from '../lib/products.js';
++
++test('suggests the unique product name for a one-character typo', () => {
++  assert.equal(suggestSearch(catalog, 'pistahco'), 'Pistacho natural pelado'); // swap
++  assert.equal(suggestSearch(catalog, 'pistaco'), 'Pistacho natural pelado'); // deletion
++  assert.equal(suggestSearch(catalog, 'pistachio'), 'Pistacho natural pelado'); // insertion
++  assert.equal(suggestSearch(catalog, 'Pistacjo'), 'Pistacho natural pelado'); // substitution
++  assert.equal(suggestSearch(catalog, 'DATILSE'), 'Dátiles');
++  assert.equal(suggestSearch(catalog, 'catsañas'), 'Castañas de cajú');
++  assert.equal(suggestSearch(catalog, 'mariposa extar'), 'Nuez Mariposa Extra Light');
++  assert.equal(suggestSearch(catalog, 'granola goldne'), 'Granola Golden');
++});
++
++test('does not suggest when the search already finds products', () => {
++  assert.equal(suggestSearch(catalog, 'pistacho'), null);
++  assert.equal(suggestSearch(catalog, 'PIS'), null);
++  assert.equal(suggestSearch(catalog, ''), null);
++});
++
++test('does not suggest for numeric, short, ambiguous or unclear searches', () => {
++  assert.equal(suggestSearch(catalog, 'pistahco 500g'), null);
++  assert.equal(suggestSearch(catalog, '12345'), null);
++  assert.equal(suggestSearch(catalog, 'nuz'), null);
++  assert.equal(suggestSearch(catalog, 'almedra'), null); // several almond names
++  assert.equal(suggestSearch(catalog, 'pitsahco'), null); // two edits
++  assert.equal(suggestSearch(catalog, 'pistahco almendra'), null);
++  assert.equal(suggestSearch(catalog, 'pistahco mariposa'), null);
++});
+ 
+ const products = [
+   { sku: 'M', name: 'Molino manual', price: 42, stock: 2, category: 'Café' },

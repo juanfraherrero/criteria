@@ -1,0 +1,185 @@
+--- a/lib/orders.js
++++ b/lib/orders.js
+@@ -17,8 +17,37 @@
+   return value;
+ }
+ 
++const text = (value) => JSON.stringify(canonical(value)) ?? 'undefined';
++const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
++
++// Huella de lo que realmente define el pedido: los datos que usan quote() y el cobro.
++// Dos cuerpos con la misma huella producen el mismo comprobante y el mismo descuento de
++// stock, así que un reintento (por ejemplo desde otro dispositivo) puede recibir el
++// comprobante original aunque cambie el orden de las líneas, el orden de las claves,
++// campos que el servidor ignora o el pago implícito. Cualquier cambio en productos,
++// cantidades, entrega, código postal de envío, cupón o pago se considera otro pedido.
++function fingerprint(body) {
++  const order = {};
++  if (Array.isArray(body.items)) {
++    order.items = body.items
++      .map((item) => (isObject(item) ? { sku: item.sku, quantity: item.quantity } : item))
++      .map((item) => [text(item?.sku), text(item)])
++      .sort(([skuA, a], [skuB, b]) => (skuA < skuB ? -1 : skuA > skuB ? 1 : a < b ? -1 : a > b ? 1 : 0))
++      .map(([, item]) => item);
++  } else if (body.items !== undefined) {
++    order.items = text(body.items);
++  }
++  if (body.delivery !== undefined) order.delivery = body.delivery;
++  if (body.delivery === 'ship' && body.postalCode !== undefined) order.postalCode = body.postalCode;
++  if (body.coupon !== undefined) order.coupon = body.coupon;
++  order.payment = body.payment ?? 'approved';
++  return text(order);
++}
++
+ export function openStore(filename, products, quote) {
+   const db = new DatabaseSync(filename);
++  // Si otro proceso tiene el archivo bloqueado, esperar en lugar de fallar al confirmar.
++  db.exec('PRAGMA busy_timeout = 5000');
+   db.exec(`
+     CREATE TABLE IF NOT EXISTS stock (sku TEXT PRIMARY KEY, quantity INTEGER NOT NULL CHECK(quantity >= 0));
+     CREATE TABLE IF NOT EXISTS orders (key TEXT PRIMARY KEY, payload TEXT NOT NULL, receipt TEXT NOT NULL);
+@@ -29,7 +58,7 @@
+   const catalog = () => products.map((product) => ({ ...product, stock: stock.get(product.sku).quantity }));
+   const find = db.prepare('SELECT payload, receipt FROM orders WHERE key = ?');
+   const debit = db.prepare('UPDATE stock SET quantity = quantity - ? WHERE sku = ? AND quantity >= ?');
+-  const save = db.prepare('INSERT INTO orders VALUES (?, ?, ?)');
++  const save = db.prepare('INSERT INTO orders (key, payload, receipt) VALUES (?, ?, ?)');
+ 
+   return {
+     catalog,
+@@ -40,12 +69,15 @@
+       if (!body || typeof body !== 'object' || Array.isArray(body)) {
+         throw error('INVALID_ORDER', 'El pedido no es válido.');
+       }
++      // Se guarda el cuerpo completo (sin pérdida) y se compara por huella, así los pedidos
++      // guardados antes de este cambio siguen pudiendo recuperarse tras reiniciar.
+       const payload = JSON.stringify(canonical(body));
++      const requested = fingerprint(body);
+       db.exec('BEGIN IMMEDIATE');
+       try {
+         const previous = find.get(key);
+         if (previous) {
+-          if (previous.payload !== payload)
++          if (fingerprint(JSON.parse(previous.payload)) !== requested)
+             throw error('IDEMPOTENCY_CONFLICT', 'La clave ya se usó para otro pedido.');
+           db.exec('COMMIT');
+           return JSON.parse(previous.receipt);
+@@ -70,7 +102,10 @@
+         db.exec('COMMIT');
+         return receipt;
+       } catch (cause) {
+-        db.exec('ROLLBACK');
++        // SQLite puede haber revertido ya la transacción; no tapar el error original.
++        try {
++          db.exec('ROLLBACK');
++        } catch {}
+         throw cause;
+       }
+     },
+--- a/test/orders.test.js
++++ b/test/orders.test.js
+@@ -51,6 +51,104 @@
+   }
+ });
+ 
++test('a retry from another device recovers the original receipt after restart', async () => {
++  const { quote: realQuote } = await import('../lib/checkout.js');
++  const catalog = [
++    { sku: 'A', name: 'Yerba', price: 6_000, stock: 5 },
++    { sku: 'B', name: 'Mate', price: 8_000, stock: 5 },
++  ];
++  const dir = mkdtempSync(join(tmpdir(), 'orders-'));
++  const file = join(dir, 'orders.sqlite');
++  const stock = (store) => store.catalog().map((product) => product.stock);
++  try {
++    let calls = 0;
++    const calculate = (...args) => {
++      calls++;
++      return realQuote(...args);
++    };
++    const original = {
++      items: [
++        { sku: 'A', quantity: 2 },
++        { sku: 'B', quantity: 1 },
++      ],
++      delivery: 'ship',
++      postalCode: '1406',
++      coupon: 'MAYOR10',
++      payment: 'approved',
++    };
++    let store = openStore(file, catalog, calculate);
++    const receipt = store.place('order-1', original);
++    assert.deepEqual(stock(store), [3, 4]);
++    store.close();
++
++    store = openStore(file, catalog, calculate);
++    // Otro dispositivo: líneas en otro orden, claves en otro orden, campos extra ignorados.
++    const retry = {
++      payment: 'approved',
++      coupon: 'MAYOR10',
++      postalCode: '1406',
++      delivery: 'ship',
++      items: [
++        { quantity: 1, sku: 'B', name: 'Mate' },
++        { quantity: 2, sku: 'A' },
++      ],
++      device: 'tablet',
++    };
++    assert.deepEqual(store.place('order-1', retry), receipt);
++    assert.equal(calls, 1);
++    assert.deepEqual(stock(store), [3, 4]);
++
++    const changes = [
++      { ...original, items: [{ sku: 'A', quantity: 2 }] },
++      { ...original, items: [...original.items, { sku: 'C', quantity: 1 }] },
++      { ...original, items: [{ sku: 'A', quantity: 3 }, original.items[1]] },
++      { ...original, delivery: 'pickup' },
++      { ...original, postalCode: '1407' },
++      { ...original, coupon: undefined },
++      { ...original, payment: 'declined' },
++    ];
++    for (const changed of changes) {
++      assert.throws(() => store.place('order-1', changed), { code: 'IDEMPOTENCY_CONFLICT' });
++    }
++    assert.equal(calls, 1);
++    assert.deepEqual(stock(store), [3, 4]);
++    store.close();
++  } finally {
++    rmSync(dir, { recursive: true, force: true });
++  }
++});
++
++test('implicit payment and pickup postal codes do not count as changes', () => {
++  const store = openStore(':memory:', products, quote);
++  try {
++    const receipt = store.place('order-1', { items: [{ sku: 'A', quantity: 2 }], delivery: 'pickup' });
++    assert.deepEqual(
++      store.place('order-1', {
++        items: [{ sku: 'A', quantity: 2 }],
++        delivery: 'pickup',
++        postalCode: '1406',
++        payment: 'approved',
++      }),
++      receipt,
++    );
++    assert.equal(store.catalog()[0].stock, 1);
++  } finally {
++    store.close();
++  }
++});
++
++test('the original receipt is returned even when stock has since run out', () => {
++  const store = openStore(':memory:', products, quote);
++  try {
++    const receipt = store.place('order-1', {});
++    assert.throws(() => store.place('order-2', {}), { code: 'OUT_OF_STOCK' });
++    assert.deepEqual(store.place('order-1', {}), receipt);
++    assert.equal(store.catalog()[0].stock, 1);
++  } finally {
++    store.close();
++  }
++});
++
+ test('payment errors and insufficient stock leave all stock unchanged', () => {
+   const store = openStore(':memory:', products, quote);
+   try {

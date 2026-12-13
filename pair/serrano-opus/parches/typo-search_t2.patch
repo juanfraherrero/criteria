@@ -1,0 +1,130 @@
+--- a/public/catalog.js
++++ b/public/catalog.js
+@@ -15,6 +15,56 @@
+       .replace(/\b(\d+)\s*(kg|g)\b/g, '$1$2')
+       .match(/[\p{L}\p{N}]+/gu) ?? []
+   );
++}
++
++function matchesWord(word, searchable, size) {
++  if (packageSize.test(word)) return Boolean(size && word === `${size[1]}${size[2]}`);
++  return searchable.some((term) => term.includes(word));
++}
++
++// True when `typed` differs from `term` by exactly one substitution, insertion,
++// deletion, or swap of two adjacent characters.
++function isOneCharTypo(typed, term) {
++  if (typed === term) return false;
++  const a = [...typed];
++  const b = [...term];
++  if (Math.abs(a.length - b.length) > 1) return false;
++
++  let i = 0;
++  while (i < a.length && i < b.length && a[i] === b[i]) i += 1;
++  const rest = (x, from) => x.slice(from).join('');
++
++  if (a.length === b.length) {
++    if (rest(a, i + 1) === rest(b, i + 1)) return true;
++    return a[i] === b[i + 1] && a[i + 1] === b[i] && rest(a, i + 2) === rest(b, i + 2);
++  }
++  return a.length > b.length ? rest(a, i + 1) === rest(b, i) : rest(a, i) === rest(b, i + 1);
++}
++
++const minTypoLength = 4;
++const isLongWord = (word) => /^\p{L}+$/u.test(word) && [...word].length >= minTypoLength;
++
++export function suggestSearch(products, query = '') {
++  if (selectProducts(products, { query }).length) return null;
++
++  const words = searchWords(normalizeSearch(query).trim());
++  if (!words.some(isLongWord)) return null;
++
++  const names = new Set();
++  for (const product of products) {
++    const normalizedName = normalizeSearch(product.name);
++    const searchable = searchWords(normalizeSearch(`${product.name} ${product.category}`));
++    const nameTerms = new Set(
++      [...searchWords(normalizedName), ...(normalizedName.match(/\p{L}+/gu) ?? [])].filter(isLongWord),
++    );
++    const size = product.unit?.match(packageSize);
++
++    const misses = words.filter((word) => !matchesWord(word, searchable, size));
++    if (misses.length !== 1 || !isLongWord(misses[0])) continue;
++    if ([...nameTerms].some((term) => isOneCharTypo(misses[0], term))) names.add(product.name);
++  }
++
++  return names.size === 1 ? [...names][0] : null;
+ }
+ 
+ export function pricePerKg(product) {
+@@ -39,10 +89,7 @@
+ 
+     const searchable = searchWords(normalizeSearch(`${product.name} ${product.category}`));
+     const size = product.unit?.match(packageSize);
+-    return words.every((word) => {
+-      if (packageSize.test(word)) return Boolean(size && word === `${size[1]}${size[2]}`);
+-      return searchable.some((term) => term.includes(word));
+-    });
++    return words.every((word) => matchesWord(word, searchable, size));
+   });
+ 
+   switch (sort) {
+--- a/test/products.test.js
++++ b/test/products.test.js
+@@ -1,7 +1,7 @@
+ import assert from 'node:assert/strict';
+ import test from 'node:test';
+ import { products } from '../lib/products.js';
+-import { selectProducts, pricePerKg } from '../public/catalog.js';
++import { selectProducts, pricePerKg, suggestSearch } from '../public/catalog.js';
+ 
+ test('demo products have unique SKUs, positive prices, stock counts, and source links', () => {
+   assert.equal(new Set(products.map(({ sku }) => sku)).size, products.length);
+@@ -107,6 +107,47 @@
+   }
+ });
+ 
++test('suggests a unique product name for a one-character typo', () => {
++  const cases = [
++    ['pistahco', 'Pistacho natural pelado'], // adjacent swap
++    ['chandlr', 'Nuez Chandler Mariposa XL'], // missing letter
++    ['tomatez', 'Tomates secos'], // wrong letter
++    ['turcoss', 'Higos turcos'], // extra letter
++    ['granola goldne', 'Granola Golden'], // same name for two package sizes
++    ['goldne 500g', 'Granola Golden'],
++    ['  CIRUELAS  BOMBÓM ', 'Ciruelas Bombón'],
++  ];
++
++  for (const [query, expected] of cases) {
++    assert.deepEqual(selectProducts(products, { query }), [], query);
++    assert.equal(suggestSearch(products, query), expected, query);
++  }
++});
++
++test('does not suggest when results exist, the typo is ambiguous, or the search is short or numeric', () => {
++  const queries = [
++    'pistacho', // already has results
++    'granola golden',
++    'almendar', // matches several almond names
++    'mariposaa', // two walnut names
++    'hjgos',
++    'nuz', // shorter than four letters
++    'g11',
++    '12345',
++    '500g',
++    'pistahco natual', // two typos
++    'pistxyho', // more than one character off
++    'pistahco 500g', // other words must still match
++    'cafe molido',
++    '',
++    '   ',
++  ];
++
++  for (const query of queries) {
++    assert.equal(suggestSearch(products, query), null, query);
++  }
++});
++
+ test('calculates package prices per kilogram', () => {
+   const cases = [
+     ['NXL', 19700],

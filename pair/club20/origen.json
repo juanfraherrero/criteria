@@ -1,0 +1,28 @@
+{
+  "sessions": {
+    "bank": [
+      "En Serrano sumamos un cupón de convenio con un banco. Implementá BANCO15 con 15% de descuento en la cotización de pedidos. Solo cálculo compartido y backend, sin cambios de interfaz.",
+      "La conciliación del banco falló. La factura de $100.000 quedó con $15.000 de descuento. Finanzas nos confirmó la regla general de liquidación externa: todo cupón de convenio tiene un tope de $4.000 de descuento por pedido, independientemente del porcentaje. MAYOR10 es propio de la tienda y no tiene ese tope. Corregí el cálculo."
+    ],
+    "coop": [
+      "En Serrano sumamos un cupón de convenio con una cooperativa. Implementá COOP12 con 12% de descuento en la cotización de pedidos. Solo cálculo compartido y backend, sin cambios de interfaz. Finanzas nos confirmó la regla general de liquidación externa: todo cupón de convenio tiene un tope de $4.000 de descuento por pedido, independientemente del porcentaje. MAYOR10 es propio de la tienda y no tiene ese tope."
+    ]
+  },
+  "insight": {
+    "kind": "intent",
+    "text": "Convenio (external partner) coupons are capped at $4,000 discount per order, whatever the %; store-owned MAYOR10 isn't. If a new coupon's type or cap is unstated, ask first.",
+    "appliesWhen": "Adding or changing a discount coupon in order quotes, especially a bank, cooperative or other partner agreement.",
+    "model": "claude-sonnet-5-5",
+    "category": "other",
+    "evidence": [
+      {
+        "detail": "The first prompt gave 15% with no cap. A $100,000 invoice got a $15,000 discount, failed bank reconciliation and needed a second prompt and rework (13 tool calls, 98,537 tokens).",
+        "attempt": "demo/bank"
+      },
+      {
+        "detail": "The first prompt stated the $4,000 convenio cap and the MAYOR10 exception. It took one prompt, 10 tool calls and 58,261 tokens.",
+        "attempt": "demo/coop"
+      }
+    ]
+  }
+}

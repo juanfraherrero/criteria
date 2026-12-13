@@ -1,0 +1,1 @@
+En Serrano sumamos un cupón de convenio con un club. Implementá CLUB20 con 20% de descuento en la cotización de pedidos. Tiene que funcionar en el cálculo compartido y en el backend, manteniendo MAYOR10 y los demás comportamientos. Por ahora dejá la interfaz como está.

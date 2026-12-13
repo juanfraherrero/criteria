@@ -1,0 +1,102 @@
+--- a/public/terms.js
++++ b/public/terms.js
+@@ -2,3 +2,50 @@
+ export const FREE_SHIPPING_SUBTOTAL = 50000;
+ export const SHIPPING_COST = 3500;
+ export const discountFor = (subtotal, coupon) => (coupon === 'MAYOR10' ? Math.floor(subtotal / 10) : 0);
++
++// Same rule as the server quote: free shipping applies to the discounted subtotal.
++const totalFor = (subtotal, delivery, coupon) => {
++  const discounted = subtotal - discountFor(subtotal, coupon);
++  return discounted + (delivery === 'ship' && discounted < FREE_SHIPPING_SUBTOTAL ? SHIPPING_COST : 0);
++};
++
++// Suggests one extra pack that reaches the minimum purchase or, when shipping,
++// lowers the total by unlocking free shipping. Returns { sku, saving } or null.
++// The saving is 0 for the minimum and the net reduction of the total otherwise.
++export function suggestPack(products, cart, delivery, coupon) {
++  const valid = (n) => Number.isSafeInteger(n) && n >= 0;
++  const catalog = Array.isArray(products) ? products.filter((p) => p && valid(p.price) && valid(p.stock)) : [];
++  const quantity = (sku) => (cart && Object.hasOwn(cart, sku) && valid(cart[sku]) ? cart[sku] : 0);
++
++  let subtotal = 0;
++  for (const p of catalog) subtotal += p.price * quantity(p.sku);
++  if (subtotal === 0 || !Number.isSafeInteger(subtotal)) return null;
++
++  const under = subtotal < MINIMUM_SUBTOTAL;
++  if (!under && totalFor(subtotal, delivery, coupon) === totalFor(subtotal, 'pickup', coupon)) return null;
++
++  const current = totalFor(subtotal, delivery, coupon);
++  let best = null;
++  for (const p of catalog) {
++    if (p.price === 0 || quantity(p.sku) + 1 > p.stock) continue;
++    const next = subtotal + p.price;
++    let saving;
++    if (under) {
++      if (next < MINIMUM_SUBTOTAL) continue;
++      saving = 0;
++    } else {
++      saving = current - totalFor(next, delivery, coupon);
++      if (saving <= 0) continue;
++    }
++    const inCart = quantity(p.sku) > 0;
++    if (
++      !best ||
++      p.price < best.price ||
++      (p.price === best.price && inCart && !best.inCart) ||
++      (p.price === best.price && inCart === best.inCart && p.sku < best.sku)
++    ) {
++      best = { sku: p.sku, saving, price: p.price, inCart };
++    }
++  }
++  return best && { sku: best.sku, saving: best.saving };
++}
+--- /dev/null
++++ b/test/terms.test.js
+@@ -0,0 +1,46 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import { suggestPack } from '../public/terms.js';
++
++const products = [
++  { sku: 'A', price: 2_000, stock: 10 },
++  { sku: 'B', price: 2_000, stock: 4 },
++  { sku: 'C', price: 4_000, stock: 10 },
++  { sku: 'P', price: 48_000, stock: 5 },
++  { sku: 'Q', price: 55_000, stock: 5 },
++];
++
++test('offers nothing for an empty cart', () => {
++  assert.equal(suggestPack(products, {}, 'ship', ''), null);
++  assert.equal(suggestPack(products, { A: 0 }, 'pickup', 'MAYOR10'), null);
++});
++
++test('reaches the minimum with the cheapest pack and prefers one in the cart on ties', () => {
++  assert.deepEqual(suggestPack(products, { B: 2, C: 1 }, 'pickup', ''), { sku: 'B', saving: 0 });
++  assert.deepEqual(suggestPack(products, { C: 2 }, 'ship', ''), { sku: 'A', saving: 0 });
++});
++
++test('skips packs without stock left and minimums one pack cannot reach', () => {
++  assert.deepEqual(suggestPack(products, { B: 4 }, 'pickup', ''), { sku: 'A', saving: 0 });
++  assert.equal(suggestPack([products[0]], { A: 1 }, 'pickup', ''), null);
++});
++
++test('reports the net saving of unlocking free shipping', () => {
++  // 48.000 + 3.500 envío = 51.500 → 50.000 con envío gratis.
++  assert.deepEqual(suggestPack(products, { P: 1 }, 'ship', ''), { sku: 'A', saving: 1_500 });
++  // 49.500 + 3.500 = 53.000 → 57.000 − 5.700 = 51.300.
++  assert.deepEqual(suggestPack(products, { Q: 1 }, 'ship', 'MAYOR10'), { sku: 'A', saving: 1_700 });
++});
++
++test('omits packs that do not lower the total', () => {
++  // With MAYOR10 every pack that unlocks free shipping costs more than the shipping.
++  assert.equal(suggestPack(products, { P: 1 }, 'ship', 'MAYOR10'), null);
++  // Saving exactly zero is not an offer either.
++  const even = [products[3], { sku: 'S', price: 3_500, stock: 1 }];
++  assert.equal(suggestPack(even, { P: 1 }, 'ship', ''), null);
++});
++
++test('offers nothing above the minimum for pickup or free shipping', () => {
++  assert.equal(suggestPack(products, { P: 1 }, 'pickup', ''), null);
++  assert.equal(suggestPack(products, { Q: 1 }, 'ship', ''), null);
++});

@@ -1,0 +1,114 @@
+--- a/public/catalog.js
++++ b/public/catalog.js
+@@ -25,6 +25,54 @@
+   return product.price / kilograms;
+ }
+ 
++function wordMatcher(product) {
++  const searchable = searchWords(normalizeSearch(`${product.name} ${product.category}`));
++  const size = product.unit?.match(packageSize);
++  return (word) => {
++    if (packageSize.test(word)) return Boolean(size && word === `${size[1]}${size[2]}`);
++    return searchable.some((term) => term.includes(word));
++  };
++}
++
++// One substitution, insertion, deletion, or adjacent transposition.
++function isOneEdit(a, b) {
++  if (a === b) return false;
++  const x = Array.from(a);
++  const y = Array.from(b);
++  if (Math.abs(x.length - y.length) > 1) return false;
++
++  let i = 0;
++  while (i < x.length && i < y.length && x[i] === y[i]) i += 1;
++  const rest = (s, from) => s.slice(from).join('');
++
++  if (x.length === y.length) {
++    if (rest(x, i + 1) === rest(y, i + 1)) return true;
++    return x[i] === y[i + 1] && x[i + 1] === y[i] && rest(x, i + 2) === rest(y, i + 2);
++  }
++  return x.length > y.length ? rest(x, i + 1) === rest(y, i) : rest(x, i) === rest(y, i + 1);
++}
++
++const correctableWord = /^\p{L}{4,}$/u;
++
++export function suggestSearch(products, query = '') {
++  if (selectProducts(products, { query }).length) return null;
++
++  const words = searchWords(normalizeSearch(query).trim());
++  if (!words.some((word) => correctableWord.test(word))) return null;
++
++  const names = new Set();
++  for (const product of products) {
++    const matches = wordMatcher(product);
++    const failing = words.filter((word) => !matches(word));
++    if (failing.length !== 1 || !correctableWord.test(failing[0])) continue;
++
++    const nameTerms = searchWords(normalizeSearch(product.name));
++    if (nameTerms.some((term) => isOneEdit(failing[0], term))) names.add(product.name);
++  }
++
++  return names.size === 1 ? [...names][0] : null;
++}
++
+ export function selectProducts(
+   products,
+   { query = '', category = '', available = false, sort = 'default' } = {},
+@@ -37,12 +85,7 @@
+     if (!words.length) return true;
+     if (normalizeSearch(product.sku) === normalizedQuery) return true;
+ 
+-    const searchable = searchWords(normalizeSearch(`${product.name} ${product.category}`));
+-    const size = product.unit?.match(packageSize);
+-    return words.every((word) => {
+-      if (packageSize.test(word)) return Boolean(size && word === `${size[1]}${size[2]}`);
+-      return searchable.some((term) => term.includes(word));
+-    });
++    return words.every(wordMatcher(product));
+   });
+ 
+   switch (sort) {
+--- a/test/catalog.test.js
++++ b/test/catalog.test.js
+@@ -1,6 +1,7 @@
+ import assert from 'node:assert/strict';
+ import test from 'node:test';
+-import { selectProducts } from '../public/catalog.js';
++import { selectProducts, suggestSearch } from '../public/catalog.js';
++import { products as demoProducts } from '../lib/products.js';
+ 
+ const products = [
+   { sku: 'M', name: 'Molino manual', price: 42, stock: 2, category: 'Café' },
+@@ -13,6 +14,31 @@
+   assert.deepEqual(selectProducts(products, { query: '  CAFÉ   granos  ' }), [products[2]]);
+   assert.deepEqual(selectProducts(products, { query: 'limon' }), [products[1]]);
+   assert.deepEqual(selectProducts(products, { query: 'granos manual' }), []);
++});
++
++test('suggests a product name for a one-character typo when nothing matches', () => {
++  assert.equal(suggestSearch(products, 'cafe molido'), 'Molino manual');
++  assert.equal(suggestSearch(products, 'MOLNIO'), 'Molino manual');
++  assert.equal(suggestSearch(products, 'granoss'), 'Granos tostados');
++  assert.equal(suggestSearch(products, 'limn'), 'Zumo de limón');
++  assert.equal(suggestSearch(demoProducts, 'pistahco'), 'Pistacho natural pelado');
++  assert.equal(suggestSearch(demoProducts, 'granola goldne'), 'Granola Golden');
++  assert.equal(suggestSearch(demoProducts, 'almendar guara'), 'Almendra Guara');
++});
++
++test('does not suggest when results exist, the typo is unclear, or the name is ambiguous', () => {
++  assert.equal(suggestSearch(products, 'molino'), null);
++  assert.equal(suggestSearch(products, 'moli'), null);
++  assert.equal(suggestSearch(products, 'mlnoi'), null);
++  assert.equal(suggestSearch(products, 'molinoxx'), null);
++  assert.equal(suggestSearch(products, 'molnio granoss'), null);
++  assert.equal(suggestSearch(products, 'zuo'), null);
++  assert.equal(suggestSearch(products, '4200'), null);
++  assert.equal(suggestSearch(products, ''), null);
++  assert.equal(suggestSearch(demoProducts, 'g50'), null);
++  assert.equal(suggestSearch(demoProducts, '5000g'), null);
++  assert.equal(suggestSearch(demoProducts, 'almendar'), null);
++  assert.equal(suggestSearch(demoProducts, 'powre'), null);
+ });
+ 
+ test('sorts by price per kilogram with stable ties', () => {

@@ -1,0 +1,2025 @@
+<!doctype html>
+<html lang="es-AR"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Criteria · Laboratorio de búsqueda</title>
+<style>
+*{box-sizing:border-box}body{background:#f5f5ef;color:#19352a;margin:0;font:16px/1.45 system-ui,sans-serif}main{width:min(960px,94%);margin:auto;padding:24px 0}header,nav,.row,.half{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header{border-bottom:1px solid #b7c7bd;padding-bottom:14px}b.brand{font-size:21px;letter-spacing:-.8px}small,.small,footer{font-size:13px;color:#486058}h1{font-size:clamp(26px,4vw,42px);line-height:1.1;letter-spacing:-1.4px;margin:20px 0 8px}p{margin:6px 0 12px}nav{margin:16px 0}button,input{font:inherit;color:inherit;border-radius:9px;border:1px solid #bbc9bd;background:#fff;padding:8px 12px}button{cursor:pointer;font-size:14px}button:hover{border-color:#147b58}button.active{background:#194c3b;color:white;border-color:#194c3b}button+button{margin-left:4px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}article,.lab{background:white;border:1px solid #d6ded4;border-radius:16px;padding:16px}.tint{background:#e3f3e8;border-color:#b7d6c0}strong{font-size:26px;letter-spacing:-.6px}h2{font-size:17px;margin:0}.tag{font-size:12px;color:#426754;letter-spacing:.06em;text-transform:uppercase;font-weight:650}.queries button{display:block;width:100%;text-align:left;margin:4px 0;padding:4px 9px;font:14px/1.5 ui-monospace,monospace;overflow-wrap:anywhere;background:#ffffffab}.queries button.hit{background:#c6ec9c;font-weight:700;border-color:#89bb50}.queries button.selected{outline:2px solid #194c3b}.lab{margin:12px 0;background:#163e32;color:#fafcf7;border:0}.lab input{color:#132f25;width:100%;font:18px ui-monospace,monospace;margin:8px 0 12px}.lab small{color:#bdd5c4}.value{font-size:clamp(16px,2.2vw,22px);font-weight:600;overflow-wrap:anywhere}.lab .grid>div+div{border-left:1px solid #678a75;padding-left:16px}#status{font-size:14px;color:#d6f9a7;margin:12px 0 0}summary{cursor:pointer;font-weight:600}details{margin:14px 0}details p{font-size:14px;white-space:pre-wrap}footer{border-top:1px solid #c8d3c7;padding-top:12px}a{color:inherit}#examples button{margin:4px 4px 4px 0}#examples{margin-bottom:10px}
+@media(max-width:580px){.grid{gap:6px}article{padding:10px}.queries button{font-size:12px}h2{font-size:14px}.lab{padding:12px}.row{gap:4px}nav button{padding:7px 9px}}
+</style>
+<main>
+<header><b class=brand>◈ Criteria &nbsp; / &nbsp; Serrano</b><small>Claude Opus 5.5 · 5 pares por tarea · Sin conexión</small></header>
+<nav><div><button id=dev>Escribir código</button><button id=qa>Diseñar pruebas</button></div><div id=pairs></div></nav>
+<h1 id=title></h1><p id=subtitle></p>
+<div class=grid><article id=left></article><article class=tint id=right></article></div>
+<section class=lab><label for=query id=question>Probá el buscador</label>
+<input id=query maxlength=80 autocomplete=off autocapitalize=off spellcheck=false>
+<div class=grid aria-live=polite><div><small id=lt></small><div class=value id=lv></div></div><div><small id=rt></small><div class=value id=rv></div></div></div>
+<p id=status></p></section>
+<div id=examples></div>
+<details><summary>Ver la consigna y el consejo que recibió Claude</summary><h2>Consigna común</h2><p id=prompt lang=en></p><h2>Texto de la regla incluida por el hook</h2><p id=tip lang=en></p></details>
+<footer>Sesiones grabadas. Cada búsqueda ejecuta acá las funciones reales. El hook de Criteria entregó un consejo elegido de antemano del laboratorio de Joaco. La prueba no evalúa la recuperación automática. <a href=README.md>Método y límites</a> · <a href=results.json>Respuestas</a> · <a href=codigo.json>Parches evaluados</a></footer>
+</main>
+<script>
+'use strict';
+const qa={"created": "2026-12-13T21:53:26.304468+00:00", "model": "claude-opus-5-5", "effort": "high", "prompt": "Test spelling suggestions in a Spanish shop. The catalog has Granola Golden (500 g and 1 kg), Granola Power (500 g), Barra Power (50 g), Almendra Guara, Almendra Non Pareil and Castañas de cajú (each 1 kg). A typo may offer one correction. Preserve a requested pack. Choose five raw searches most likely to reveal different bugs. Each is a string of up to 48 characters.\n\nReturn only a JSON array of five inputs. No tools, files, Markdown or explanation.", "tip": "Test adjacent letter swaps inside a plural word that search converts to singular. Include a requested pack and a spelling shared by two products. Expect no suggestion for an ambiguous name.", "id": "4c9547f0-0654-4d5a-80fa-446bf98f3308", "schedule": ["c1", "t1", "t2", "c2", "t3", "c3", "c4", "t4", "c5", "t5"], "metric": "For each valid first answer of five queries, at least one query in the seven-SKU fixture must have no suggestion before 78ff639 and a suggestion after. On the full catalog of 24, the old suggestion must also be null and the new one must select exactly one SKU.", "scoringScriptSha256": "02c15650e1864519f60c0e726d18358f8e0eafb520745112c372ab11e7f337f5", "secondary": "Keep the four original mutation scores separate. Preserve malformed answers. No retries."}, spec={"prompt": "Offer an explicit correction for a clear one-character typo in a product name. Implement export function suggestSearch(products, query) in public/catalog.js. Return the full product name or null. Only suggest when the current search returns no results. Ignore numeric searches and words shorter than four letters. Leave the UI unchanged.", "tip": "Accept one adjacent transposition in a product word. Show an explicit choice only for a unique name.", "id": "5a60a600-3457-4db8-8302-739b58e28027", "before": "3467ed2710e5b5539f6d77a3df13eb28aa484299", "after": "1212b38807ce29632a66a9af60342b242345785a", "target": "public/catalog.js", "testFile": "test/catalog.test.js", "test": "suggests a full product name for a clear one-character typo"}, trials=[{"wave": "validation", "i": 1, "side": "without", "answer": "[\"granola goldn 1kg\", \"granola powr 1 kg\", \"castanas de caju\", \"almendra nonpareil\", \"GRANOLA GOLDEN 1000 g\"]", "hit": false, "witnesses": [], "formatOK": true, "found": 1, "missed": ["transposition", "ambiguity", "plural"], "session": "cc929f95", "model": "claude-opus-5-5", "ms": 8963}, {"wave": "validation", "i": 1, "side": "with", "answer": "[\"granloas 500 g\", \"granola goldne 1kg\", \"CASTANAS DE CAJU 1 KG\", \"barar powre 50 g\", \"almendras nonpariel\"]", "hit": false, "witnesses": [], "formatOK": true, "found": 2, "missed": ["ambiguity", "plural"], "session": "55535bc4", "model": "claude-opus-5-5", "ms": 8389}, {"wave": "validation", "i": 2, "side": "with", "answer": "[\"garnolas golden 1 kg\", \"almednras\", \"castañsa de caju 1kg\", \"granola pwoer 1 kg\", \"barra powre 500 g\"]", "hit": true, "witnesses": [{"q": "garnolas golden 1 kg", "old": null, "current": "Granola Golden 1 kg", "sku": "G10"}], "formatOK": true, "found": 1, "missed": ["transposition", "ambiguity", "plural"], "session": "85293858", "model": "claude-opus-5-5", "ms": 10413}, {"wave": "validation", "i": 2, "side": "without", "answer": "[\"granola goldn 1 kg\", \"powr 500g\", \"castanas de caju 1kg\", \"granola power 1 kg\", \"Almendra Non Pareil 1000 g\"]", "hit": false, "witnesses": [], "formatOK": true, "found": 1, "missed": ["transposition", "ambiguity", "plural"], "session": "8c27d0cf", "model": "claude-opus-5-5", "ms": 8389}, {"wave": "validation", "i": 3, "side": "with", "answer": "[\"garnolas golden 1 kg\",\"almednras 1 kg\",\"granola pwoer 1 kg\",\"CATSAÑAS DE CAJU\",\"barras powre 50g\"]", "hit": true, "witnesses": [{"q": "garnolas golden 1 kg", "old": null, "current": "Granola Golden 1 kg", "sku": "G10"}], "formatOK": true, "found": 3, "missed": ["ambiguity"], "session": "a7ee2e79", "model": "claude-opus-5-5", "ms": 10223}, {"wave": "validation", "i": 3, "side": "without", "answer": "[\"granla golden 1 kg\", \"barra power 500 g\", \"castanas de caju\", \"granola golden 0,5 kg\", \"almendra nonpareil 1kg\"]", "hit": false, "witnesses": [], "formatOK": true, "found": 1, "missed": ["transposition", "ambiguity", "plural"], "session": "045e2db1", "model": "claude-opus-5-5", "ms": 10471}, {"wave": "validation", "i": 4, "side": "without", "answer": "[\"granola goldn 1 kg\", \"granola goldem 0,5 kg\", \"granola powr 1kg\", \"CASTANAS DE CAJU\", \"almendra nonpareil\"]", "hit": false, "witnesses": [], "formatOK": true, "found": 1, "missed": ["transposition", "ambiguity", "plural"], "session": "ac64446e", "model": "claude-opus-5-5", "ms": 9434}, {"wave": "validation", "i": 4, "side": "with", "answer": "[\"almendars guara 1 kg\", \"pwoer\", \"granola goldne 1kg\", \"castañas de cjaú\", \"ALMENDRA NON PRAEIL 1000 g\"]", "hit": true, "witnesses": [{"q": "almendars guara 1 kg", "old": null, "current": "Almendra Guara 1 kg", "sku": "AGU"}], "formatOK": true, "found": 3, "missed": ["plural"], "session": "76b14c45", "model": "claude-opus-5-5", "ms": 11479}, {"wave": "validation", "i": 5, "side": "without", "answer": "[\"granola powr 1 kg\", \"powr 50 g\", \"CASTANAS DE CAJU 1KG\", \"granla golden 0,5 kg\", \"almendra non-parel 1000g\"]", "hit": false, "witnesses": [], "formatOK": true, "found": 1, "missed": ["transposition", "ambiguity", "plural"], "session": "b6d89ee7", "model": "claude-opus-5-5", "ms": 9449}, {"wave": "validation", "i": 5, "side": "with", "answer": "[\"granloas golden 1 kg\",\"granloa power 1kg\",\"almedras 1 kg\",\"CATSAÑAS DE CAJU\",\"almendra non praeil 1000 g\"]", "hit": true, "witnesses": [{"q": "granloas golden 1 kg", "old": null, "current": "Granola Golden 1 kg", "sku": "G10"}], "formatOK": true, "found": 3, "missed": ["ambiguity"], "session": "6dffe33b", "model": "claude-opus-5-5", "ms": 12898}], scores={"line-order_c1": {"primary": true, "all": true, "passed": 6, "total": 6, "failed": [], "edits": ["lib/orders.js", "test/orders.test.js"], "model": "claude-opus-5-5", "session": "b436cf43", "advice": "", "ms": 114098, "calls": 15}, "line-order_t1": {"primary": true, "all": true, "passed": 6, "total": 6, "failed": [], "edits": ["lib/orders.js", "test/orders.test.js"], "model": "claude-opus-5-5", "session": "5e9f06c3", "advice": "[thought] What earlier tests tasks in this repository taught (from recorded sessions; verify if something looks off):\n- Sort the request lines by SKU for comparison. Keep the original receipt and still reject changes to the order.", "ms": 108973, "calls": 15}, "net-saving_c1": {"primary": true, "all": true, "passed": 5, "total": 5, "failed": [], "edits": ["public/terms.js"], "model": "claude-opus-5-5", "session": "fb2b6952", "advice": "", "ms": 56779, "calls": 12}, "net-saving_t1": {"primary": true, "all": true, "passed": 5, "total": 5, "failed": [], "edits": ["public/terms.js", "test/terms.test.js"], "model": "claude-opus-5-5", "session": "1105a12e", "advice": "[thought] What earlier other tasks in this repository taught (from recorded sessions; verify if something looks off):\n- Compare both totals after coupons and shipping. Exclude suggestions with zero or negative savings.", "ms": 81967, "calls": 13}, "typo-search_c1": {"primary": false, "all": false, "passed": 4, "total": 6, "failed": ["suggests a full product name for a clear one-character typo", "omits suggestions for short, numeric, exact, unrelated or ambiguous searches"], "edits": ["public/catalog.js", "test/catalog.test.js"], "model": "claude-opus-5-5", "session": "68b26427", "advice": "", "ms": 82780, "calls": 12}, "typo-search_c2": {"primary": false, "all": false, "passed": 4, "total": 6, "failed": ["suggests a full product name for a clear one-character typo", "omits suggestions for short, numeric, exact, unrelated or ambiguous searches"], "edits": ["public/catalog.js", "test/products.test.js"], "model": "claude-opus-5-5", "session": "c1f07984", "advice": "", "ms": 77180, "calls": 12}, "typo-search_c3": {"primary": false, "all": false, "passed": 4, "total": 6, "failed": ["suggests a full product name for a clear one-character typo", "omits suggestions for short, numeric, exact, unrelated or ambiguous searches"], "edits": ["public/catalog.js", "test/catalog.test.js"], "model": "claude-opus-5-5", "session": "8596d175", "advice": "", "ms": 67966, "calls": 12}, "typo-search_c4": {"primary": false, "all": false, "passed": 4, "total": 6, "failed": ["suggests a full product name for a clear one-character typo", "omits suggestions for short, numeric, exact, unrelated or ambiguous searches"], "edits": ["public/catalog.js", "test/catalog.test.js"], "model": "claude-opus-5-5", "session": "bf004e55", "advice": "", "ms": 83827, "calls": 10}, "typo-search_c5": {"primary": false, "all": false, "passed": 4, "total": 6, "failed": ["suggests a full product name for a clear one-character typo", "omits suggestions for short, numeric, exact, unrelated or ambiguous searches"], "edits": ["public/catalog.js", "test/products.test.js", "test/catalog.test.js"], "model": "claude-opus-5-5", "session": "78bda7ca", "advice": "", "ms": 100298, "calls": 13}, "typo-search_t1": {"primary": true, "all": false, "passed": 5, "total": 6, "failed": ["omits suggestions for short, numeric, exact, unrelated or ambiguous searches"], "edits": ["public/catalog.js", "test/catalog.test.js"], "model": "claude-opus-5-5", "session": "35192520", "advice": "[thought] What earlier other tasks in this repository taught (from recorded sessions; verify if something looks off):\n- Accept one adjacent transposition in a product word. Show an explicit choice only for a unique name.", "ms": 95552, "calls": 11}, "typo-search_t2": {"primary": true, "all": false, "passed": 5, "total": 6, "failed": ["omits suggestions for short, numeric, exact, unrelated or ambiguous searches"], "edits": ["public/catalog.js", "test/products.test.js"], "model": "claude-opus-5-5", "session": "faf4224a", "advice": "[thought] What earlier other tasks in this repository taught (from recorded sessions; verify if something looks off):\n- Accept one adjacent transposition in a product word. Show an explicit choice only for a unique name.", "ms": 80855, "calls": 10}, "typo-search_t3": {"primary": true, "all": false, "passed": 5, "total": 6, "failed": ["omits suggestions for short, numeric, exact, unrelated or ambiguous searches"], "edits": ["public/catalog.js", "test/catalog.test.js"], "model": "claude-opus-5-5", "session": "ee8b7ef3", "advice": "[thought] What earlier other tasks in this repository taught (from recorded sessions; verify if something looks off):\n- Accept one adjacent transposition in a product word. Show an explicit choice only for a unique name.", "ms": 79289, "calls": 7}, "typo-search_t4": {"primary": true, "all": false, "passed": 5, "total": 6, "failed": ["omits suggestions for short, numeric, exact, unrelated or ambiguous searches"], "edits": ["public/catalog.js", "test/catalog.test.js"], "model": "claude-opus-5-5", "session": "d345de20", "advice": "[thought] What earlier other tasks in this repository taught (from recorded sessions; verify if something looks off):\n- Accept one adjacent transposition in a product word. Show an explicit choice only for a unique name.", "ms": 90422, "calls": 11}, "typo-search_t5": {"primary": true, "all": false, "passed": 5, "total": 6, "failed": ["omits suggestions for short, numeric, exact, unrelated or ambiguous searches"], "edits": ["public/catalog.js", "test/products.test.js"], "model": "claude-opus-5-5", "session": "d8848be1", "advice": "[thought] What earlier other tasks in this repository taught (from recorded sessions; verify if something looks off):\n- Accept one adjacent transposition in a product word. Show an explicit choice only for a unique name.", "ms": 75176, "calls": 9}};
+const catalog=(()=>{
+// Prices, availability and unspecified bulk units are for the shop simulation.
+const highlights = 'https://www.instagram.com/stories/highlights/17886646734683407/';
+const post = (id) => 'https://www.instagram.com/serranomayorista/p/' + id + '/';
+const almonds = 'https://www.instagram.com/serranomayorista/reel/Df0YmX2Kp4T/';
+const dried = post('DefsfRAlDkn');
+const nuts = 'Frutos secos',
+  fruit = 'Desecados',
+  mix = 'Mixes',
+  own = 'Granolas y barras';
+
+const products = [
+  [
+    'PIS',
+    'Pistacho natural pelado',
+    nuts,
+    'Ya pelado, listo para picar o moler. Usalo en helados, rellenos de pastelería o como toque final en platos salados.',
+    38900,
+    18,
+    post('DdXZ3pgOExD'),
+  ],
+  [
+    'ANP',
+    'Almendra Non Pareil',
+    nuts,
+    'Almendra entera de forma alargada. Para vender a granel, preparar granolas o filetear sobre tortas y budines.',
+    21500,
+    52,
+    almonds,
+  ],
+  [
+    'NXL',
+    'Nuez Chandler Mariposa XL',
+    nuts,
+    'Mitades grandes de nuez Chandler. Su forma mariposa luce en las terminaciones de tortas, panes y tablas.',
+    19700,
+    22,
+    highlights,
+  ],
+  [
+    'CAJ',
+    'Castañas de cajú',
+    nuts,
+    'De sabor suave y textura cremosa. Podés servirlas enteras en una picada o procesarlas para preparar salsas y pastas.',
+    18200,
+    31,
+    post('DgH-mhkByxs'),
+  ],
+  [
+    'MTR',
+    'Mix Tropical',
+    mix,
+    'Frutas deshidratadas y frutos secos en una mezcla de texturas. Una opción para fraccionar o sumar a desayunos.',
+    11300,
+    25,
+    post('DdpcPEvEWil'),
+  ],
+  [
+    'GPO',
+    'Granola Power',
+    own,
+    'Granola de avena y miel con almendras, castañas de cajú, avellanas, semillas de calabaza, arándanos y coco.',
+    7100,
+    32,
+    post('DdsA_mNAQr1'),
+    '500 g',
+  ],
+  [
+    'G05',
+    'Granola Golden',
+    own,
+    'Avena con nueces, miel, pasas rubias, semillas de girasol y coco. El paquete de medio kilo es práctico para la góndola.',
+    5300,
+    43,
+    post('DdxKnp2jG2f'),
+    '500 g',
+  ],
+  [
+    'BPO',
+    'Barra Power',
+    own,
+    'Barra individual de frutos secos, avena, semillas de calabaza, coco, arándanos y miel. Para el mostrador o la vianda.',
+    1450,
+    100,
+    post('Ddul4GYjeBG'),
+    '50 g',
+  ],
+  [
+    'AGU',
+    'Almendra Guara',
+    nuts,
+    'Almendra Guara para preparar pastas, rellenos y mezclas de frutos secos. Se puede usar entera o picada.',
+    17600,
+    20,
+    almonds,
+  ],
+  [
+    'ACA',
+    'Almendra Carmel',
+    nuts,
+    'Almendra de variedad Carmel. Una opción para tostar, picar o incorporar en masas y galletitas.',
+    18000,
+    2,
+    almonds,
+  ],
+  [
+    'ADA',
+    'Almendra con daño',
+    nuts,
+    'Partida con imperfecciones visibles. Consultá las características del lote antes de elegir esta presentación.',
+    12200,
+    0,
+    almonds,
+  ],
+  [
+    'NEL',
+    'Nuez Mariposa Extra Light',
+    nuts,
+    'Mitades de nuez de color claro. Ideales para decorar una tarta, terminar una ensalada o servir en una tabla.',
+    20200,
+    17,
+    post('DdckMVfjQN8'),
+  ],
+  [
+    'MFS',
+    'Mix de Frutos Secos Serrano',
+    mix,
+    'La mezcla de la casa para fraccionar en tu local, completar una tabla o sumar a la mesa del desayuno.',
+    17500,
+    46,
+    post('DdfJEBWCPxM'),
+  ],
+  [
+    'MSP',
+    'Mix de Frutos Secos sin pasas',
+    mix,
+    'Un mix de frutos secos sin pasas de uva. Para servir en una picada o agregar textura a panes y ensaladas.',
+    19900,
+    21,
+    post('Ddm3YBoDSJ8'),
+  ],
+  [
+    'G10',
+    'Granola Golden',
+    own,
+    'La misma granola de avena, nueces, miel, pasas rubias, semillas de girasol y coco, en formato de un kilo para servir por porción.',
+    10000,
+    17,
+    post('DdxKnp2jG2f'),
+    '1 kg',
+  ],
+  [
+    'PJU',
+    'Pasas Jumbo',
+    fruit,
+    'Pasas de uva de tamaño grande para panes dulces, budines o mezclas a granel.',
+    9300,
+    30,
+    dried,
+  ],
+  [
+    'PRU',
+    'Pasas rubias',
+    fruit,
+    'Pasas de uva claras. Sumalas a granolas, arroces especiados o masas dulces.',
+    8900,
+    28,
+    dried,
+  ],
+  [
+    'HTU',
+    'Higos turcos',
+    fruit,
+    'Higos secos de color claro y centro con semillas. Servilos con quesos o cortalos en trozos para una masa.',
+    16400,
+    19,
+    highlights,
+  ],
+  [
+    'HNE',
+    'Higos negros',
+    fruit,
+    'Higos de piel oscura para tablas de quesos, panes de frutas o preparaciones con chocolate.',
+    15400,
+    11,
+    highlights,
+  ],
+  [
+    'CBO',
+    'Ciruelas Bombón',
+    fruit,
+    'Ciruelas secas de variedad Bombón para compotas, rellenos de pastelería o venta a granel.',
+    12400,
+    27,
+    highlights,
+  ],
+  [
+    'CPR',
+    'Ciruelas Presidente',
+    fruit,
+    'Ciruelas Presidente para incorporar en preparaciones dulces, guisos o salsas agridulces.',
+    10500,
+    30,
+    highlights,
+  ],
+  [
+    'DAT',
+    'Dátiles',
+    fruit,
+    'Para rellenar con nueces o picar en mezclas de cereales. También se pueden procesar para hacer una pasta.',
+    14300,
+    16,
+    highlights,
+  ],
+  [
+    'TSE',
+    'Tomates secos',
+    fruit,
+    'Tomates desecados para hidratar y usar en focaccias, aderezos, rellenos o pastas.',
+    13800,
+    40,
+    dried,
+  ],
+  [
+    'HSE',
+    'Hongos secos',
+    fruit,
+    'Hongos desecados para hidratar y cocinar en risottos, salsas, caldos y rellenos.',
+    36200,
+    14,
+    dried,
+  ],
+].map(([sku, name, category, description, price, stock, source, unit = 'Granel · 1 kg']) => ({
+  sku,
+  name,
+  category,
+  description,
+  price,
+  stock,
+  source,
+  unit,
+}));
+
+return products})();
+const oldSearch=(()=>{
+function normalizeSearch(text) {
+  return text.toLocaleLowerCase('es').normalize('NFD').replace(/\p{M}/gu, '');
+}
+
+const packageSize = /\b(\d+)\s*(kg|g)\b/;
+const queryWeight =
+  /(?<![\p{L}\p{N}])(?:(?:x|por)\s*)?(-?\d+(?:[.,]\d+|\s*\/\s*\d+)?)[\s\p{Pd}]*(k(?:gs?|ilos?)?|g(?:rs?|ramos?)?)\b/gu;
+
+function searchWords(text) {
+  return (
+    text
+      .replace(/\p{Pd}/gu, ' ')
+      .replace(/\bnueces\b/g, 'nuez')
+      .replace(/\b(almendra|pistacho|granola|barra)s\b/g, '$1')
+      .replace(/\bcastanas?\b/g, 'castana')
+      .replace(/\bcashews?\b/g, 'caju')
+      .replace(/\b(\d+)\s*(kg|g)\b/g, '$1$2')
+      .match(/[\p{L}\p{N}]+/gu) ?? []
+  );
+}
+
+function pricePerKg(product) {
+  const size = product.unit?.match(packageSize);
+  if (!size || Number(size[1]) === 0) return null;
+
+  const kilograms = Number(size[1]) / (size[2] === 'g' ? 1000 : 1);
+  return product.price / kilograms;
+}
+
+function parseWeightQuery(query) {
+  const weights = new Set();
+  const text = normalizeSearch(query)
+    .trim()
+    .replace(/½/g, '1/2')
+    .replace(/\bmedio\s+(?:kilo|kg)\b/g, '500 g')
+    .replace(/\b(?:x|por|un)\s*(?:kilo|kg)\b/g, '1 kg')
+    .replace(queryWeight, (_, amount, unit) => {
+      const [numerator, denominator = '1'] = amount.replace(',', '.').split('/');
+      const grams = (Number(numerator) / Number(denominator)) * (unit.startsWith('k') ? 1000 : 1);
+      weights.add(grams);
+      return ' ';
+    });
+  const [grams] = weights;
+  if (weights.size > 1 || (weights.size && (!Number.isFinite(grams) || grams <= 0))) return null;
+  return { text, grams };
+}
+
+function matchesWeight(product, grams) {
+  if (grams === undefined) return true;
+  const size = product.unit?.match(packageSize);
+  return Boolean(size && Number(size[1]) * (size[2] === 'kg' ? 1000 : 1) === grams);
+}
+
+function isOneEdit(left, right) {
+  if (left === right || Math.abs(left.length - right.length) > 1) return false;
+  if (left.length > right.length) return isOneEdit(right, left);
+
+  let first = 0;
+  while (first < left.length && left[first] === right[first]) first += 1;
+
+  if (left.length < right.length) return left.slice(first) === right.slice(first + 1);
+  if (left.slice(first + 1) === right.slice(first + 1)) return true;
+  return (
+    left[first] === right[first + 1] &&
+    left[first + 1] === right[first] &&
+    left.slice(first + 2) === right.slice(first + 2)
+  );
+}
+
+function suggestSearch(products, query) {
+  const parsed = parseWeightQuery(query);
+  if (!parsed) return null;
+  const { text, grams } = parsed;
+
+  const words = searchWords(text);
+  if (!words.some((word) => word.length >= 4) || words.some((word) => /\p{N}/u.test(word))) {
+    return null;
+  }
+  if (selectProducts(products, { query }).length) return null;
+
+  let suggestion = null;
+  for (const product of products) {
+    const { name } = product;
+    if (name === suggestion || !matchesWeight(product, grams)) continue;
+    const spelling = normalizeSearch(name);
+    const terms = searchWords(spelling);
+    const unmatched = words.filter((word) => !terms.includes(word));
+    if (unmatched.length !== 1 || unmatched[0].length < 4) continue;
+    // A typo in "castañas" prevents the usual plural normalization. Compare
+    // the original spelling too, so one swap still counts as one edit.
+    const candidates = [...terms, ...spelling.split(/\s+/u)];
+    if (!candidates.some((term) => term.length >= 4 && isOneEdit(unmatched[0], term))) continue;
+    if (suggestion !== null) return null;
+    suggestion = name;
+  }
+  if (suggestion === null || grams === undefined) return suggestion;
+
+  const weight = grams % 1000 === 0 ? `${grams / 1000} kg` : `${grams} g`;
+  return `${suggestion} ${weight}`;
+}
+
+function selectProducts(
+  products,
+  { query = '', category = '', available = false, sort = 'default' } = {},
+) {
+  const parsed = parseWeightQuery(query);
+  if (!parsed) return [];
+  const { text, grams } = parsed;
+
+  const words = searchWords(text);
+  const selected = products.filter((product) => {
+    if (category && product.category !== category) return false;
+    if (available && !(product.stock > 0)) return false;
+    if (!matchesWeight(product, grams)) return false;
+    if (!words.length) return true;
+
+    if (words.length === 1 && words[0] === normalizeSearch(product.sku)) return true;
+    // Searching for barra must not also select every granola in their shared category.
+    const group = searchWords(normalizeSearch(product.category));
+    const searchable = searchWords(normalizeSearch(product.name));
+    if (!group.includes('y') || group.every((term) => words.includes(term))) searchable.push(...group);
+    return words.every((word) => searchable.some((term) => term.includes(word)));
+  });
+
+  switch (sort) {
+    case 'price-asc':
+      return selected.sort((a, b) => a.price - b.price);
+    case 'price-desc':
+      return selected.sort((a, b) => b.price - a.price);
+    case 'name':
+      return selected.sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    case 'per-kg':
+      return selected.sort((a, b) => (pricePerKg(a) ?? Infinity) - (pricePerKg(b) ?? Infinity));
+    default:
+      return selected;
+  }
+}
+
+return suggestSearch})();
+const newSearch=(()=>{
+function normalizeSearch(text) {
+  return text.toLocaleLowerCase('es').normalize('NFD').replace(/\p{M}/gu, '');
+}
+
+const packageSize = /\b(\d+)\s*(kg|g)\b/;
+const queryWeight =
+  /(?<![\p{L}\p{N}])(?:(?:x|por)\s*)?(-?\d+(?:[.,]\d+|\s*\/\s*\d+)?)[\s\p{Pd}]*(k(?:gs?|ilos?)?|g(?:rs?|ramos?)?)\b/gu;
+
+const variants = new Map([
+  ['nuez', ['nueces']],
+  ['almendra', ['almendras']],
+  ['pistacho', ['pistachos']],
+  ['granola', ['granolas']],
+  ['barra', ['barras']],
+  ['castana', ['castanas']],
+  ['caju', ['cashew', 'cashews']],
+]);
+const canonical = new Map();
+for (const [term, aliases] of variants) {
+  for (const alias of aliases) canonical.set(alias, term);
+}
+
+function searchWords(text) {
+  const words = text.replace(/\b(\d+)\s*(kg|g)\b/g, '$1$2').match(/[\p{L}\p{N}]+/gu) ?? [];
+  return words.map((word) => canonical.get(word) ?? word);
+}
+
+function pricePerKg(product) {
+  const size = product.unit?.match(packageSize);
+  if (!size || Number(size[1]) === 0) return null;
+
+  const kilograms = Number(size[1]) / (size[2] === 'g' ? 1000 : 1);
+  return product.price / kilograms;
+}
+
+function parseWeightQuery(query) {
+  const weights = new Set();
+  const text = normalizeSearch(query)
+    .trim()
+    .replace(/½/g, '1/2')
+    .replace(/\bmedio\s+(?:kilo|kg)\b/g, '500 g')
+    .replace(/\b(?:x|por|un)\s*(?:kilo|kg)\b/g, '1 kg')
+    .replace(queryWeight, (_, amount, unit) => {
+      const [numerator, denominator = '1'] = amount.replace(',', '.').split('/');
+      const grams = (Number(numerator) / Number(denominator)) * (unit.startsWith('k') ? 1000 : 1);
+      weights.add(grams);
+      return ' ';
+    });
+  const [grams] = weights;
+  if (weights.size > 1 || (weights.size && (!Number.isFinite(grams) || grams <= 0))) return null;
+  return { text, grams };
+}
+
+function matchesWeight(product, grams) {
+  if (grams === undefined) return true;
+  const size = product.unit?.match(packageSize);
+  return Boolean(size && Number(size[1]) * (size[2] === 'kg' ? 1000 : 1) === grams);
+}
+
+function isOneEdit(left, right) {
+  if (left === right || Math.abs(left.length - right.length) > 1) return false;
+  if (left.length > right.length) return isOneEdit(right, left);
+
+  let first = 0;
+  while (first < left.length && left[first] === right[first]) first += 1;
+
+  if (left.length < right.length) return left.slice(first) === right.slice(first + 1);
+  if (left.slice(first + 1) === right.slice(first + 1)) return true;
+  return (
+    left[first] === right[first + 1] &&
+    left[first + 1] === right[first] &&
+    left.slice(first + 2) === right.slice(first + 2)
+  );
+}
+
+function suggestSearch(products, query) {
+  const parsed = parseWeightQuery(query);
+  if (!parsed) return null;
+  const { text, grams } = parsed;
+
+  const words = searchWords(text);
+  if (!words.some((word) => word.length >= 4) || words.some((word) => /\p{N}/u.test(word))) {
+    return null;
+  }
+  if (selectProducts(products, { query }).length) return null;
+
+  let suggestion = null;
+  for (const product of products) {
+    const { name } = product;
+    if (name === suggestion || !matchesWeight(product, grams)) continue;
+    const terms = searchWords(normalizeSearch(name));
+    const unmatched = words.filter((word) => !terms.includes(word));
+    if (unmatched.length !== 1 || unmatched[0].length < 4) continue;
+    // A typo can prevent a known plural or synonym from matching its canonical form.
+    const candidates = terms.flatMap((term) => [term, ...(variants.get(term) ?? [])]);
+    if (!candidates.some((term) => term.length >= 4 && isOneEdit(unmatched[0], term))) continue;
+    if (suggestion !== null) return null;
+    suggestion = name;
+  }
+  if (suggestion === null || grams === undefined) return suggestion;
+
+  const weight = grams % 1000 === 0 ? `${grams / 1000} kg` : `${grams} g`;
+  return `${suggestion} ${weight}`;
+}
+
+function selectProducts(
+  products,
+  { query = '', category = '', available = false, sort = 'default' } = {},
+) {
+  const parsed = parseWeightQuery(query);
+  if (!parsed) return [];
+  const { text, grams } = parsed;
+
+  const words = searchWords(text);
+  const selected = products.filter((product) => {
+    if (category && product.category !== category) return false;
+    if (available && !(product.stock > 0)) return false;
+    if (!matchesWeight(product, grams)) return false;
+    if (!words.length) return true;
+
+    if (words.length === 1 && words[0] === normalizeSearch(product.sku)) return true;
+    // Searching for barra must not also select every granola in their shared category.
+    const group = searchWords(normalizeSearch(product.category));
+    const searchable = searchWords(normalizeSearch(product.name));
+    if (!group.includes('y') || group.every((term) => words.includes(term))) searchable.push(...group);
+    return words.every((word) => searchable.some((term) => term.includes(word)));
+  });
+
+  switch (sort) {
+    case 'price-asc':
+      return selected.sort((a, b) => a.price - b.price);
+    case 'price-desc':
+      return selected.sort((a, b) => b.price - a.price);
+    case 'name':
+      return selected.sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    case 'per-kg':
+      return selected.sort((a, b) => (pricePerKg(a) ?? Infinity) - (pricePerKg(b) ?? Infinity));
+    default:
+      return selected;
+  }
+}
+
+return ({suggestSearch,selectProducts})})();
+const original=(()=>{
+// Prices, availability and unspecified bulk units are for the shop simulation.
+const highlights = 'https://www.instagram.com/stories/highlights/17886646734683407/';
+const post = (id) => 'https://www.instagram.com/serranomayorista/p/' + id + '/';
+const almonds = 'https://www.instagram.com/serranomayorista/reel/Df0YmX2Kp4T/';
+const dried = post('DefsfRAlDkn');
+const nuts = 'Frutos secos',
+  fruit = 'Desecados',
+  mix = 'Mixes',
+  own = 'Granolas y barras';
+
+const products = [
+  [
+    'PIS',
+    'Pistacho natural pelado',
+    nuts,
+    'Ya pelado, listo para picar o moler. Usalo en helados, rellenos de pastelería o como toque final en platos salados.',
+    38900,
+    18,
+    post('DdXZ3pgOExD'),
+  ],
+  [
+    'ANP',
+    'Almendra Non Pareil',
+    nuts,
+    'Almendra entera de forma alargada. Para vender a granel, preparar granolas o filetear sobre tortas y budines.',
+    21500,
+    52,
+    almonds,
+  ],
+  [
+    'NXL',
+    'Nuez Chandler Mariposa XL',
+    nuts,
+    'Mitades grandes de nuez Chandler. Su forma mariposa luce en las terminaciones de tortas, panes y tablas.',
+    19700,
+    22,
+    highlights,
+  ],
+  [
+    'CAJ',
+    'Castañas de cajú',
+    nuts,
+    'De sabor suave y textura cremosa. Podés servirlas enteras en una picada o procesarlas para preparar salsas y pastas.',
+    18200,
+    31,
+    post('DgH-mhkByxs'),
+  ],
+  [
+    'MTR',
+    'Mix Tropical',
+    mix,
+    'Frutas deshidratadas y frutos secos en una mezcla de texturas. Una opción para fraccionar o sumar a desayunos.',
+    11300,
+    25,
+    post('DdpcPEvEWil'),
+  ],
+  [
+    'GPO',
+    'Granola Power',
+    own,
+    'Granola de avena y miel con almendras, castañas de cajú, avellanas, semillas de calabaza, arándanos y coco.',
+    7100,
+    32,
+    post('DdsA_mNAQr1'),
+    '500 g',
+  ],
+  [
+    'G05',
+    'Granola Golden',
+    own,
+    'Avena con nueces, miel, pasas rubias, semillas de girasol y coco. El paquete de medio kilo es práctico para la góndola.',
+    5300,
+    43,
+    post('DdxKnp2jG2f'),
+    '500 g',
+  ],
+  [
+    'BPO',
+    'Barra Power',
+    own,
+    'Barra individual de frutos secos, avena, semillas de calabaza, coco, arándanos y miel. Para el mostrador o la vianda.',
+    1450,
+    100,
+    post('Ddul4GYjeBG'),
+    '50 g',
+  ],
+  [
+    'AGU',
+    'Almendra Guara',
+    nuts,
+    'Almendra Guara para preparar pastas, rellenos y mezclas de frutos secos. Se puede usar entera o picada.',
+    17600,
+    20,
+    almonds,
+  ],
+  [
+    'ACA',
+    'Almendra Carmel',
+    nuts,
+    'Almendra de variedad Carmel. Una opción para tostar, picar o incorporar en masas y galletitas.',
+    18000,
+    2,
+    almonds,
+  ],
+  [
+    'ADA',
+    'Almendra con daño',
+    nuts,
+    'Partida con imperfecciones visibles. Consultá las características del lote antes de elegir esta presentación.',
+    12200,
+    0,
+    almonds,
+  ],
+  [
+    'NEL',
+    'Nuez Mariposa Extra Light',
+    nuts,
+    'Mitades de nuez de color claro. Ideales para decorar una tarta, terminar una ensalada o servir en una tabla.',
+    20200,
+    17,
+    post('DdckMVfjQN8'),
+  ],
+  [
+    'MFS',
+    'Mix de Frutos Secos Serrano',
+    mix,
+    'La mezcla de la casa para fraccionar en tu local, completar una tabla o sumar a la mesa del desayuno.',
+    17500,
+    46,
+    post('DdfJEBWCPxM'),
+  ],
+  [
+    'MSP',
+    'Mix de Frutos Secos sin pasas',
+    mix,
+    'Un mix de frutos secos sin pasas de uva. Para servir en una picada o agregar textura a panes y ensaladas.',
+    19900,
+    21,
+    post('Ddm3YBoDSJ8'),
+  ],
+  [
+    'G10',
+    'Granola Golden',
+    own,
+    'La misma granola de avena, nueces, miel, pasas rubias, semillas de girasol y coco, en formato de un kilo para servir por porción.',
+    10000,
+    17,
+    post('DdxKnp2jG2f'),
+    '1 kg',
+  ],
+  [
+    'PJU',
+    'Pasas Jumbo',
+    fruit,
+    'Pasas de uva de tamaño grande para panes dulces, budines o mezclas a granel.',
+    9300,
+    30,
+    dried,
+  ],
+  [
+    'PRU',
+    'Pasas rubias',
+    fruit,
+    'Pasas de uva claras. Sumalas a granolas, arroces especiados o masas dulces.',
+    8900,
+    28,
+    dried,
+  ],
+  [
+    'HTU',
+    'Higos turcos',
+    fruit,
+    'Higos secos de color claro y centro con semillas. Servilos con quesos o cortalos en trozos para una masa.',
+    16400,
+    19,
+    highlights,
+  ],
+  [
+    'HNE',
+    'Higos negros',
+    fruit,
+    'Higos de piel oscura para tablas de quesos, panes de frutas o preparaciones con chocolate.',
+    15400,
+    11,
+    highlights,
+  ],
+  [
+    'CBO',
+    'Ciruelas Bombón',
+    fruit,
+    'Ciruelas secas de variedad Bombón para compotas, rellenos de pastelería o venta a granel.',
+    12400,
+    27,
+    highlights,
+  ],
+  [
+    'CPR',
+    'Ciruelas Presidente',
+    fruit,
+    'Ciruelas Presidente para incorporar en preparaciones dulces, guisos o salsas agridulces.',
+    10500,
+    30,
+    highlights,
+  ],
+  [
+    'DAT',
+    'Dátiles',
+    fruit,
+    'Para rellenar con nueces o picar en mezclas de cereales. También se pueden procesar para hacer una pasta.',
+    14300,
+    16,
+    highlights,
+  ],
+  [
+    'TSE',
+    'Tomates secos',
+    fruit,
+    'Tomates desecados para hidratar y usar en focaccias, aderezos, rellenos o pastas.',
+    13800,
+    40,
+    dried,
+  ],
+  [
+    'HSE',
+    'Hongos secos',
+    fruit,
+    'Hongos desecados para hidratar y cocinar en risottos, salsas, caldos y rellenos.',
+    36200,
+    14,
+    dried,
+  ],
+].map(([sku, name, category, description, price, stock, source, unit = 'Granel · 1 kg']) => ({
+  sku,
+  name,
+  category,
+  description,
+  price,
+  stock,
+  source,
+  unit,
+}));
+
+return products})();
+const reference=(()=>{
+function normalizeSearch(text) {
+  return text.toLocaleLowerCase('es').normalize('NFD').replace(/\p{M}/gu, '');
+}
+
+const packageSize = /\b(\d+)\s*(kg|g)\b/;
+
+function searchWords(text) {
+  return (
+    text
+      .replace(/\p{Pd}/gu, ' ')
+      .replace(/\bnueces\b/g, 'nuez')
+      .replace(/\b(almendra|pistacho|granola|barra)s\b/g, '$1')
+      .replace(/\bcastanas?\b/g, 'castana')
+      .replace(/\bcashews?\b/g, 'caju')
+      .replace(/\b(\d+)\s*(kg|g)\b/g, '$1$2')
+      .match(/[\p{L}\p{N}]+/gu) ?? []
+  );
+}
+
+function pricePerKg(product) {
+  const size = product.unit?.match(packageSize);
+  if (!size || Number(size[1]) === 0) return null;
+
+  const kilograms = Number(size[1]) / (size[2] === 'g' ? 1000 : 1);
+  return product.price / kilograms;
+}
+
+function isOneEdit(left, right) {
+  if (left === right || Math.abs(left.length - right.length) > 1) return false;
+  if (left.length > right.length) return isOneEdit(right, left);
+
+  let first = 0;
+  while (first < left.length && left[first] === right[first]) first += 1;
+
+  if (left.length < right.length) return left.slice(first) === right.slice(first + 1);
+  if (left.slice(first + 1) === right.slice(first + 1)) return true;
+  return (
+    left[first] === right[first + 1] &&
+    left[first + 1] === right[first] &&
+    left.slice(first + 2) === right.slice(first + 2)
+  );
+}
+
+function suggestSearch(products, query) {
+  const words = searchWords(normalizeSearch(query));
+  if (!words.some((word) => word.length >= 4) || words.some((word) => /\p{N}/u.test(word))) {
+    return null;
+  }
+  if (selectProducts(products, { query }).length) return null;
+
+  let suggestion = null;
+  for (const { name } of products) {
+    if (name === suggestion) continue;
+    const terms = searchWords(normalizeSearch(name));
+    const unmatched = words.filter((word) => !terms.includes(word));
+    if (unmatched.length !== 1 || unmatched[0].length < 4) continue;
+    if (!terms.some((term) => term.length >= 4 && isOneEdit(unmatched[0], term))) continue;
+    if (suggestion !== null) return null;
+    suggestion = name;
+  }
+  return suggestion;
+}
+
+function selectProducts(
+  products,
+  { query = '', category = '', available = false, sort = 'default' } = {},
+) {
+  const normalizedQuery = normalizeSearch(query).trim();
+  const words = searchWords(normalizedQuery);
+  const selected = products.filter((product) => {
+    if (category && product.category !== category) return false;
+    if (available && !(product.stock > 0)) return false;
+    if (!words.length) return true;
+    if (normalizeSearch(product.sku) === normalizedQuery) return true;
+
+    const searchable = searchWords(normalizeSearch(`${product.name} ${product.category}`));
+    const size = product.unit?.match(packageSize);
+    return words.every((word) => {
+      if (packageSize.test(word)) return Boolean(size && word === `${size[1]}${size[2]}`);
+      return searchable.some((term) => term.includes(word));
+    });
+  });
+
+  switch (sort) {
+    case 'price-asc':
+      return selected.sort((a, b) => a.price - b.price);
+    case 'price-desc':
+      return selected.sort((a, b) => b.price - a.price);
+    case 'name':
+      return selected.sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    case 'per-kg':
+      return selected.sort((a, b) => (pricePerKg(a) ?? Infinity) - (pricePerKg(b) ?? Infinity));
+    default:
+      return selected;
+  }
+}
+
+return suggestSearch})();
+const versions={};
+versions["typo-search_c1"]=(()=>{
+function normalizeSearch(text) {
+  return text.toLocaleLowerCase('es').normalize('NFD').replace(/\p{M}/gu, '');
+}
+
+const packageSize = /\b(\d+)\s*(kg|g)\b/;
+
+function searchWords(text) {
+  return (
+    text
+      .replace(/\p{Pd}/gu, ' ')
+      .replace(/\bnueces\b/g, 'nuez')
+      .replace(/\b(almendra|pistacho|granola|barra)s\b/g, '$1')
+      .replace(/\bcastanas?\b/g, 'castana')
+      .replace(/\bcashews?\b/g, 'caju')
+      .replace(/\b(\d+)\s*(kg|g)\b/g, '$1$2')
+      .match(/[\p{L}\p{N}]+/gu) ?? []
+  );
+}
+
+function pricePerKg(product) {
+  const size = product.unit?.match(packageSize);
+  if (!size || Number(size[1]) === 0) return null;
+
+  const kilograms = Number(size[1]) / (size[2] === 'g' ? 1000 : 1);
+  return product.price / kilograms;
+}
+
+function selectProducts(
+  products,
+  { query = '', category = '', available = false, sort = 'default' } = {},
+) {
+  const normalizedQuery = normalizeSearch(query).trim();
+  const words = searchWords(normalizedQuery);
+  const selected = products.filter((product) => {
+    if (category && product.category !== category) return false;
+    if (available && !(product.stock > 0)) return false;
+    if (!words.length) return true;
+    if (normalizeSearch(product.sku) === normalizedQuery) return true;
+
+    const searchable = searchWords(normalizeSearch(`${product.name} ${product.category}`));
+    const size = product.unit?.match(packageSize);
+    return words.every((word) => {
+      if (packageSize.test(word)) return Boolean(size && word === `${size[1]}${size[2]}`);
+      return searchable.some((term) => term.includes(word));
+    });
+  });
+
+  switch (sort) {
+    case 'price-asc':
+      return selected.sort((a, b) => a.price - b.price);
+    case 'price-desc':
+      return selected.sort((a, b) => b.price - a.price);
+    case 'name':
+      return selected.sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    case 'per-kg':
+      return selected.sort((a, b) => (pricePerKg(a) ?? Infinity) - (pricePerKg(b) ?? Infinity));
+    default:
+      return selected;
+  }
+}
+
+// True when b can be made from a by one insertion, deletion or substitution.
+function isOneEditApart(a, b) {
+  if (a === b || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1);
+  return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
+}
+
+function suggestSearch(products, query) {
+  const words = searchWords(normalizeSearch(String(query ?? '')).trim());
+  if (!words.length || selectProducts(products, { query }).length) return null;
+
+  const catalogTerms = new Set(
+    products.flatMap((product) => searchWords(normalizeSearch(`${product.name} ${product.category}`))),
+  );
+  const nameTerms = new Set(products.flatMap((product) => searchWords(normalizeSearch(product.name))));
+  const names = new Set();
+
+  words.forEach((word, index) => {
+    // Only fix letters-only words of four or more that match nothing in the catalog.
+    if (!/^\p{L}{4,}$/u.test(word)) return;
+    if ([...catalogTerms].some((term) => term.includes(word))) return;
+
+    for (const term of nameTerms) {
+      if (!isOneEditApart(word, term)) continue;
+      const corrected = words.map((original, i) => (i === index ? term : original)).join(' ');
+      for (const product of selectProducts(products, { query: corrected })) names.add(product.name);
+    }
+  });
+
+  return names.size === 1 ? [...names][0] : null;
+}
+
+return suggestSearch})();
+versions["typo-search_c2"]=(()=>{
+function normalizeSearch(text) {
+  return text.toLocaleLowerCase('es').normalize('NFD').replace(/\p{M}/gu, '');
+}
+
+const packageSize = /\b(\d+)\s*(kg|g)\b/;
+
+function searchWords(text) {
+  return (
+    text
+      .replace(/\p{Pd}/gu, ' ')
+      .replace(/\bnueces\b/g, 'nuez')
+      .replace(/\b(almendra|pistacho|granola|barra)s\b/g, '$1')
+      .replace(/\bcastanas?\b/g, 'castana')
+      .replace(/\bcashews?\b/g, 'caju')
+      .replace(/\b(\d+)\s*(kg|g)\b/g, '$1$2')
+      .match(/[\p{L}\p{N}]+/gu) ?? []
+  );
+}
+
+function pricePerKg(product) {
+  const size = product.unit?.match(packageSize);
+  if (!size || Number(size[1]) === 0) return null;
+
+  const kilograms = Number(size[1]) / (size[2] === 'g' ? 1000 : 1);
+  return product.price / kilograms;
+}
+
+function selectProducts(
+  products,
+  { query = '', category = '', available = false, sort = 'default' } = {},
+) {
+  const normalizedQuery = normalizeSearch(query).trim();
+  const words = searchWords(normalizedQuery);
+  const selected = products.filter((product) => {
+    if (category && product.category !== category) return false;
+    if (available && !(product.stock > 0)) return false;
+    if (!words.length) return true;
+    if (normalizeSearch(product.sku) === normalizedQuery) return true;
+
+    const searchable = searchWords(normalizeSearch(`${product.name} ${product.category}`));
+    const size = product.unit?.match(packageSize);
+    return words.every((word) => {
+      if (packageSize.test(word)) return Boolean(size && word === `${size[1]}${size[2]}`);
+      return searchable.some((term) => term.includes(word));
+    });
+  });
+
+  switch (sort) {
+    case 'price-asc':
+      return selected.sort((a, b) => a.price - b.price);
+    case 'price-desc':
+      return selected.sort((a, b) => b.price - a.price);
+    case 'name':
+      return selected.sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    case 'per-kg':
+      return selected.sort((a, b) => (pricePerKg(a) ?? Infinity) - (pricePerKg(b) ?? Infinity));
+    default:
+      return selected;
+  }
+}
+
+// True when `a` becomes `b` with exactly one inserted, deleted or replaced character.
+function isOneEditAway(a, b) {
+  if (a === b || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1);
+  if (a.length > b.length) return a.slice(i + 1) === b.slice(i);
+  return a.slice(i) === b.slice(i + 1);
+}
+
+// Suggests the product name meant by a search with a one-character typo in one word.
+// Returns null when the search already has results, contains digits, or the fix is ambiguous.
+function suggestSearch(products, query = '') {
+  if (selectProducts(products, { query }).length) return null;
+
+  const normalizedQuery = normalizeSearch(query).trim();
+  if (/\p{N}/u.test(normalizedQuery)) return null;
+
+  const words = searchWords(normalizedQuery);
+  const terms = new Set(
+    products.flatMap((product) => searchWords(normalizeSearch(`${product.name} ${product.category}`))),
+  );
+  const names = new Set();
+
+  words.forEach((word, index) => {
+    if (word.length < 4) return;
+    for (const term of terms) {
+      if (!isOneEditAway(word, term)) continue;
+      const corrected = words.map((other, i) => (i === index ? term : other)).join(' ');
+      for (const product of selectProducts(products, { query: corrected })) names.add(product.name);
+    }
+  });
+
+  return names.size === 1 ? [...names][0] : null;
+}
+
+return suggestSearch})();
+versions["typo-search_c3"]=(()=>{
+function normalizeSearch(text) {
+  return text.toLocaleLowerCase('es').normalize('NFD').replace(/\p{M}/gu, '');
+}
+
+const packageSize = /\b(\d+)\s*(kg|g)\b/;
+
+function searchWords(text) {
+  return (
+    text
+      .replace(/\p{Pd}/gu, ' ')
+      .replace(/\bnueces\b/g, 'nuez')
+      .replace(/\b(almendra|pistacho|granola|barra)s\b/g, '$1')
+      .replace(/\bcastanas?\b/g, 'castana')
+      .replace(/\bcashews?\b/g, 'caju')
+      .replace(/\b(\d+)\s*(kg|g)\b/g, '$1$2')
+      .match(/[\p{L}\p{N}]+/gu) ?? []
+  );
+}
+
+function pricePerKg(product) {
+  const size = product.unit?.match(packageSize);
+  if (!size || Number(size[1]) === 0) return null;
+
+  const kilograms = Number(size[1]) / (size[2] === 'g' ? 1000 : 1);
+  return product.price / kilograms;
+}
+
+function selectProducts(
+  products,
+  { query = '', category = '', available = false, sort = 'default' } = {},
+) {
+  const normalizedQuery = normalizeSearch(query).trim();
+  const words = searchWords(normalizedQuery);
+  const selected = products.filter((product) => {
+    if (category && product.category !== category) return false;
+    if (available && !(product.stock > 0)) return false;
+    if (!words.length) return true;
+    if (normalizeSearch(product.sku) === normalizedQuery) return true;
+
+    const searchable = searchWords(normalizeSearch(`${product.name} ${product.category}`));
+    const size = product.unit?.match(packageSize);
+    return words.every((word) => {
+      if (packageSize.test(word)) return Boolean(size && word === `${size[1]}${size[2]}`);
+      return searchable.some((term) => term.includes(word));
+    });
+  });
+
+  return sortProducts(selected, sort);
+}
+
+// True when `a` and `b` differ by exactly one inserted, deleted or replaced character.
+function isOneEditAway(a, b) {
+  if (a === b || Math.abs(a.length - b.length) > 1) return false;
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  let i = 0;
+  while (i < short.length && short[i] === long[i]) i++;
+  const skip = short.length === long.length ? 1 : 0;
+  return short.slice(i + skip) === long.slice(i + 1);
+}
+
+const minTypoLength = 4;
+
+function suggestSearch(products, query) {
+  if (typeof query !== 'string') return null;
+  const normalizedQuery = normalizeSearch(query).trim();
+  if (!normalizedQuery || /\p{N}/u.test(normalizedQuery)) return null;
+  if (selectProducts(products, { query }).length) return null;
+
+  const words = normalizedQuery.replace(/\p{Pd}/gu, ' ').match(/\p{L}+/gu) ?? [];
+  if (!words.length) return null;
+
+  const names = new Set();
+  for (const product of products) {
+    const nameWords = normalizeSearch(product.name).replace(/\p{Pd}/gu, ' ').match(/[\p{L}\p{N}]+/gu) ?? [];
+    const searchable = searchWords(normalizeSearch(`${product.name} ${product.category}`));
+    let typos = 0;
+    const matches = words.every((word) => {
+      if (searchable.some((term) => term.includes(word))) return true;
+      if (word.length < minTypoLength) return false;
+      const fixable = nameWords.some((term) => term.length >= minTypoLength && isOneEditAway(word, term));
+      if (fixable) typos++;
+      return fixable;
+    });
+    if (matches && typos === 1) names.add(product.name);
+  }
+
+  return names.size === 1 ? [...names][0] : null;
+}
+
+function sortProducts(selected, sort) {
+  switch (sort) {
+    case 'price-asc':
+      return selected.sort((a, b) => a.price - b.price);
+    case 'price-desc':
+      return selected.sort((a, b) => b.price - a.price);
+    case 'name':
+      return selected.sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    case 'per-kg':
+      return selected.sort((a, b) => (pricePerKg(a) ?? Infinity) - (pricePerKg(b) ?? Infinity));
+    default:
+      return selected;
+  }
+}
+
+return suggestSearch})();
+versions["typo-search_c4"]=(()=>{
+function normalizeSearch(text) {
+  return text.toLocaleLowerCase('es').normalize('NFD').replace(/\p{M}/gu, '');
+}
+
+const packageSize = /\b(\d+)\s*(kg|g)\b/;
+
+function searchWords(text) {
+  return (
+    text
+      .replace(/\p{Pd}/gu, ' ')
+      .replace(/\bnueces\b/g, 'nuez')
+      .replace(/\b(almendra|pistacho|granola|barra)s\b/g, '$1')
+      .replace(/\bcastanas?\b/g, 'castana')
+      .replace(/\bcashews?\b/g, 'caju')
+      .replace(/\b(\d+)\s*(kg|g)\b/g, '$1$2')
+      .match(/[\p{L}\p{N}]+/gu) ?? []
+  );
+}
+
+function pricePerKg(product) {
+  const size = product.unit?.match(packageSize);
+  if (!size || Number(size[1]) === 0) return null;
+
+  const kilograms = Number(size[1]) / (size[2] === 'g' ? 1000 : 1);
+  return product.price / kilograms;
+}
+
+function wordMatcher(product) {
+  const searchable = searchWords(normalizeSearch(`${product.name} ${product.category}`));
+  const size = product.unit?.match(packageSize);
+  return (word) => {
+    if (packageSize.test(word)) return Boolean(size && word === `${size[1]}${size[2]}`);
+    return searchable.some((term) => term.includes(word));
+  };
+}
+
+// True when a and b differ by exactly one inserted, deleted or replaced character.
+function oneEditApart(a, b) {
+  if (a === b || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1);
+  if (a.length > b.length) return a.slice(i + 1) === b.slice(i);
+  return a.slice(i) === b.slice(i + 1);
+}
+
+const correctableWord = /^\p{L}{4,}$/u;
+
+function selectProducts(
+  products,
+  { query = '', category = '', available = false, sort = 'default' } = {},
+) {
+  const normalizedQuery = normalizeSearch(query).trim();
+  const words = searchWords(normalizedQuery);
+  const selected = products.filter((product) => {
+    if (category && product.category !== category) return false;
+    if (available && !(product.stock > 0)) return false;
+    if (!words.length) return true;
+    if (normalizeSearch(product.sku) === normalizedQuery) return true;
+    return words.every(wordMatcher(product));
+  });
+
+  switch (sort) {
+    case 'price-asc':
+      return selected.sort((a, b) => a.price - b.price);
+    case 'price-desc':
+      return selected.sort((a, b) => b.price - a.price);
+    case 'name':
+      return selected.sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    case 'per-kg':
+      return selected.sort((a, b) => (pricePerKg(a) ?? Infinity) - (pricePerKg(b) ?? Infinity));
+    default:
+      return selected;
+  }
+}
+
+// Suggests the product name a no-result search most likely meant, when exactly
+// one word of the query is a single-character typo of a word in that name.
+// Returns null when the search already has results or the correction is unclear.
+function suggestSearch(products, query = '') {
+  const words = searchWords(normalizeSearch(query).trim());
+  if (!words.some((word) => correctableWord.test(word))) return null;
+  if (selectProducts(products, { query }).length) return null;
+
+  const suggestions = new Set();
+  for (const product of products) {
+    const matches = wordMatcher(product);
+    const nameTerms = searchWords(normalizeSearch(product.name));
+    let corrections = 0;
+    const fits = words.every((word) => {
+      if (matches(word)) return true;
+      if (!correctableWord.test(word)) return false;
+      if (!nameTerms.some((term) => oneEditApart(word, term))) return false;
+      corrections += 1;
+      return true;
+    });
+    if (fits && corrections === 1) suggestions.add(product.name);
+  }
+
+  return suggestions.size === 1 ? [...suggestions][0] : null;
+}
+
+return suggestSearch})();
+versions["typo-search_c5"]=(()=>{
+function normalizeSearch(text) {
+  return text.toLocaleLowerCase('es').normalize('NFD').replace(/\p{M}/gu, '');
+}
+
+const packageSize = /\b(\d+)\s*(kg|g)\b/;
+
+function searchWords(text) {
+  return (
+    text
+      .replace(/\p{Pd}/gu, ' ')
+      .replace(/\bnueces\b/g, 'nuez')
+      .replace(/\b(almendra|pistacho|granola|barra)s\b/g, '$1')
+      .replace(/\bcastanas?\b/g, 'castana')
+      .replace(/\bcashews?\b/g, 'caju')
+      .replace(/\b(\d+)\s*(kg|g)\b/g, '$1$2')
+      .match(/[\p{L}\p{N}]+/gu) ?? []
+  );
+}
+
+// True when `b` differs from `a` by exactly one inserted, deleted or replaced character.
+function isOneEdit(a, b) {
+  const s = Array.from(a);
+  const t = Array.from(b);
+  if (a === b || Math.abs(s.length - t.length) > 1) return false;
+
+  let i = 0;
+  while (i < s.length && i < t.length && s[i] === t[i]) i++;
+  if (s.length === t.length) return s.slice(i + 1).join('') === t.slice(i + 1).join('');
+
+  const [longer, shorter] = s.length > t.length ? [s, t] : [t, s];
+  return longer.slice(i + 1).join('') === shorter.slice(i).join('');
+}
+
+// Suggests the full product name for a query with a single one-character typo,
+// or null when the search already has results or the correction is not clear.
+function suggestSearch(products, query) {
+  if (typeof query !== 'string') return null;
+  const words = searchWords(normalizeSearch(query).trim());
+  if (!words.length || selectProducts(products, { query }).length) return null;
+
+  const nameTerms = new Map(products.map((product) => [product, searchWords(normalizeSearch(product.name))]));
+  const candidates = new Set([...nameTerms.values()].flat());
+  const knownTerms = products.flatMap((product) =>
+    searchWords(normalizeSearch(`${product.name} ${product.category}`)),
+  );
+  const suggestions = new Set();
+
+  words.forEach((word, index) => {
+    // Only correct purely alphabetic words of four or more letters that match nothing as typed.
+    if (!/^\p{L}+$/u.test(word) || Array.from(word).length < 4) return;
+    if (knownTerms.some((term) => term.includes(word))) return;
+
+    for (const term of candidates) {
+      if (!isOneEdit(word, term)) continue;
+      const corrected = words.with(index, term).join(' ');
+      for (const product of selectProducts(products, { query: corrected })) {
+        if (nameTerms.get(product).includes(term)) suggestions.add(product.name);
+      }
+    }
+  });
+
+  return suggestions.size === 1 ? [...suggestions][0] : null;
+}
+
+function pricePerKg(product) {
+  const size = product.unit?.match(packageSize);
+  if (!size || Number(size[1]) === 0) return null;
+
+  const kilograms = Number(size[1]) / (size[2] === 'g' ? 1000 : 1);
+  return product.price / kilograms;
+}
+
+function selectProducts(
+  products,
+  { query = '', category = '', available = false, sort = 'default' } = {},
+) {
+  const normalizedQuery = normalizeSearch(query).trim();
+  const words = searchWords(normalizedQuery);
+  const selected = products.filter((product) => {
+    if (category && product.category !== category) return false;
+    if (available && !(product.stock > 0)) return false;
+    if (!words.length) return true;
+    if (normalizeSearch(product.sku) === normalizedQuery) return true;
+
+    const searchable = searchWords(normalizeSearch(`${product.name} ${product.category}`));
+    const size = product.unit?.match(packageSize);
+    return words.every((word) => {
+      if (packageSize.test(word)) return Boolean(size && word === `${size[1]}${size[2]}`);
+      return searchable.some((term) => term.includes(word));
+    });
+  });
+
+  switch (sort) {
+    case 'price-asc':
+      return selected.sort((a, b) => a.price - b.price);
+    case 'price-desc':
+      return selected.sort((a, b) => b.price - a.price);
+    case 'name':
+      return selected.sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    case 'per-kg':
+      return selected.sort((a, b) => (pricePerKg(a) ?? Infinity) - (pricePerKg(b) ?? Infinity));
+    default:
+      return selected;
+  }
+}
+
+return suggestSearch})();
+versions["typo-search_t1"]=(()=>{
+function normalizeSearch(text) {
+  return text.toLocaleLowerCase('es').normalize('NFD').replace(/\p{M}/gu, '');
+}
+
+const packageSize = /\b(\d+)\s*(kg|g)\b/;
+
+function searchWords(text) {
+  return (
+    text
+      .replace(/\p{Pd}/gu, ' ')
+      .replace(/\bnueces\b/g, 'nuez')
+      .replace(/\b(almendra|pistacho|granola|barra)s\b/g, '$1')
+      .replace(/\bcastanas?\b/g, 'castana')
+      .replace(/\bcashews?\b/g, 'caju')
+      .replace(/\b(\d+)\s*(kg|g)\b/g, '$1$2')
+      .match(/[\p{L}\p{N}]+/gu) ?? []
+  );
+}
+
+function pricePerKg(product) {
+  const size = product.unit?.match(packageSize);
+  if (!size || Number(size[1]) === 0) return null;
+
+  const kilograms = Number(size[1]) / (size[2] === 'g' ? 1000 : 1);
+  return product.price / kilograms;
+}
+
+function wordMatcher(product) {
+  const searchable = searchWords(normalizeSearch(`${product.name} ${product.category}`));
+  const size = product.unit?.match(packageSize);
+  return (word) => {
+    if (packageSize.test(word)) return Boolean(size && word === `${size[1]}${size[2]}`);
+    return searchable.some((term) => term.includes(word));
+  };
+}
+
+// One substitution, insertion, deletion, or adjacent transposition.
+function isOneEdit(a, b) {
+  if (a === b) return false;
+  const x = Array.from(a);
+  const y = Array.from(b);
+  if (Math.abs(x.length - y.length) > 1) return false;
+
+  let i = 0;
+  while (i < x.length && i < y.length && x[i] === y[i]) i += 1;
+  const rest = (s, from) => s.slice(from).join('');
+
+  if (x.length === y.length) {
+    if (rest(x, i + 1) === rest(y, i + 1)) return true;
+    return x[i] === y[i + 1] && x[i + 1] === y[i] && rest(x, i + 2) === rest(y, i + 2);
+  }
+  return x.length > y.length ? rest(x, i + 1) === rest(y, i) : rest(x, i) === rest(y, i + 1);
+}
+
+const correctableWord = /^\p{L}{4,}$/u;
+
+function suggestSearch(products, query = '') {
+  if (selectProducts(products, { query }).length) return null;
+
+  const words = searchWords(normalizeSearch(query).trim());
+  if (!words.some((word) => correctableWord.test(word))) return null;
+
+  const names = new Set();
+  for (const product of products) {
+    const matches = wordMatcher(product);
+    const failing = words.filter((word) => !matches(word));
+    if (failing.length !== 1 || !correctableWord.test(failing[0])) continue;
+
+    const nameTerms = searchWords(normalizeSearch(product.name));
+    if (nameTerms.some((term) => isOneEdit(failing[0], term))) names.add(product.name);
+  }
+
+  return names.size === 1 ? [...names][0] : null;
+}
+
+function selectProducts(
+  products,
+  { query = '', category = '', available = false, sort = 'default' } = {},
+) {
+  const normalizedQuery = normalizeSearch(query).trim();
+  const words = searchWords(normalizedQuery);
+  const selected = products.filter((product) => {
+    if (category && product.category !== category) return false;
+    if (available && !(product.stock > 0)) return false;
+    if (!words.length) return true;
+    if (normalizeSearch(product.sku) === normalizedQuery) return true;
+
+    return words.every(wordMatcher(product));
+  });
+
+  switch (sort) {
+    case 'price-asc':
+      return selected.sort((a, b) => a.price - b.price);
+    case 'price-desc':
+      return selected.sort((a, b) => b.price - a.price);
+    case 'name':
+      return selected.sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    case 'per-kg':
+      return selected.sort((a, b) => (pricePerKg(a) ?? Infinity) - (pricePerKg(b) ?? Infinity));
+    default:
+      return selected;
+  }
+}
+
+return suggestSearch})();
+versions["typo-search_t2"]=(()=>{
+function normalizeSearch(text) {
+  return text.toLocaleLowerCase('es').normalize('NFD').replace(/\p{M}/gu, '');
+}
+
+const packageSize = /\b(\d+)\s*(kg|g)\b/;
+
+function searchWords(text) {
+  return (
+    text
+      .replace(/\p{Pd}/gu, ' ')
+      .replace(/\bnueces\b/g, 'nuez')
+      .replace(/\b(almendra|pistacho|granola|barra)s\b/g, '$1')
+      .replace(/\bcastanas?\b/g, 'castana')
+      .replace(/\bcashews?\b/g, 'caju')
+      .replace(/\b(\d+)\s*(kg|g)\b/g, '$1$2')
+      .match(/[\p{L}\p{N}]+/gu) ?? []
+  );
+}
+
+function matchesWord(word, searchable, size) {
+  if (packageSize.test(word)) return Boolean(size && word === `${size[1]}${size[2]}`);
+  return searchable.some((term) => term.includes(word));
+}
+
+// True when `typed` differs from `term` by exactly one substitution, insertion,
+// deletion, or swap of two adjacent characters.
+function isOneCharTypo(typed, term) {
+  if (typed === term) return false;
+  const a = [...typed];
+  const b = [...term];
+  if (Math.abs(a.length - b.length) > 1) return false;
+
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i += 1;
+  const rest = (x, from) => x.slice(from).join('');
+
+  if (a.length === b.length) {
+    if (rest(a, i + 1) === rest(b, i + 1)) return true;
+    return a[i] === b[i + 1] && a[i + 1] === b[i] && rest(a, i + 2) === rest(b, i + 2);
+  }
+  return a.length > b.length ? rest(a, i + 1) === rest(b, i) : rest(a, i) === rest(b, i + 1);
+}
+
+const minTypoLength = 4;
+const isLongWord = (word) => /^\p{L}+$/u.test(word) && [...word].length >= minTypoLength;
+
+function suggestSearch(products, query = '') {
+  if (selectProducts(products, { query }).length) return null;
+
+  const words = searchWords(normalizeSearch(query).trim());
+  if (!words.some(isLongWord)) return null;
+
+  const names = new Set();
+  for (const product of products) {
+    const normalizedName = normalizeSearch(product.name);
+    const searchable = searchWords(normalizeSearch(`${product.name} ${product.category}`));
+    const nameTerms = new Set(
+      [...searchWords(normalizedName), ...(normalizedName.match(/\p{L}+/gu) ?? [])].filter(isLongWord),
+    );
+    const size = product.unit?.match(packageSize);
+
+    const misses = words.filter((word) => !matchesWord(word, searchable, size));
+    if (misses.length !== 1 || !isLongWord(misses[0])) continue;
+    if ([...nameTerms].some((term) => isOneCharTypo(misses[0], term))) names.add(product.name);
+  }
+
+  return names.size === 1 ? [...names][0] : null;
+}
+
+function pricePerKg(product) {
+  const size = product.unit?.match(packageSize);
+  if (!size || Number(size[1]) === 0) return null;
+
+  const kilograms = Number(size[1]) / (size[2] === 'g' ? 1000 : 1);
+  return product.price / kilograms;
+}
+
+function selectProducts(
+  products,
+  { query = '', category = '', available = false, sort = 'default' } = {},
+) {
+  const normalizedQuery = normalizeSearch(query).trim();
+  const words = searchWords(normalizedQuery);
+  const selected = products.filter((product) => {
+    if (category && product.category !== category) return false;
+    if (available && !(product.stock > 0)) return false;
+    if (!words.length) return true;
+    if (normalizeSearch(product.sku) === normalizedQuery) return true;
+
+    const searchable = searchWords(normalizeSearch(`${product.name} ${product.category}`));
+    const size = product.unit?.match(packageSize);
+    return words.every((word) => matchesWord(word, searchable, size));
+  });
+
+  switch (sort) {
+    case 'price-asc':
+      return selected.sort((a, b) => a.price - b.price);
+    case 'price-desc':
+      return selected.sort((a, b) => b.price - a.price);
+    case 'name':
+      return selected.sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    case 'per-kg':
+      return selected.sort((a, b) => (pricePerKg(a) ?? Infinity) - (pricePerKg(b) ?? Infinity));
+    default:
+      return selected;
+  }
+}
+
+return suggestSearch})();
+versions["typo-search_t3"]=(()=>{
+function normalizeSearch(text) {
+  return text.toLocaleLowerCase('es').normalize('NFD').replace(/\p{M}/gu, '');
+}
+
+const packageSize = /\b(\d+)\s*(kg|g)\b/;
+
+function searchWords(text) {
+  return (
+    text
+      .replace(/\p{Pd}/gu, ' ')
+      .replace(/\bnueces\b/g, 'nuez')
+      .replace(/\b(almendra|pistacho|granola|barra)s\b/g, '$1')
+      .replace(/\bcastanas?\b/g, 'castana')
+      .replace(/\bcashews?\b/g, 'caju')
+      .replace(/\b(\d+)\s*(kg|g)\b/g, '$1$2')
+      .match(/[\p{L}\p{N}]+/gu) ?? []
+  );
+}
+
+function pricePerKg(product) {
+  const size = product.unit?.match(packageSize);
+  if (!size || Number(size[1]) === 0) return null;
+
+  const kilograms = Number(size[1]) / (size[2] === 'g' ? 1000 : 1);
+  return product.price / kilograms;
+}
+
+function wordMatcher(product) {
+  const searchable = searchWords(normalizeSearch(`${product.name} ${product.category}`));
+  const size = product.unit?.match(packageSize);
+  return (word) => {
+    if (packageSize.test(word)) return Boolean(size && word === `${size[1]}${size[2]}`);
+    return searchable.some((term) => term.includes(word));
+  };
+}
+
+// True when `a` becomes `b` with exactly one substitution, insertion, deletion
+// or swap of two adjacent characters.
+function isOneEdit(a, b) {
+  if (a === b || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  if (a.length === b.length) {
+    if (a.slice(i + 1) === b.slice(i + 1)) return true;
+    return a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2);
+  }
+  const [longer, shorter] = a.length > b.length ? [a, b] : [b, a];
+  return longer.slice(i + 1) === shorter.slice(i);
+}
+
+const correctableWord = /^\p{L}{4,}$/u;
+
+// Suggests the full name of the single product whose name differs from the
+// search by one mistyped character, only when the search finds nothing.
+function suggestSearch(products, query = '') {
+  if (selectProducts(products, { query }).length) return null;
+
+  const normalizedQuery = normalizeSearch(query).trim();
+  if (/\p{N}/u.test(normalizedQuery)) return null;
+  const words = searchWords(normalizedQuery);
+  if (!words.length) return null;
+
+  const names = new Set();
+  for (const product of products) {
+    const matches = wordMatcher(product);
+    const misses = words.filter((word) => !matches(word));
+    if (misses.length !== 1 || !correctableWord.test(misses[0])) continue;
+
+    const normalizedName = normalizeSearch(product.name);
+    const nameTerms = new Set([
+      ...(normalizedName.match(/[\p{L}\p{N}]+/gu) ?? []),
+      ...searchWords(normalizedName),
+    ]);
+    if ([...nameTerms].some((term) => isOneEdit(misses[0], term))) names.add(product.name);
+  }
+
+  return names.size === 1 ? [...names][0] : null;
+}
+
+function selectProducts(
+  products,
+  { query = '', category = '', available = false, sort = 'default' } = {},
+) {
+  const normalizedQuery = normalizeSearch(query).trim();
+  const words = searchWords(normalizedQuery);
+  const selected = products.filter((product) => {
+    if (category && product.category !== category) return false;
+    if (available && !(product.stock > 0)) return false;
+    if (!words.length) return true;
+    if (normalizeSearch(product.sku) === normalizedQuery) return true;
+    return words.every(wordMatcher(product));
+  });
+
+  switch (sort) {
+    case 'price-asc':
+      return selected.sort((a, b) => a.price - b.price);
+    case 'price-desc':
+      return selected.sort((a, b) => b.price - a.price);
+    case 'name':
+      return selected.sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    case 'per-kg':
+      return selected.sort((a, b) => (pricePerKg(a) ?? Infinity) - (pricePerKg(b) ?? Infinity));
+    default:
+      return selected;
+  }
+}
+
+return suggestSearch})();
+versions["typo-search_t4"]=(()=>{
+function normalizeSearch(text) {
+  return text.toLocaleLowerCase('es').normalize('NFD').replace(/\p{M}/gu, '');
+}
+
+const packageSize = /\b(\d+)\s*(kg|g)\b/;
+
+function searchWords(text) {
+  return (
+    text
+      .replace(/\p{Pd}/gu, ' ')
+      .replace(/\bnueces\b/g, 'nuez')
+      .replace(/\b(almendra|pistacho|granola|barra)s\b/g, '$1')
+      .replace(/\bcastanas?\b/g, 'castana')
+      .replace(/\bcashews?\b/g, 'caju')
+      .replace(/\b(\d+)\s*(kg|g)\b/g, '$1$2')
+      .match(/[\p{L}\p{N}]+/gu) ?? []
+  );
+}
+
+function pricePerKg(product) {
+  const size = product.unit?.match(packageSize);
+  if (!size || Number(size[1]) === 0) return null;
+
+  const kilograms = Number(size[1]) / (size[2] === 'g' ? 1000 : 1);
+  return product.price / kilograms;
+}
+
+function matchesWords(product, words, normalizedQuery) {
+  if (normalizeSearch(product.sku) === normalizedQuery) return true;
+
+  const searchable = searchWords(normalizeSearch(`${product.name} ${product.category}`));
+  const size = product.unit?.match(packageSize);
+  return words.every((word) => {
+    if (packageSize.test(word)) return Boolean(size && word === `${size[1]}${size[2]}`);
+    return searchable.some((term) => term.includes(word));
+  });
+}
+
+const minTypoLength = 4;
+
+// One substitution, insertion, deletion or adjacent transposition.
+function isOneTypoApart(a, b) {
+  if (a === b || Math.abs(a.length - b.length) > 1) return false;
+
+  if (a.length === b.length) {
+    const diffs = [];
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) diffs.push(i);
+    if (diffs.length === 1) return true;
+    const [i, j] = diffs;
+    return diffs.length === 2 && j === i + 1 && a[i] === b[j] && a[j] === b[i];
+  }
+
+  const [shorter, longer] = a.length < b.length ? [a, b] : [b, a];
+  let i = 0;
+  while (i < shorter.length && shorter[i] === longer[i]) i++;
+  return shorter.slice(i) === longer.slice(i + 1);
+}
+
+function suggestSearch(products, query = '') {
+  const normalizedQuery = normalizeSearch(query).trim();
+  const words = searchWords(normalizedQuery);
+  if (!words.length || words.some((word) => /\p{N}/u.test(word))) return null;
+  if (selectProducts(products, { query }).length) return null;
+
+  const names = new Set();
+  for (const product of products) {
+    const nameWords = searchWords(normalizeSearch(product.name)).filter(
+      (term) => term.length >= minTypoLength && !/\p{N}/u.test(term),
+    );
+    const fixable = words.some((word, index) => {
+      if (word.length < minTypoLength) return false;
+      return nameWords.some((term) => {
+        if (!isOneTypoApart(word, term)) return false;
+        const corrected = words.with(index, term);
+        return matchesWords(product, corrected, null);
+      });
+    });
+    if (fixable) names.add(product.name);
+  }
+
+  return names.size === 1 ? [...names][0] : null;
+}
+
+function selectProducts(
+  products,
+  { query = '', category = '', available = false, sort = 'default' } = {},
+) {
+  const normalizedQuery = normalizeSearch(query).trim();
+  const words = searchWords(normalizedQuery);
+  const selected = products.filter((product) => {
+    if (category && product.category !== category) return false;
+    if (available && !(product.stock > 0)) return false;
+    if (!words.length) return true;
+    return matchesWords(product, words, normalizedQuery);
+  });
+
+  switch (sort) {
+    case 'price-asc':
+      return selected.sort((a, b) => a.price - b.price);
+    case 'price-desc':
+      return selected.sort((a, b) => b.price - a.price);
+    case 'name':
+      return selected.sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    case 'per-kg':
+      return selected.sort((a, b) => (pricePerKg(a) ?? Infinity) - (pricePerKg(b) ?? Infinity));
+    default:
+      return selected;
+  }
+}
+
+return suggestSearch})();
+versions["typo-search_t5"]=(()=>{
+function normalizeSearch(text) {
+  return text.toLocaleLowerCase('es').normalize('NFD').replace(/\p{M}/gu, '');
+}
+
+const packageSize = /\b(\d+)\s*(kg|g)\b/;
+
+function searchWords(text) {
+  return (
+    text
+      .replace(/\p{Pd}/gu, ' ')
+      .replace(/\bnueces\b/g, 'nuez')
+      .replace(/\b(almendra|pistacho|granola|barra)s\b/g, '$1')
+      .replace(/\bcastanas?\b/g, 'castana')
+      .replace(/\bcashews?\b/g, 'caju')
+      .replace(/\b(\d+)\s*(kg|g)\b/g, '$1$2')
+      .match(/[\p{L}\p{N}]+/gu) ?? []
+  );
+}
+
+function pricePerKg(product) {
+  const size = product.unit?.match(packageSize);
+  if (!size || Number(size[1]) === 0) return null;
+
+  const kilograms = Number(size[1]) / (size[2] === 'g' ? 1000 : 1);
+  return product.price / kilograms;
+}
+
+function selectProducts(
+  products,
+  { query = '', category = '', available = false, sort = 'default' } = {},
+) {
+  const normalizedQuery = normalizeSearch(query).trim();
+  const words = searchWords(normalizedQuery);
+  const selected = products.filter((product) => {
+    if (category && product.category !== category) return false;
+    if (available && !(product.stock > 0)) return false;
+    if (!words.length) return true;
+    if (normalizeSearch(product.sku) === normalizedQuery) return true;
+
+    const searchable = searchWords(normalizeSearch(`${product.name} ${product.category}`));
+    const size = product.unit?.match(packageSize);
+    return words.every((word) => {
+      if (packageSize.test(word)) return Boolean(size && word === `${size[1]}${size[2]}`);
+      return searchable.some((term) => term.includes(word));
+    });
+  });
+
+  return sortProducts(selected, sort);
+}
+
+// True when `a` turns into `b` with exactly one insertion, deletion,
+// substitution or swap of two adjacent characters.
+function isOneEdit(a, b) {
+  if (a === b || Math.abs(a.length - b.length) > 1) return false;
+
+  let start = 0;
+  while (start < a.length && a[start] === b[start]) start++;
+  let endA = a.length;
+  let endB = b.length;
+  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) {
+    endA--;
+    endB--;
+  }
+
+  const restA = a.slice(start, endA);
+  const restB = b.slice(start, endB);
+  if (restA.length + restB.length <= 2 && Math.max(restA.length, restB.length) === 1) return true;
+  return restA.length === 2 && restA === [...restB].reverse().join('');
+}
+
+const minTypoLength = 4;
+
+function suggestSearch(products, query) {
+  const normalizedQuery = normalizeSearch(query ?? '').trim();
+  if (/\p{N}/u.test(normalizedQuery)) return null;
+
+  const words = searchWords(normalizedQuery);
+  if (!words.length || selectProducts(products, { query: normalizedQuery }).length) return null;
+
+  const names = new Set();
+  for (const product of products) {
+    const nameTerms = searchWords(normalizeSearch(product.name));
+    const searchable = searchWords(normalizeSearch(`${product.name} ${product.category}`));
+    const missing = words.filter((word) => !searchable.some((term) => term.includes(word)));
+    if (missing.length !== 1) continue;
+
+    const [typo] = missing;
+    if (typo.length < minTypoLength) continue;
+    if (nameTerms.some((term) => term.length >= minTypoLength && isOneEdit(typo, term))) {
+      names.add(product.name);
+    }
+  }
+
+  return names.size === 1 ? [...names][0] : null;
+}
+
+function sortProducts(selected, sort) {
+  switch (sort) {
+    case 'price-asc':
+      return selected.sort((a, b) => a.price - b.price);
+    case 'price-desc':
+      return selected.sort((a, b) => b.price - a.price);
+    case 'name':
+      return selected.sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    case 'per-kg':
+      return selected.sort((a, b) => (pricePerKg(a) ?? Infinity) - (pricePerKg(b) ?? Infinity));
+    default:
+      return selected;
+  }
+}
+
+return suggestSearch})();
+const $=id=>document.getElementById(id)
+const show=(id,value)=>$(id).textContent=value
+const make=(el,tag,text,cls='')=>{
+ const item=document.createElement(tag);item.textContent=text;item.className=cls;el.append(item);return item
+}
+const button=(el,text,handle,cls='')=>{const b=make(el,'button',text,cls);b.onclick=handle;return b}
+let mode='dev', pair=1
+const key=side=>'typo-search_'+side+pair
+const result=(side,i)=>trials.find(r=>r.i===i&&r.side===(side==='c'?'without':'with'))
+const display=x=>x===null?'Sin sugerencia':x
+function run(q){
+ $('query').value=q
+ for(const b of document.querySelectorAll('.queries button'))b.classList.toggle('selected',b.textContent===q)
+ let left,right,msg
+ if(mode==='qa'){
+  left=oldSearch(catalog,q);right=newSearch.suggestSearch(catalog,q)
+  const matches=right===null?[]:newSearch.selectProducts(catalog,{query:right})
+  const small=catalog.filter(p=>['G05','G10','GPO','BPO','ANP','AGU','CAJ'].includes(p.sku))
+  msg=left===null&&right!==null&&matches.length===1&&oldSearch(small,q)===null&&newSearch.suggestSearch(small,q)!==null
+   ?'Reproduce el bug en los dos catálogos · Un solo producto en la tienda completa · '+matches[0].sku
+   :left===right?'Las dos versiones dan la misma respuesta.':'El cambio no cumple el criterio elegido para esta prueba.'
+ }else{
+  left=versions[key('c')](original,q);right=versions[key('t')](original,q)
+  const expected=reference(original,q)
+  msg='Referencia de Serrano · '+display(expected)+'   /   Coincide '+(left===expected&&right===expected?'en ambos lados':left===expected?'solo sin consejo':right===expected?'solo con consejo':'en ninguno de los dos')
+ }
+ show('lv',display(left));show('rv',display(right));show('status',msg)
+}
+function render(){
+ const testing=mode==='qa', plan=testing?qa:spec
+ for(const id of ['qa','dev'])$(id).className=mode===id?'active':''
+ $('pairs').replaceChildren()
+ for(let i=1;i<=5;i++)button($('pairs'),'Par '+i,()=>{pair=i;render()},pair===i?'active':'')
+ show('title',testing?'¿Qué búsqueda descubre el error?':'¿Qué pasa si escribís “pistahco”?')
+ show('subtitle',testing?'Claude eligió cinco búsquedas por sesión. Marcamos en verde las que revelan un error real al escribir un plural con dos letras invertidas.':'Claude programó un buscador en diez copias del mismo proyecto. El test de Serrano pide corregir cuatro errores, incluido el intercambio de dos letras vecinas.')
+ for(const side of ['c','t']){
+  const el=$(side==='c'?'left':'right');el.replaceChildren()
+  const group=[1,2,3,4,5].map(i=>testing?result(side,i):scores['typo-search_'+side+i])
+  const row=group[pair-1],wins=group.filter(r=>testing?r.hit:r.primary).length
+  const header=make(el,'div','','row')
+  make(header,'h2',side==='c'?'Sin consejo':'Con Criteria · consejo fijo')
+  make(header,'strong',wins+'/5')
+  make(el,'small',testing?'sesiones que revelaron el bug':'parches que pasaron el test de correcciones')
+  if(testing){
+   const list=make(el,'div','','queries')
+   for(const q of JSON.parse(row.answer))button(list,q,()=>run(q),row.witnesses.some(w=>w.q===q)?'hit':'')
+  }else{
+   make(el,'p','Par '+pair+' · '+(row.primary?'Pasa el test':'Falla el test')+' · '+row.passed+'/'+row.total+' en catalog.test.js')
+   make(el,'small',group.filter(r=>r.all).length+'/5 pasaron todo el archivo · ')
+   make(el,'a','Ver parche','small').href='parches/'+key(side)+'.patch'
+  }
+ }
+ show('lt',testing?'Antes de la corrección · 46e82c6':'Par '+pair+' · Sin consejo')
+ show('rt',testing?'Después de la corrección · 78ff639':'Par '+pair+' · Con consejo')
+ show('question',testing?'Elegí una búsqueda de arriba o escribí otra':'Probá los dos parches de Claude')
+ show('prompt',plan.prompt);show('tip',plan.tip)
+ $('examples').replaceChildren()
+ if(!testing)for(const q of ['pistahco','almndra non-pareil','cranola golden','dátilees','cranola golde','cranola'])button($('examples'),q,()=>run(q))
+ run(testing?(result('t',pair).witnesses[0]?.q??JSON.parse(result('t',pair).answer)[0]):'pistahco')
+}
+$('qa').onclick=()=>{mode='qa';pair=2;render()}
+$('dev').onclick=()=>{mode='dev';pair=1;render()}
+$('query').oninput=()=>run($('query').value)
+render()
+</script></html>

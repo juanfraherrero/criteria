@@ -1,0 +1,102 @@
+--- a/public/catalog.js
++++ b/public/catalog.js
+@@ -45,6 +45,56 @@
+     });
+   });
+ 
++  return sortProducts(selected, sort);
++}
++
++// True when `a` turns into `b` with exactly one insertion, deletion,
++// substitution or swap of two adjacent characters.
++function isOneEdit(a, b) {
++  if (a === b || Math.abs(a.length - b.length) > 1) return false;
++
++  let start = 0;
++  while (start < a.length && a[start] === b[start]) start++;
++  let endA = a.length;
++  let endB = b.length;
++  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) {
++    endA--;
++    endB--;
++  }
++
++  const restA = a.slice(start, endA);
++  const restB = b.slice(start, endB);
++  if (restA.length + restB.length <= 2 && Math.max(restA.length, restB.length) === 1) return true;
++  return restA.length === 2 && restA === [...restB].reverse().join('');
++}
++
++const minTypoLength = 4;
++
++export function suggestSearch(products, query) {
++  const normalizedQuery = normalizeSearch(query ?? '').trim();
++  if (/\p{N}/u.test(normalizedQuery)) return null;
++
++  const words = searchWords(normalizedQuery);
++  if (!words.length || selectProducts(products, { query: normalizedQuery }).length) return null;
++
++  const names = new Set();
++  for (const product of products) {
++    const nameTerms = searchWords(normalizeSearch(product.name));
++    const searchable = searchWords(normalizeSearch(`${product.name} ${product.category}`));
++    const missing = words.filter((word) => !searchable.some((term) => term.includes(word)));
++    if (missing.length !== 1) continue;
++
++    const [typo] = missing;
++    if (typo.length < minTypoLength) continue;
++    if (nameTerms.some((term) => term.length >= minTypoLength && isOneEdit(typo, term))) {
++      names.add(product.name);
++    }
++  }
++
++  return names.size === 1 ? [...names][0] : null;
++}
++
++function sortProducts(selected, sort) {
+   switch (sort) {
+     case 'price-asc':
+       return selected.sort((a, b) => a.price - b.price);
+--- a/test/products.test.js
++++ b/test/products.test.js
+@@ -1,7 +1,39 @@
+ import assert from 'node:assert/strict';
+ import test from 'node:test';
+ import { products } from '../lib/products.js';
+-import { selectProducts, pricePerKg } from '../public/catalog.js';
++import { selectProducts, pricePerKg, suggestSearch } from '../public/catalog.js';
++
++test('suggests the full product name for a clear one-character typo', () => {
++  for (const [query, name] of [
++    ['pistahco', 'Pistacho natural pelado'], // adjacent swap
++    ['pistaxho', 'Pistacho natural pelado'], // substitution
++    ['pistachoo', 'Pistacho natural pelado'], // extra letter
++    ['pistaco', 'Pistacho natural pelado'], // missing letter
++    ['PISTÁHCO natural', 'Pistacho natural pelado'],
++    ['higos turcso', 'Higos turcos'],
++    ['granola goldne', 'Granola Golden'], // two SKUs, one name
++  ]) {
++    assert.deepEqual(selectProducts(products, { query }), [], query);
++    assert.equal(suggestSearch(products, query), name, query);
++  }
++});
++
++test('does not suggest when results exist, the fix is ambiguous, or the query is numeric or short', () => {
++  for (const query of [
++    'pistacho', // already has results
++    'almendar', // several almendra products with different names
++    'higso', // Higos turcos and Higos negros
++    'pistahco 1kg',
++    '5000',
++    'nuz', // too short to correct
++    'pistahco hongos', // only the typo word may miss
++    'pistxxho', // two edits
++    '',
++    '   ',
++  ]) {
++    assert.equal(suggestSearch(products, query), null, query);
++  }
++});
+ 
+ test('demo products have unique SKUs, positive prices, stock counts, and source links', () => {
+   assert.equal(new Set(products.map(({ sku }) => sku)).size, products.length);

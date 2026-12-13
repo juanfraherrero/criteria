@@ -1,0 +1,118 @@
+--- a/public/catalog.js
++++ b/public/catalog.js
+@@ -25,6 +25,27 @@
+   return product.price / kilograms;
+ }
+ 
++function wordMatcher(product) {
++  const searchable = searchWords(normalizeSearch(`${product.name} ${product.category}`));
++  const size = product.unit?.match(packageSize);
++  return (word) => {
++    if (packageSize.test(word)) return Boolean(size && word === `${size[1]}${size[2]}`);
++    return searchable.some((term) => term.includes(word));
++  };
++}
++
++// True when a and b differ by exactly one inserted, deleted or replaced character.
++function oneEditApart(a, b) {
++  if (a === b || Math.abs(a.length - b.length) > 1) return false;
++  let i = 0;
++  while (i < a.length && i < b.length && a[i] === b[i]) i++;
++  if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1);
++  if (a.length > b.length) return a.slice(i + 1) === b.slice(i);
++  return a.slice(i) === b.slice(i + 1);
++}
++
++const correctableWord = /^\p{L}{4,}$/u;
++
+ export function selectProducts(
+   products,
+   { query = '', category = '', available = false, sort = 'default' } = {},
+@@ -36,13 +57,7 @@
+     if (available && !(product.stock > 0)) return false;
+     if (!words.length) return true;
+     if (normalizeSearch(product.sku) === normalizedQuery) return true;
+-
+-    const searchable = searchWords(normalizeSearch(`${product.name} ${product.category}`));
+-    const size = product.unit?.match(packageSize);
+-    return words.every((word) => {
+-      if (packageSize.test(word)) return Boolean(size && word === `${size[1]}${size[2]}`);
+-      return searchable.some((term) => term.includes(word));
+-    });
++    return words.every(wordMatcher(product));
+   });
+ 
+   switch (sort) {
+@@ -58,3 +73,29 @@
+       return selected;
+   }
+ }
++
++// Suggests the product name a no-result search most likely meant, when exactly
++// one word of the query is a single-character typo of a word in that name.
++// Returns null when the search already has results or the correction is unclear.
++export function suggestSearch(products, query = '') {
++  const words = searchWords(normalizeSearch(query).trim());
++  if (!words.some((word) => correctableWord.test(word))) return null;
++  if (selectProducts(products, { query }).length) return null;
++
++  const suggestions = new Set();
++  for (const product of products) {
++    const matches = wordMatcher(product);
++    const nameTerms = searchWords(normalizeSearch(product.name));
++    let corrections = 0;
++    const fits = words.every((word) => {
++      if (matches(word)) return true;
++      if (!correctableWord.test(word)) return false;
++      if (!nameTerms.some((term) => oneEditApart(word, term))) return false;
++      corrections += 1;
++      return true;
++    });
++    if (fits && corrections === 1) suggestions.add(product.name);
++  }
++
++  return suggestions.size === 1 ? [...suggestions][0] : null;
++}
+--- a/test/catalog.test.js
++++ b/test/catalog.test.js
+@@ -1,6 +1,7 @@
+ import assert from 'node:assert/strict';
+ import test from 'node:test';
+-import { selectProducts } from '../public/catalog.js';
++import { selectProducts, suggestSearch } from '../public/catalog.js';
++import { products as catalog } from '../lib/products.js';
+ 
+ const products = [
+   { sku: 'M', name: 'Molino manual', price: 42, stock: 2, category: 'Café' },
+@@ -13,6 +14,31 @@
+   assert.deepEqual(selectProducts(products, { query: '  CAFÉ   granos  ' }), [products[2]]);
+   assert.deepEqual(selectProducts(products, { query: 'limon' }), [products[1]]);
+   assert.deepEqual(selectProducts(products, { query: 'granos manual' }), []);
++});
++
++test('suggests the full product name for a one-character typo', () => {
++  assert.equal(suggestSearch(catalog, 'pistacjo'), 'Pistacho natural pelado');
++  assert.equal(suggestSearch(catalog, 'Almendra Guarra'), 'Almendra Guara');
++  assert.equal(suggestSearch(catalog, 'higos turcis'), 'Higos turcos');
++  assert.equal(suggestSearch(catalog, 'TOMATEZ'), 'Tomates secos');
++  assert.equal(suggestSearch(catalog, 'granola goldem'), 'Granola Golden');
++  assert.equal(suggestSearch(catalog, 'granola goldem 500g'), 'Granola Golden');
++});
++
++test('does not suggest when the search has results or the correction is unclear', () => {
++  assert.equal(suggestSearch(catalog, 'pistacho'), null);
++  assert.equal(suggestSearch(catalog, ''), null);
++  assert.equal(suggestSearch(catalog, 'nuex'), null);
++  assert.equal(suggestSearch(catalog, 'pistacjo naturl'), null);
++  assert.equal(suggestSearch(catalog, 'pistaxxo'), null);
++  assert.equal(suggestSearch(catalog, 'granola goldem 200g'), null);
++});
++
++test('ignores numeric searches and words shorter than four letters', () => {
++  assert.equal(suggestSearch(catalog, '500'), null);
++  assert.equal(suggestSearch(catalog, '38900'), null);
++  assert.equal(suggestSearch(catalog, 'mox'), null);
++  assert.equal(suggestSearch(catalog, 'nez'), null);
+ });
+ 
+ test('sorts by price per kilogram with stable ties', () => {

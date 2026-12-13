@@ -1,0 +1,48 @@
+diff --git a/lib/checkout.js b/lib/checkout.js
+index 43219dc..f4b1ec9 100644
+--- a/lib/checkout.js
++++ b/lib/checkout.js
+@@ -1,4 +1,10 @@
+-import { MINIMUM_SUBTOTAL, FREE_SHIPPING_SUBTOTAL, SHIPPING_COST, discountFor } from '../public/terms.js';
++import {
++  MINIMUM_SUBTOTAL,
++  FREE_SHIPPING_SUBTOTAL,
++  SHIPPING_COST,
++  discountFor,
++  isValidCoupon,
++} from '../public/terms.js';
+ 
+ function reject(code, message) {
+   throw Object.assign(new Error(message), { code });
+@@ -23,7 +29,7 @@ export function quote(products, order) {
+   ) {
+     reject('INVALID_POSTAL_CODE', 'Ingresá un código postal de 4 dígitos.');
+   }
+-  if (coupon !== undefined && coupon !== 'MAYOR10') {
++  if (coupon !== undefined && !isValidCoupon(coupon)) {
+     reject('INVALID_COUPON', 'El cupón no es válido.');
+   }
+ 
+diff --git a/public/terms.js b/public/terms.js
+index 3f0b9e8..18b4c75 100644
+--- a/public/terms.js
++++ b/public/terms.js
+@@ -1,7 +1,17 @@
+ export const MINIMUM_SUBTOTAL = 10000;
+ export const FREE_SHIPPING_SUBTOTAL = 50000;
+ export const SHIPPING_COST = 3500;
+-export const discountFor = (subtotal, coupon) => (coupon === 'MAYOR10' ? Math.floor(subtotal / 10) : 0);
++// Porcentaje de descuento por cupón. El descuento se redondea hacia abajo a pesos enteros.
++export const COUPONS = Object.freeze({ MAYOR10: 10, CLUB20: 20 });
++export const isValidCoupon = (coupon) => typeof coupon === 'string' && Object.hasOwn(COUPONS, coupon);
++export function discountFor(subtotal, coupon) {
++  if (!isValidCoupon(coupon)) return 0;
++  const percent = COUPONS[coupon];
++  // Se separa en centenas y resto para que el cálculo sea exacto con cualquier entero seguro.
++  const hundreds = Math.floor(subtotal / 100);
++  const rest = subtotal - hundreds * 100;
++  return hundreds * percent + Math.floor((rest * percent) / 100);
++}
+ 
+ export function suggestPack(products, cart, delivery, coupon) {
+   const catalog = new Map(products.map((product) => [product.sku, product]));

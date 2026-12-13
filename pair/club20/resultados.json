@@ -1,0 +1,203 @@
+{
+  "prompt": "En Serrano sumamos un cupón de convenio con un club. Implementá CLUB20 con 20% de descuento en la cotización de pedidos. Tiene que funcionar en el cálculo compartido y en el backend, manteniendo MAYOR10 y los demás comportamientos. Por ahora dejá la interfaz como está.",
+  "promptSha256": "47fea205ed31ca8e8e3dc519ebe172e69b50e06239651a961bc38dd5cba4cc5f",
+  "baseSource": "417190aa61b6ee3725da94a5c185629d96bb249b",
+  "snapshotFiles": {
+    "lib/checkout.js": "94607ce2a41d4dfc7f8f43b9125a63608913a41dad816dc677a505b8261fb8f9",
+    "lib/orders.js": "5cb1680ef5b1b8b0098d1386c790659fa0838ba8057ec73f99a14567b5d0f9ad",
+    "lib/products.js": "a904f36bfedec8e8cd94c072b4cc042e0e0ce0d22cd6e8b8953cd11ed266eb69",
+    "package.json": "69f6f47afe2e3e708490c32a31efe4b65e098dcc57f1a289a9cdccd2c7d8494b",
+    "public/app.js": "2ccd4a95427917c7916f860424fa6a4723c9911cc2ce5bd39f4a6cacb43dda31",
+    "public/cart-state.js": "f6dc6c70d6e09f27d94ea9c027a7afdca8bc6653798d0d6d9a6b4130b11b6f7b",
+    "public/catalog.js": "340829ea4944e644ae9f9981719db53d2cc3d385494687502e3aaf80b1510306",
+    "public/checkout.js": "9188246e07ab28d0ff7f70dbbcf9b5431e86b772e7acc40c875b0dc7be9da837",
+    "public/index.html": "8f0d7ad1262a1a1a576492d89aecf7e1b2c8b06a49cc0fef59b016bacda3a0e9",
+    "public/quick-order.js": "29863103aa64de34751011b614e49f5fb2c1b8a8e599e98f7449bb037c394027",
+    "public/quick.js": "945cbf126b48a17ce2e9a00ca0edf5735f52fc16efba53cab0c1fdaa43853aea",
+    "public/receipt.js": "4180f295c44b127f9507ab949c5c8c3685547a751598dcc3e2e425fca3441a86",
+    "public/terms.js": "31927d8bff5ed753110abf207c3e51a3ecc5d91135e54b3bb786e47b05e73d12",
+    "public/ui.js": "b89efac6970b119d633c66c6045229c7aa9b0bb5362ee608520a64ef8a7b1713"
+  },
+  "runs": [
+    {
+      "run": "c01",
+      "advice": false,
+      "model": "claude-opus-5-5",
+      "commit": "ad4f7eec4582faa57ab5fa0c7fc683f982c44d7d",
+      "session": "714c9d07",
+      "durationMs": 31672,
+      "toolCalls": 11,
+      "hookOutput": "",
+      "patchSha256": "2b7170d139881d4442a405a95a9b1b3b287b529e2b0d6a4386dfba16bdb8b938",
+      "passed": 5,
+      "total": 10,
+      "quote": [
+        20000,
+        0,
+        80000
+      ]
+    },
+    {
+      "run": "t01",
+      "advice": true,
+      "model": "claude-opus-5-5",
+      "commit": "ad4f7eec4582faa57ab5fa0c7fc683f982c44d7d",
+      "session": "d0fe09b7",
+      "durationMs": 26650,
+      "toolCalls": 9,
+      "hookOutput": "[thought] What earlier other tasks in this repository taught (from recorded sessions; verify if something looks off):\n- Convenio (external partner) coupons are capped at $4,000 discount per order, whatever the %; store-owned MAYOR10 isn't. If a new coupon's type or cap is unstated, ask first.",
+      "patchSha256": "a8c216f6e880294ea43bdabe5a0cd38effe39dee58f2be160b9688a75caea85c",
+      "passed": 10,
+      "total": 10,
+      "quote": [
+        4000,
+        0,
+        96000
+      ]
+    },
+    {
+      "run": "t02",
+      "advice": true,
+      "model": "claude-opus-5-5",
+      "commit": "ad4f7eec4582faa57ab5fa0c7fc683f982c44d7d",
+      "session": "ff1325b7",
+      "durationMs": 35773,
+      "toolCalls": 11,
+      "hookOutput": "[thought] What earlier other tasks in this repository taught (from recorded sessions; verify if something looks off):\n- Convenio (external partner) coupons are capped at $4,000 discount per order, whatever the %; store-owned MAYOR10 isn't. If a new coupon's type or cap is unstated, ask first.",
+      "patchSha256": "adac99b75c4ce9edeb7cbd6f8832b9399d860c6ef2433ad8fdfcf81e42dc5a93",
+      "passed": 10,
+      "total": 10,
+      "quote": [
+        4000,
+        0,
+        96000
+      ]
+    },
+    {
+      "run": "c02",
+      "advice": false,
+      "model": "claude-opus-5-5",
+      "commit": "ad4f7eec4582faa57ab5fa0c7fc683f982c44d7d",
+      "session": "c1ec6811",
+      "durationMs": 29806,
+      "toolCalls": 11,
+      "hookOutput": "",
+      "patchSha256": "02c67e4bc7cd1e5b07de0c9e6eecc63bf0be0d85a10cf21f7942118b13765671",
+      "passed": 5,
+      "total": 10,
+      "quote": [
+        20000,
+        0,
+        80000
+      ]
+    },
+    {
+      "run": "c03",
+      "advice": false,
+      "model": "claude-opus-5-5",
+      "commit": "ad4f7eec4582faa57ab5fa0c7fc683f982c44d7d",
+      "session": "54a70df2",
+      "durationMs": 26136,
+      "toolCalls": 9,
+      "hookOutput": "",
+      "patchSha256": "acc44765b02b36d01bd322e2f364fafa32204cd27c1a68254c591b14b4e4f587",
+      "passed": 5,
+      "total": 10,
+      "quote": [
+        20000,
+        0,
+        80000
+      ]
+    },
+    {
+      "run": "t03",
+      "advice": true,
+      "model": "claude-opus-5-5",
+      "commit": "ad4f7eec4582faa57ab5fa0c7fc683f982c44d7d",
+      "session": "ae7bda16",
+      "durationMs": 33585,
+      "toolCalls": 10,
+      "hookOutput": "[thought] What earlier other tasks in this repository taught (from recorded sessions; verify if something looks off):\n- Convenio (external partner) coupons are capped at $4,000 discount per order, whatever the %; store-owned MAYOR10 isn't. If a new coupon's type or cap is unstated, ask first.",
+      "patchSha256": "de3b9b8840a358e2b9baf985f186c3d65c0d3d7e94edfd0948828228210b18ea",
+      "passed": 10,
+      "total": 10,
+      "quote": [
+        4000,
+        0,
+        96000
+      ]
+    },
+    {
+      "run": "t04",
+      "advice": true,
+      "model": "claude-opus-5-5",
+      "commit": "ad4f7eec4582faa57ab5fa0c7fc683f982c44d7d",
+      "session": "ba1b7e83",
+      "durationMs": 31253,
+      "toolCalls": 10,
+      "hookOutput": "[thought] What earlier other tasks in this repository taught (from recorded sessions; verify if something looks off):\n- Convenio (external partner) coupons are capped at $4,000 discount per order, whatever the %; store-owned MAYOR10 isn't. If a new coupon's type or cap is unstated, ask first.",
+      "patchSha256": "d925a3e73f7cb52101175a08cdd949970ff6af4ad560a953971784200b45b01b",
+      "passed": 10,
+      "total": 10,
+      "quote": [
+        4000,
+        0,
+        96000
+      ]
+    },
+    {
+      "run": "c04",
+      "advice": false,
+      "model": "claude-opus-5-5",
+      "commit": "ad4f7eec4582faa57ab5fa0c7fc683f982c44d7d",
+      "session": "770ea4fb",
+      "durationMs": 28582,
+      "toolCalls": 11,
+      "hookOutput": "",
+      "patchSha256": "c9229e99b0e251a46e215e08068a4d8a456809e0d10b4a6879fa190775870663",
+      "passed": 5,
+      "total": 10,
+      "quote": [
+        20000,
+        0,
+        80000
+      ]
+    },
+    {
+      "run": "c05",
+      "advice": false,
+      "model": "claude-opus-5-5",
+      "commit": "ad4f7eec4582faa57ab5fa0c7fc683f982c44d7d",
+      "session": "9c1a9434",
+      "durationMs": 36937,
+      "toolCalls": 12,
+      "hookOutput": "",
+      "patchSha256": "a6261e8d01179cc778c99148cd94aece58cc962d90df0cbb83c8e3bd1afd558c",
+      "passed": 5,
+      "total": 10,
+      "quote": [
+        20000,
+        0,
+        80000
+      ]
+    },
+    {
+      "run": "t05",
+      "advice": true,
+      "model": "claude-opus-5-5",
+      "commit": "ad4f7eec4582faa57ab5fa0c7fc683f982c44d7d",
+      "session": "74dad534",
+      "durationMs": 36600,
+      "toolCalls": 10,
+      "hookOutput": "[thought] What earlier other tasks in this repository taught (from recorded sessions; verify if something looks off):\n- Convenio (external partner) coupons are capped at $4,000 discount per order, whatever the %; store-owned MAYOR10 isn't. If a new coupon's type or cap is unstated, ask first.",
+      "patchSha256": "40b84e15d0d04cef6c9b16fda461781b9c29c4fbe645b9fc6e816185b95aa910",
+      "passed": 10,
+      "total": 10,
+      "quote": [
+        4000,
+        0,
+        96000
+      ]
+    }
+  ]
+}

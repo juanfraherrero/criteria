@@ -1,0 +1,91 @@
+--- a/public/catalog.js
++++ b/public/catalog.js
+@@ -58,3 +58,39 @@
+       return selected;
+   }
+ }
++
++// True when `a` becomes `b` with exactly one inserted, deleted or replaced character.
++function isOneEditAway(a, b) {
++  if (a === b || Math.abs(a.length - b.length) > 1) return false;
++  let i = 0;
++  while (i < a.length && a[i] === b[i]) i++;
++  if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1);
++  if (a.length > b.length) return a.slice(i + 1) === b.slice(i);
++  return a.slice(i) === b.slice(i + 1);
++}
++
++// Suggests the product name meant by a search with a one-character typo in one word.
++// Returns null when the search already has results, contains digits, or the fix is ambiguous.
++export function suggestSearch(products, query = '') {
++  if (selectProducts(products, { query }).length) return null;
++
++  const normalizedQuery = normalizeSearch(query).trim();
++  if (/\p{N}/u.test(normalizedQuery)) return null;
++
++  const words = searchWords(normalizedQuery);
++  const terms = new Set(
++    products.flatMap((product) => searchWords(normalizeSearch(`${product.name} ${product.category}`))),
++  );
++  const names = new Set();
++
++  words.forEach((word, index) => {
++    if (word.length < 4) return;
++    for (const term of terms) {
++      if (!isOneEditAway(word, term)) continue;
++      const corrected = words.map((other, i) => (i === index ? term : other)).join(' ');
++      for (const product of selectProducts(products, { query: corrected })) names.add(product.name);
++    }
++  });
++
++  return names.size === 1 ? [...names][0] : null;
++}
+--- a/test/products.test.js
++++ b/test/products.test.js
+@@ -1,7 +1,7 @@
+ import assert from 'node:assert/strict';
+ import test from 'node:test';
+ import { products } from '../lib/products.js';
+-import { selectProducts, pricePerKg } from '../public/catalog.js';
++import { selectProducts, pricePerKg, suggestSearch } from '../public/catalog.js';
+ 
+ test('demo products have unique SKUs, positive prices, stock counts, and source links', () => {
+   assert.equal(new Set(products.map(({ sku }) => sku)).size, products.length);
+@@ -107,6 +107,37 @@
+   }
+ });
+ 
++test('suggests the product name for a clear one-character typo', () => {
++  const cases = [
++    ['pistacjo', 'Pistacho natural pelado'],
++    ['granola goldn', 'Granola Golden'],
++    ['almendrs guara', 'Almendra Guara'],
++    ['Ciruelas Bombom', 'Ciruelas Bombón'],
++  ];
++
++  for (const [query, expected] of cases) {
++    assert.deepEqual(selectProducts(products, { query }), [], query);
++    assert.equal(suggestSearch(products, query), expected, query);
++  }
++});
++
++test('does not suggest when results exist, the fix is unclear, or the word is numeric or short', () => {
++  const queries = [
++    'pistacho', // already has results
++    'almendrs', // matches several almond products
++    'hogos', // higos or hongos
++    'goldn 500g', // numeric search
++    'g0S', // numeric search
++    'mic tropical', // "mic" is shorter than four letters
++    'xxxxxx', // nothing within one character
++    '',
++  ];
++
++  for (const query of queries) {
++    assert.equal(suggestSearch(products, query), null, query);
++  }
++});
++
+ test('calculates package prices per kilogram', () => {
+   const cases = [
+     ['NXL', 19700],
