@@ -48,6 +48,7 @@ it, [../deploy/README.md](../deploy/README.md).
   prompt (Voyage, `analysis/voyage.ts`), nearest analysed attempts, a category
   vote (`advise.logic.ts`, pure), its insights; each answer in `advice_log`.
   No LLM on this path.
+- `src/eval/` answers `GET /v1/eval/seed/:sessionId` (docs/eval.md): a session's repo, base commit, first prompt and merged feature with its test files, for `thought eval`.
 - `src/pipeline/` holds the insight pipeline's stages, one folder each: `grouping`, `complexity`, `extract` and `deliver`, each with a pure core and unit tests. `pipeline.module.ts` wires stage B so far: `POST /v1/analysis/pipeline {repo, minSplit?, minLeaf?}` (ingest token) runs `grouping/grouping.service.ts` (task embeddings, classifier, tree per category, Haiku names) over `grouping.repository.ts` and stores `groups`, `group_members` and `category_models`. See [../docs/insight-pipeline.md](../docs/insight-pipeline.md).
 - `src/viewer/` serves one page at `/ui` and the Criteria proxy serves the
   same page at `/criteria/`. Build the local workspace in `board/` with
