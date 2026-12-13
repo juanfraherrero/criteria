@@ -158,14 +158,10 @@ function workspace(repos: string[]) {
       !featureList && ['features', 'board', 'compare'].includes(page)
         ? [root]
         : [];
-    const section =
-      page === 'traces'
-        ? 'tab-traces'
-        : page === 'insights' || page === 'impact'
-          ? page
-          : 'features';
-    for (const tab of document.querySelectorAll('#dock nav a')) {
-      if (tab.id === section) tab.setAttribute('aria-current', 'page');
+    for (const tab of document.querySelectorAll<HTMLAnchorElement>(
+      '#dock nav a',
+    )) {
+      if (tab.dataset.page === page) tab.setAttribute('aria-current', 'page');
       else tab.removeAttribute('aria-current');
     }
     if (page !== 'impact' && !ws) {
