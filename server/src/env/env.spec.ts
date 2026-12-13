@@ -74,6 +74,35 @@ describe('loadEnv, viewer settings', () => {
   });
 });
 
+describe('loadEnv, GITHUB_OWNER_TOKENS', () => {
+  it('is empty when unset or empty', () => {
+    expect(loadEnv(valid).GITHUB_OWNER_TOKENS).toEqual({});
+    expect(
+      loadEnv({ ...valid, GITHUB_OWNER_TOKENS: '' }).GITHUB_OWNER_TOKENS,
+    ).toEqual({});
+  });
+
+  it('parses owner=token pairs, lowercasing owners', () => {
+    expect(
+      loadEnv({
+        ...valid,
+        GITHUB_OWNER_TOKENS: 'Joaco-gavernet=ghp_x, acme=ghp_y',
+      }).GITHUB_OWNER_TOKENS,
+    ).toEqual({ 'joaco-gavernet': 'ghp_x', acme: 'ghp_y' });
+  });
+
+  it('refuses a malformed entry without echoing the token', () => {
+    expect(() =>
+      loadEnv({ ...valid, GITHUB_OWNER_TOKENS: 'ghp_secretvalue' }),
+    ).toThrow(/GITHUB_OWNER_TOKENS: entry 1/);
+    try {
+      loadEnv({ ...valid, GITHUB_OWNER_TOKENS: 'ghp_secretvalue' });
+    } catch (e) {
+      expect(String(e)).not.toContain('ghp_secretvalue');
+    }
+  });
+});
+
 describe('loadEnv, analysis keys', () => {
   it('starts without the analysis keys, and treats empty values as unset', () => {
     const env = loadEnv({

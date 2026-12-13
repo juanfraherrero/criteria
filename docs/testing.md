@@ -171,6 +171,9 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `loadEnv > stops on a short token or a non-Postgres URL, saying which` | The app refuses to start with a token under 32 characters or a `DATABASE_URL` that isn't Postgres, naming the variable. |
 | `loadEnv, analysis keys > starts without the analysis keys, and treats empty values as unset` | `ANTHROPIC_API_KEY`, `VOYAGE_API_KEY` and `GITHUB_TOKEN` are optional; empty values (as compose passes them) mean unset. |
 | `loadEnv, analysis keys > refuses a key too short to be real, naming it` | A key that can't be real stops the app, naming the variable. |
+| `loadEnv, GITHUB_OWNER_TOKENS > is empty when unset or empty` | Unset or empty (as compose passes it) means no owner tokens. |
+| `loadEnv, GITHUB_OWNER_TOKENS > parses owner=token pairs, lowercasing owners` | Comma-separated `owner=token` pairs load into a map keyed by lowercase owner. |
+| `loadEnv, GITHUB_OWNER_TOKENS > refuses a malformed entry without echoing the token` | A bad entry stops the app naming the variable and entry number, never the value. |
 | `loadEnv, advise fit thresholds > are optional numbers, unset when empty` | `ADVISE_FIT_STRONG` and `ADVISE_FIT_WEAK` are optional fractions in 0..1; empty values (as compose passes them) mean unset, a value above 1 stops the app. |
 
 ### Server unit: `server/src/viewer/auth.spec.ts` (the viewer's sign-in)
@@ -437,6 +440,8 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `GithubClient > reads every page of pull requests, with the token` | Pagination until a short page; the token goes as a bearer. |
 | `GithubClient > reads public repositories without a token` | Without `GITHUB_TOKEN` no `Authorization` header is sent. |
 | `GithubClient > reads the default branch and a pull request files` | Default branch and changed files are read and validated. |
+| `token per owner > parses pairs, trimming and lowercasing owners` | `parseOwnerTokens` handles spaces, case, a `=` inside the token, empty input and malformed entries. |
+| `token per owner > uses the owner token, case-insensitively, else the general one, else none` | A repo's owner picks its token regardless of case; other owners use `GITHUB_TOKEN`; with neither, no header. |
 | `GithubClient > fails on an error status, naming the endpoint, and on an unexpected shape` | A non-2xx is an error naming the endpoint (no query, no token); a response of the wrong shape is refused. |
 
 ### Server unit: `server/src/pipeline/grouping/kmeans.spec.ts` (spherical k-means)

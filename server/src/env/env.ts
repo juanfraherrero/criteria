@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parseOwnerTokens } from '../analysis/github.js';
 import { isPasswordHash } from '../viewer/auth.js';
 
 // Every setting the app reads, checked once at startup: a missing or bad value
@@ -54,6 +55,23 @@ const envSchema = z
     ANTHROPIC_API_KEY: optionalSecret('ANTHROPIC_API_KEY', 20),
     VOYAGE_API_KEY: optionalSecret('VOYAGE_API_KEY', 20),
     GITHUB_TOKEN: optionalSecret('GITHUB_TOKEN', 20),
+    // GitHub token per repository owner: `owner=token`, comma-separated
+    // (`acme=ghp_x,other=ghp_y`). Wins over GITHUB_TOKEN for that owner's
+    // repos. Empty (as compose passes an unset one) is none.
+    GITHUB_OWNER_TOKENS: z
+      .string()
+      .default('')
+      .transform((v, ctx) => {
+        const r = parseOwnerTokens(v);
+        if ('error' in r) {
+          ctx.addIssue({
+            code: 'custom',
+            message: `GITHUB_OWNER_TOKENS: ${r.error}`,
+          });
+          return z.NEVER;
+        }
+        return r.tokens;
+      }),
     // Advise: how similar (cosine) a prompt must be to recorded attempts
     // before their category's insights are added to it.
     ADVISE_MIN_SIMILARITY: z.coerce.number().min(0).max(1).default(0.35),

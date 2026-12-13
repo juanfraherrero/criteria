@@ -1,4 +1,4 @@
-import { GithubClient, GithubError } from './github.js';
+import { GithubClient, GithubError, parseOwnerTokens } from './github.js';
 
 const pull = (number: number) => ({
   number,
@@ -80,5 +80,41 @@ describe('GithubClient', () => {
         fakeFetch({ '/repos/acme/shop': { nope: 1 } }).fn,
       ).defaultBranch('acme/shop'),
     ).rejects.toThrow();
+  });
+});
+
+describe('token per owner', () => {
+  const owners = { 'joaco-gavernet': 'owner-tok', acme: 'acme-tok' };
+
+  it('parses pairs, trimming and lowercasing owners', () => {
+    expect(parseOwnerTokens('Joaco-gavernet=a, acme=b=c,')).toEqual({
+      tokens: { 'joaco-gavernet': 'a', acme: 'b=c' },
+    });
+    expect(parseOwnerTokens('')).toEqual({ tokens: {} });
+    expect(parseOwnerTokens('nope')).toEqual({
+      error: 'entry 1 is not owner=token',
+    });
+    expect(parseOwnerTokens('a=b,=c')).toEqual({
+      error: 'entry 2 is not owner=token',
+    });
+    expect(parseOwnerTokens('a=')).toEqual({
+      error: 'entry 1 is not owner=token',
+    });
+  });
+
+  it('uses the owner token, case-insensitively, else the general one, else none', async () => {
+    const { fn, calls } = fakeFetch({});
+    const gh = new GithubClient('general', 'https://gh.test', fn, owners);
+    await gh.pulls('Joaco-Gavernet/serrano-lab');
+    await gh.pulls('juanfraherrero/roster-demo');
+    const bare = new GithubClient(undefined, 'https://gh.test', fn, owners);
+    await bare.pulls('ACME/shop');
+    await bare.pulls('other/repo');
+    expect(calls.map((c) => c.auth)).toEqual([
+      'Bearer owner-tok',
+      'Bearer general',
+      'Bearer acme-tok',
+      null,
+    ]);
   });
 });

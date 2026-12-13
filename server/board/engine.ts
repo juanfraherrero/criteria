@@ -133,7 +133,32 @@ export function engineView(
   detail.setAttribute('aria-live', 'polite');
   const layout = el('div', 'engine-layout', canvas, detail);
   const body = el('div', 'engine-body', levels, layout);
-  page.append(actions, run, body);
+  // Always visible: what a trace chip's icon, border and cost mean.
+  const legend = el('ul', 'engine-legend');
+  legend.setAttribute('aria-label', 'Trace chip legend');
+  for (const [cls, shape, text] of [
+    ['outcome-merged', CircleCheck, 'merged'],
+    ['outcome-closed', CircleX, 'closed'],
+    ['outcome-abandoned', CircleMinus, 'abandoned or in progress'],
+  ] as const) {
+    legend.append(
+      el(
+        'li',
+        'engine-legend-item',
+        el('span', 'engine-legend-swatch ' + cls, icon(shape)),
+        text,
+      ),
+    );
+  }
+  legend.append(
+    el(
+      'li',
+      'engine-legend-item',
+      el('small', 'engine-legend-dash', '–'),
+      'cost unknown',
+    ),
+  );
+  page.append(actions, legend, run, body);
 
   signal.addEventListener('abort', () => {
     for (const t of timers) clearTimeout(t);
@@ -165,7 +190,7 @@ export function engineView(
     const inner: (string | Node)[] = [
       icon(outcomeIcons[a.outcome] ?? CircleMinus),
       el('span', 'engine-chip-label', label),
-      el('small', '', usd(a.costUsd)),
+      el('small', 'engine-chip-cost', usd(a.costUsd)),
     ];
     const node = session
       ? el('a', 'engine-chip', ...inner)

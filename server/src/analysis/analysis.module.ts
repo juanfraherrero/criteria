@@ -41,7 +41,12 @@ import { EMBEDDER, embedderProvider } from './voyage.js';
       provide: GITHUB_CLIENT,
       inject: [ENV],
       useFactory: (env: Env) =>
-        new GithubClient(env.GITHUB_TOKEN, env.GITHUB_API_URL),
+        new GithubClient(
+          env.GITHUB_TOKEN,
+          env.GITHUB_API_URL,
+          fetch,
+          env.GITHUB_OWNER_TOKENS,
+        ),
     },
   ],
 })
