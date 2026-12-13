@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, eq, inArray, isNotNull, max, min, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, max, min, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import {
   attempts,
@@ -10,6 +10,7 @@ import {
   sessionRefs,
 } from '../db/schema.js';
 import { DEFAULT_WORKSPACE } from '../ingest/ingest.repository.js';
+import type { DigestEvent, Metrics } from './digest.js';
 import type { AttemptPlan, FeatureRef, SessionOnBranch } from './link.js';
 
 export type FeatureRow = typeof features.$inferInsert;
@@ -90,6 +91,60 @@ export class AnalysisRepository {
       firstSeen: s.firstSeen!,
       lastActivity: lastBy.get(s.sessionId) ?? s.firstSeen!,
     }));
+  }
+
+  // A repo's attempts with their sessions.
+  async attemptsOf(
+    repo: string,
+  ): Promise<{ id: string; sessionIds: string[] }[]> {
+    const rows = await this.db
+      .select({ id: attempts.id, sessionId: attemptSessions.sessionId })
+      .from(attempts)
+      .innerJoin(attemptSessions, eq(attemptSessions.attemptId, attempts.id))
+      .where(eq(attempts.repo, repo));
+    const by = new Map<string, string[]>();
+    for (const r of rows) by.set(r.id, [...(by.get(r.id) ?? []), r.sessionId]);
+    return [...by].map(([id, sessionIds]) => ({ id, sessionIds }));
+  }
+
+  async attempt(id: string) {
+    const [row] = await this.db
+      .select()
+      .from(attempts)
+      .where(eq(attempts.id, id));
+    if (!row) return null;
+    const links = await this.db
+      .select({ sessionId: attemptSessions.sessionId })
+      .from(attemptSessions)
+      .where(eq(attemptSessions.attemptId, id));
+    return { ...row, sessionIds: links.map((l) => l.sessionId) };
+  }
+
+  // Every event of these sessions, oldest first: the digest's input.
+  async eventsOf(sessionIds: string[]): Promise<DigestEvent[]> {
+    if (!sessionIds.length) return [];
+    return this.db
+      .select({
+        sessionId: events.sessionId,
+        source: events.source,
+        type: events.type,
+        subagentId: events.subagentId,
+        capturedAt: events.capturedAt,
+        data: events.data,
+      })
+      .from(events)
+      .where(inArray(events.sessionId, sessionIds))
+      .orderBy(asc(events.capturedAt), asc(events.seq));
+  }
+
+  async setMetrics(attemptId: string, metrics: Metrics): Promise<void> {
+    await this.db
+      .update(attempts)
+      .set({
+        data: sql`${attempts.data} || ${JSON.stringify({ metrics })}::jsonb`,
+        updatedAt: sql`now()`,
+      })
+      .where(eq(attempts.id, attemptId));
   }
 
   // Attempts are recomputed whole: upsert by (repo, branch), and their

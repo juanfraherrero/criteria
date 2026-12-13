@@ -1,4 +1,14 @@
-import { Body, Controller, HttpCode, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+import type { Digest } from './digest.js';
 import { IngestTokenGuard } from '../ingest/ingest-token.guard.js';
 import {
   type SyncRequest,
@@ -19,5 +29,12 @@ export class AnalysisController {
     @Body({ schema: syncRequestSchema }) req: SyncRequest,
   ): Promise<SyncResult> {
     return this.analysis.sync(req);
+  }
+
+  @Get('attempts/:id/digest')
+  digest(
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<{ digest: Digest; text: string }> {
+    return this.analysis.digestOf(id);
   }
 }

@@ -243,6 +243,17 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `planAttempts > lets the latest pull request from a branch decide` | A branch reused for several pull requests links to the latest. |
 | `planAttempts > puts a session that switched branches in each attempt` | A session seen on two branches belongs to both attempts. |
 
+### Server unit: `server/src/analysis/digest.spec.ts` (an attempt's digest)
+
+| Test | Guarantees |
+|---|---|
+| `digest > counts each message once, and the prompts the developer typed` | A message split over several lines counts its tokens once; harness (`<…>`) and meta prompts aren't the developer's. |
+| `digest > records each tool call with its result, and repeated failing commands` | Each tool call becomes a step with a short input and its failure; a Bash command that failed twice is listed; files read and not edited are counted. |
+| `digest > measures the tokens spent before the first edit` | Tokens up to and including the first Edit/Write message. |
+| `digest > takes the cost from Claude's cost-state, the latest per session, summed across sessions` | The cost is Claude's own figure, not an estimate; none recorded is `null`. |
+| `digest > puts subagents' steps in the turn that launched them, and notes interruptions` | A subagent's steps are marked and its prompt isn't the developer's; `[Request interrupted by user]` marks the turn. |
+| `renderDigest > writes one line per step, marks failures, and truncates` | The LLM's text: the prompt, numbered steps, `FAILED:` lines, and a cap. |
+
 ### Server unit: `server/src/analysis/github.spec.ts` (the GitHub client)
 
 | Test | Guarantees |
@@ -257,6 +268,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | Test | Guarantees |
 |---|---|
 | `Analysis sync (e2e) > links sessions to pull requests by branch` | Sessions sent with `git` become attempts: merged, closed and abandoned (no pull request, quiet), `main` skipped, a fork's pull request ignored; features keep their files and base branch. |
+| `Analysis sync (e2e) > stores each attempt's metrics and serves its digest` | After a sync the attempt has its metrics (prompts, failed calls, tokens, Claude's cost); the digest endpoint returns the text with the failure; an unknown attempt is 404. |
 | `Analysis sync (e2e) > syncs again without duplicating, and without refetching unchanged files` | A second sync updates in place: same attempts and links, no new file requests for unchanged pull requests. |
 | `Analysis sync (e2e) > refuses a bad repo name and a missing token` | 400 for a repo that isn't `owner/name`, 401 without the token. |
 

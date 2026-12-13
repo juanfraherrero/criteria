@@ -190,7 +190,18 @@ and recomputes `attempts`; GitHub refusing (private repo, rate limit) is a 502:
 - the latest pull request opened from the branch (same repo, not a fork)
   decides: merged → `merged`, closed → `closed`, open → `in_progress`;
 - no pull request: `abandoned` once the branch has been quiet for
-  `abandonAfterHours` (24 by default), `in_progress` until then. pgvector comes with the
+  `abandonAfterHours` (24 by default), `in_progress` until then.
+
+Each sync also stores every attempt's **metrics** in `attempts.data.metrics`,
+computed from its sessions' Claude transcript lines without an LLM
+(`server/src/analysis/digest.ts`): the developer's prompts and interruptions,
+tool calls and failed ones, Bash commands that failed more than once, tokens
+(input, output, cache read/write; each message counted once), tokens spent
+before the first edit, files read and edited, subagents, duration, and the
+cost Claude itself reports (`cost-state` lines). `GET
+/v1/analysis/attempts/:id/digest` returns the digest: the metrics plus each
+turn's prompt and steps (tool, short input, OK or the failure), as JSON and as
+the text the LLM steps read. Codex rollouts aren't digested yet. pgvector comes with the
 database image (`pgvector/pgvector:pg18`) and is enabled by a migration.
 
 ## Roadmap
