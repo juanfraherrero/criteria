@@ -13,6 +13,25 @@ describe('summarize', () => {
     }
   });
 
+  it('shows assistant replies from stop hooks, Codex turns and rollout messages', () => {
+    for (const reply of ['The answer is four.', '   ']) {
+      const expected = { role: 'assistant', conversation: Boolean(reply.trim()) };
+      const results = [
+        ...['claude.hook', 'codex.hook'].map((source) =>
+          summarize(source, 'Stop', { last_assistant_message: reply }),
+        ),
+        summarize('codex.turn', 'prompt-answer', { answer: reply }),
+        summarize('codex.rollout', 'event_msg', {
+          payload: { type: 'agent_message', message: reply },
+        }),
+      ];
+      for (const result of results) {
+        expect(result).toMatchObject(expected);
+        if (expected.conversation) expect(result.text).toBe(reply);
+      }
+    }
+  });
+
   it('reads Claude hooks: prompt, tool call, answer, subagent', () => {
     expect(
       summarize('claude.hook', 'UserPromptSubmit', { prompt: 'hola' }),

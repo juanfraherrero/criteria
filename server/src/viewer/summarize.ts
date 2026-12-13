@@ -26,6 +26,11 @@ const clip = (s: string, n = 400) => {
   return one.length > n ? one.slice(0, n) + '…' : one;
 };
 
+function assistantReply(value: unknown, fallback = ''): Summary {
+  const text = clip(str(value));
+  return { role: 'assistant', text: text || fallback, conversation: Boolean(text) };
+}
+
 function toolInput(input: unknown): string {
   const i = obj(input);
   for (const k of [
@@ -90,11 +95,12 @@ function claudeHook(type: string, d: Obj): Summary {
         conversation: false,
       };
     case 'Stop':
+      return assistantReply(d.last_assistant_message, type);
     case 'SubagentStop':
       return {
-        role: type === 'Stop' ? 'assistant' : 'subagent',
+        role: 'subagent',
         text: clip(str(d.last_assistant_message)) || type,
-        conversation: type === 'SubagentStop',
+        conversation: true,
       };
     case 'SubagentStart':
       return {
@@ -133,6 +139,8 @@ export function summarize(
     case 'codex.rollout': {
       const p = obj(d.payload);
       const pt = str(p.type);
+      if (type === 'event_msg' && pt === 'agent_message')
+        return assistantReply(p.message);
       if (type === 'response_item') {
         if (pt === 'message') {
           const role = str(p.role);
@@ -191,7 +199,7 @@ export function summarize(
             text: clip(str(obj(d.hook).prompt)),
             conversation: false,
           }
-        : { role: 'assistant', text: clip(str(d.answer)), conversation: false };
+        : assistantReply(d.answer);
     default:
       return { role: 'system', text: type, conversation: false };
   }

@@ -130,6 +130,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | Test | Guarantees |
 |---|---|
 | `summarize > includes submitted prompts from both agents in conversation only` | A nonempty Claude or Codex submission appears as a user message, even without a transcript. |
+| `summarize > shows assistant replies from stop hooks, Codex turns and rollout messages` | Conversation only shows the reply text and skips empty replies. |
 | `summarize > reads Claude hooks: prompt, tool call, answer, subagent` | Claude hooks read as prompt, tool + input, answer, subagent start. |
 | `summarize > reads Claude transcript lines: text, thinking, tool use and result, and hides meta lines` | Transcript lines read as user/assistant text, reasoning, tool use, tool result; meta lines and non-message lines stay out of the conversation view. |
 | `summarize > reads Codex rollout items and turn records` | Codex messages, tool calls and turn records (prompt, answer) read right. |
