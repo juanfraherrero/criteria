@@ -1,5 +1,5 @@
-// What Codex tokens cost, as an ESTIMATE. Codex reports tokens, never dollars,
-// so a Codex attempt's cost is tokens x these list prices (standard tier, USD
+// Estimate Codex usage only when a thread has no native USD total.
+// Multiply rollout tokens by these list prices (standard tier, USD
 // per million tokens). Not a bill: batch/priority tiers, long-context
 // surcharges and discounts are ignored. A model not in the table has no
 // estimate (null), never a guess.

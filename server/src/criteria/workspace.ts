@@ -29,6 +29,7 @@ export interface Attempt {
   metrics: {
     tokens?: { total?: number | null };
     costUsd?: number | null;
+    costSource?: 'reported' | null;
     prompts?: number;
     durationMs?: number;
     failedToolCalls?: number;

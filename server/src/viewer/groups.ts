@@ -133,13 +133,8 @@ export function categoryTrees(
 
 // The Engine view's tree: the same nodes, plus the attempts on each leaf and
 // the category's older (legacy) insights.
-export interface AttemptRow {
+export interface AttemptRow extends Omit<AttemptChip, 'sessions'> {
   nodeId: string;
-  id: string;
-  branch: string;
-  intent: string | null;
-  outcome: string;
-  costUsd: number | null;
   sessions: unknown;
 }
 
@@ -149,6 +144,7 @@ export interface AttemptChip {
   intent: string | null;
   outcome: string;
   costUsd: number | null;
+  costSource: 'reported' | 'estimated' | null;
   sessions: {
     id: string;
     externalId: string;
@@ -210,6 +206,7 @@ export function engineTrees(
       intent: a.intent,
       outcome: a.outcome,
       costUsd: a.costUsd,
+      costSource: a.costSource,
       sessions: sessionViews(a.sessions),
     });
     chips.set(a.nodeId, list);

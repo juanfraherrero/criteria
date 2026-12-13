@@ -207,6 +207,29 @@ describe('codex', () => {
     });
   });
 
+  it('accepts only valid native USD totals for the same Codex thread', () => {
+    const usage = (payload: IngestEvent['payload']) =>
+      event({ agent: 'codex', kind: 'usage', payload });
+    expect(
+      ok(usage({ threadId: 's1', nativeUsageUsdMicros: 0 })),
+    ).toMatchObject({
+      source: 'codex.usage',
+      type: 'cost-state',
+      capturedAt: new Date(readAt),
+      turnId: null,
+    });
+    for (const value of [-1, 0.5, null, '42', Number.MAX_SAFE_INTEGER + 1])
+      expect(
+        issues(usage({ threadId: 's1', nativeUsageUsdMicros: value })),
+      ).toEqual([expect.stringContaining('payload.nativeUsageUsdMicros')]);
+    expect(issues(usage({ threadId: 's2', nativeUsageUsdMicros: 10 }))).toEqual(
+      [expect.stringContaining('threadId')],
+    );
+    expect(
+      issues(usage({ threadId: 's1', estimatedUsageUsdMicros: 10 })),
+    ).toEqual([expect.stringContaining('nativeUsageUsdMicros')]);
+  });
+
   it("reads thought's turn records: a prompt, then its answer", () => {
     const base = {
       event_id: 'e1',

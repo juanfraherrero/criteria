@@ -106,7 +106,7 @@ func runHook(args []string, stdin io.Reader) (code int) {
 			logError(h, err)
 		}
 	}
-	startSending(h)
+	startSending(h, rec)
 	if rec.Event == "UserPromptSubmit" && (a.Name() == "claude" || a.Name() == "codex") {
 		advisePrompt(h, rec)
 	}

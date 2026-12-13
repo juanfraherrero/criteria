@@ -104,12 +104,12 @@ function usageInfo(
     el(
       'p',
       '',
-      'Tokens include reported input, output and cache usage. Cost comes from Claude’s cost records. Codex token counts do not include a dollar cost.',
+      'Tokens include input, output and cache usage. Reported cost uses the USD totals from Claude Code and Codex. This view excludes estimates.',
     ),
     el(
       'p',
       '',
-      'To capture usage, record a live agent session with Thought and sync the repository. A missing charge stays unknown.',
+      'Codex must provide a USD total for the thread. If it reports only tokens or credits, the cost stays unknown.',
     ),
     el(
       'p',

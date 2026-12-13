@@ -76,6 +76,15 @@ final answer, observed tools and skills, and instructions present in the
 matching session and turn. Raw events and new transcript lines go to the local
 spool. Hook errors go to `errors.log` and allow the session to continue.
 
+After `Stop` and `SessionEnd`, a background process asks the local Codex
+app server for the thread's cumulative USD cost. Thought records a `usage`
+event only when Codex returns a native USD amount for that thread. A reported
+zero is valid. If Codex supplies only credits or estimates, the viewer leaves
+the reported cost blank. The analysis pipeline labels token estimates separately.
+
+Update the Thought server before updating the hooks. Older servers reject
+batches that contain the new `usage` event.
+
 Each turn has a directory under `$THOUGHT_HOME/turns` (default
 `~/.thought/turns`). Open `prompt-submitted.v2.json` to read the prompt
 and `prompt-answer.v1.<event_id>.json` to read an answer.

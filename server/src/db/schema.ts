@@ -77,7 +77,7 @@ export const events = pgTable(
     subagentId: text('subagent_id'), // null = the main agent
     turnId: text('turn_id'),
     callId: text('call_id'),
-    source: text('source').notNull(), // claude.hook | claude.transcript | codex.hook | codex.rollout | codex.turn
+    source: text('source').notNull(), // claude.hook | claude.transcript | codex.hook | codex.rollout | codex.turn | codex.usage
     type: text('type').notNull(),
     version: integer('version').notNull(),
     capturedAt: timestamp('captured_at', { withTimezone: true }).notNull(),

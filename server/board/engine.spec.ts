@@ -150,6 +150,7 @@ describe('Engine explorer', () => {
       intent: null,
       outcome: 'merged',
       costUsd: null,
+      costSource: null,
       sessions: [],
     };
     r.children[0].children[1].attempts = [attempt];

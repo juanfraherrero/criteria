@@ -198,6 +198,14 @@ export function summarize(
         conversation: false,
       };
     }
+    case 'codex.usage':
+      return {
+        role: 'system',
+        text:
+          'Thread cost · $' +
+          (Number(d.nativeUsageUsdMicros) / 1_000_000).toFixed(6),
+        conversation: false,
+      };
     case 'codex.turn':
       return type === 'prompt-submitted'
         ? {

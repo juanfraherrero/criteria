@@ -62,6 +62,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `TestHookRecordsWhereTheSessionStandsInGit` | `SessionStart` and `UserPromptSubmit` records carry the repo (`owner/name`), branch and commit of `cwd`; other hooks don't run git. |
 | `TestReinstallKeepsTheSavedToken` | Running `thought install --server URL` again without `--token` keeps the saved token instead of failing; a first install without a token is still refused. |
 | `TestCodexTurnRecordsAreSpooled` | Codex turn records also go to the spool (`kind: turn`, with a seq): the prompt once, despite a retried submit, then its answer. |
+| `TestCodexThreadCost` | The detached process requests the matching thread over a temporary Unix socket. It stores native USD including zero and excludes account details, estimates, negative amounts and other threads. |
 | `TestPromptHookSendsTheAdviseMode` | The prompt hook sends mode ask by default and assume when THOUGHT_ADVISE_MODE=assume. |
 | `TestHookAttachesTheEvalMarkerOnlyWhenBothVarsAreValid` | eval {of, side} is spooled on SessionStart and UserPromptSubmit only when both variables are valid, never on other events. |
 | `TestPromptHookSendsTheEvalMarkerToAdvise` | With `THOUGHT_EVAL_OF` and `THOUGHT_EVAL_SIDE=with` the advise request carries the eval marker; an invalid side or unset variables send none. |
@@ -247,6 +248,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `summarize > reads Claude hooks: prompt, tool call, answer, subagent` | Claude hooks read as prompt, tool + input, answer, subagent start. |
 | `summarize > reads Claude transcript lines: text, thinking, tool use and result, and hides meta lines` | Transcript lines read as user/assistant text, reasoning, tool use, tool result; meta lines and non-message lines stay out of the conversation view. |
 | `summarize > reads Codex rollout items and turn records` | Codex messages, tool calls and turn records (prompt, answer) read right. |
+| `summarize > shows the Codex thread total outside the conversation` | The event list shows USD to six decimal places. The conversation omits the cost event. |
 | `summarize > keeps long text to one line of at most 400 characters` | Summaries are one line, capped. |
 
 ### Server unit: `server/src/health.controller.spec.ts`
@@ -309,6 +311,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `claude.transcript > rejects a timestamp that is not a date-time` | A present `timestamp` must be a date-time. |
 | `codex > reads a hook` | `codex.hook@1` extraction: type, turn (`turn_id`), call. |
 | `codex > reads a rollout line` | `codex.rollout@1` extraction: type, call from `payload.call_id`. |
+| `codex > accepts only valid native USD totals for the same Codex thread` | The usage event must match the session and contain a nonnegative safe integer in millionths of a dollar. |
 | `codex > reads thought's turn records: a prompt, then its answer` | `codex.turn@1`: `prompt-submitted`, then `prompt-answer` (by `parent_id`), turn from `submission_id`. |
 | `rejects a kind the agent has no source for` | `claude` + `turn` (no such source) is refused, saying so. |
 
@@ -685,6 +688,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | Test | Guarantees |
 |---|---|
 | `Codex attempts in the insight pipeline (e2e) > gives a Codex attempt an estimated cost and steps the extraction understands` | Codex rollout lines ingested over HTTP give a digest with an estimated cost (`costSource: estimated`) and readable shell and patch steps. |
+| `Codex attempts in the insight pipeline (e2e) > uses reported thread USD in the digest and viewer instead of the token estimate` | After HTTP ingestion the digest, attempt and trace use the cumulative reported cost. The viewer excludes token estimates. |
 | `Codex attempts in the insight pipeline (e2e) > extracts a playbook from Codex steps` | With no stored cost, the pipeline rates Codex attempts by their estimated cost and writes a playbook and a done list from their steps. |
 
 ### Server e2e: `server/test/engine.e2e-spec.ts` (the Engine view over real Postgres, fake LLM, embedder and GitHub)
@@ -755,6 +759,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `Thought workspace > requires branch evidence and includes both sides of a linked replay` | Feature analysis stays within one repository. Only the matching experiment and task enter a comparison. |
 | `Viewer (e2e) > opens a saved trace by ID only with a viewer session` | Access requires a cookie and a valid session ID. Unknown IDs return 404. |
 | `Session usage > deduplicates Codex responses and cumulative snapshots` | Repeated reports, cached tokens and reasoning do not inflate totals. |
+| `Session usage > counts cumulative Codex USD once and keeps zero distinct from missing` | Duplicate and out-of-order readings count once. Claude and Codex totals add together. Synthetic traces have no reported cost. |
 | `Session usage > distinguishes absent, zero, partial and synthetic readings` | Missing traces cannot produce complete cost or token totals. |
 | `Session usage > counts Codex prompts and tool errors once` | Codex rollout tool calls use their linked result. Hook copies do not add calls. |
 | `Session usage > prices each Codex record with the model of the latest turn_context` | A session that switches models is costed per token record with the model current at that point; one unknown model makes the whole estimate null. |
@@ -833,6 +838,7 @@ and add it to the PR's test plan.
 
 | Date | What | How | Versions | Result |
 |---|---|---|---|---|
+| 2026-12-13 | Codex thread cost | Checked the installed app server schemas. Ran the built hook and detached sender against a simulated Unix socket, the local ingest API and a temporary database. | Codex 0.177.1 and 0.177.4 schemas, Go 1.27.5, Node 26, PostgreSQL 16 with default compression | Stop returned in 19 ms with a 900 ms simulated delay. The database held one usage event with the thread ID and 123456 millionths of a dollar. The test used no live billing data. |
 | 2026-12-13 | Engine groups and attempts | Used sample data on the UI and Criteria routes. Checked both themes, keyboard navigation, group search, drag and reset, trace links, and simulated runs and errors. Checked layout at 33 widths from 320 to 1440 px. | Playwright 1.60, axe-core 4.14, Node 26 | No page overflow or accessibility violations in the tested views. No live analysis jobs ran. |
 | 2026-12-13 | Automatic deployment | Ran the release twice on the VPS with separate Compose projects, ports, test credentials and a new database. Changed a response header on the second run. Tried an unrelated command with the restricted Actions SSH key. | Rocky Linux 9.9, Docker 29.10, Compose 5.8, PostgreSQL 18 | All 14 migrations applied. The API and proxy were healthy. Nginx returned the new header. Session requests without a cookie returned 401. Both environment files stayed identical. SSH refused the unrelated command. |
 | 2026-12-13 | Trace chat thread | Checked stacked messages, activity expansion, playback and view changes across both paths at nine widths from 320 to 1360 px. Simulated a live 31-turn session to check scroll position, open activity and late replies. | Chromium 148 and 158, PostgreSQL 18, Node 24 | All 94 unit tests and 24 end-to-end tests passed. Both live routes served the tested build. Protected API endpoints required sign-in. |

@@ -85,6 +85,7 @@ describe('Engine trees', () => {
       intent: 'add a field',
       outcome: 'merged',
       costUsd: 1.5,
+      costSource: 'reported' as const,
       sessions: [
         { id: 's1', externalId: 'e1', agent: 'claude', startedAt: 'x' },
         { nope: true },
@@ -117,7 +118,11 @@ describe('Engine trees', () => {
       ],
       [
         attempt('a1', 'c1'),
-        attempt('a2', 'c1', { costUsd: null, outcome: 'closed' }),
+        attempt('a2', 'c1', {
+          costUsd: null,
+          costSource: null,
+          outcome: 'closed',
+        }),
         attempt('a3', 'c2'),
         attempt('a4', 't'),
         attempt('ghost', 'r'), // the root has children: not shown
@@ -128,6 +133,7 @@ describe('Engine trees', () => {
     expect(ux.root.attempts).toBeUndefined();
     const [c1, c2] = ux.root.children;
     expect(c1.attempts?.map((a) => a.id)).toEqual(['a1', 'a2']);
+    expect(c1.attempts?.[0].costSource).toBe('reported');
     expect(c1.attempts?.[0].sessions).toEqual([
       { id: 's1', externalId: 'e1', agent: 'claude', startedAt: 'x' },
     ]);

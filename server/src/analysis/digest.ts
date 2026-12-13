@@ -52,7 +52,7 @@ export interface Metrics {
     total: number | null;
   };
   tokensBeforeFirstEdit: number | null; // null: never edited
-  costUsd: number | null; // Claude's own cost-state lines, else an estimate from Codex tokens; null when none
+  costUsd: number | null; // Session totals from Claude or Codex, or a labeled estimate.
   costSource: 'reported' | 'estimated' | null;
   durationMs: number;
   filesRead: number;
@@ -172,6 +172,8 @@ export function digest(events: DigestEvent[]): Digest {
       usage.set(e.sessionId, session);
     }
     session.record(e.source, e.type, e.data);
+    // The background lookup can finish after the agent stops.
+    if (e.source === 'codex.usage') continue;
     if (e.source !== 'claude.transcript' && !e.source.startsWith('codex.'))
       continue;
     if (e.subagentId) subagents.add(e.subagentId);
@@ -320,7 +322,7 @@ export function digest(events: DigestEvent[]): Digest {
   let costUsd = totals.costUsd;
   let costSource: Metrics['costSource'] = costUsd === null ? null : 'reported';
   if (costUsd === null && sessions.length) {
-    // no cost-state lines (Codex): estimate from tokens, every session or none
+    // Use each reported total first. Any estimated part makes the sum an estimate.
     const parts = sessions.map((s) => s.reading().costUsd ?? s.estimatedCost());
     if (parts.every((c) => c !== null)) {
       costUsd = usageTotals(

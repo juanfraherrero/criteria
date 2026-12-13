@@ -18,11 +18,17 @@ into attempts. `digest.ts` turns an attempt's transcript into turns, steps and
 metrics. Haiku analyses each attempt: intent, category, prompt elements, late
 facts.
 
-**Codex attempts.** Codex reports tokens, not dollars, so an attempt with no
-cost-state lines gets an **estimated** cost: tokens x the per-model price table
-in `analysis/pricing.ts` (cached input priced apart), stored as
-`metrics.costSource: 'estimated'` next to `costUsd` (`'reported'` for Claude's
-own). An unknown model has no cost. Codex steps are read through
+**Cost.** Each session contributes its highest cumulative USD total once.
+Claude reports `totalCostUSD`. Codex reports `nativeUsageUsdMicros` in
+[`codex.usage` events](ingest-api.md#payload-per-source-an-invalid-event-is-rejected-alone).
+Divide that value by 1,000,000 for dollars. If all sessions report a total,
+`metrics.costSource` is `reported`. For a Codex session without a USD reading,
+analysis can estimate cost from rollout tokens and `analysis/pricing.ts`.
+Any estimated part makes the attempt total `estimated`. If any session
+has neither a reading nor an estimate, the cost stays unknown. The viewer's
+reported cost excludes estimates.
+
+**Codex steps.** Codex steps are read through
 `analysis/codex.ts`: `shell` / `exec_command` JSON arguments become the shell
 line (same chain splitting and noise rules as Claude's `Bash`) and
 `apply_patch` becomes one `edit <path>` per file in the patch. Existing

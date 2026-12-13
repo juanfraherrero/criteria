@@ -2,6 +2,29 @@ import { SessionUsage, usageTotals } from './usage.js';
 import { digest } from './digest.js';
 
 describe('Session usage', () => {
+  it('counts cumulative Codex USD once and keeps zero distinct from missing', () => {
+    const usage = new SessionUsage();
+    const snapshot = (micros: number) =>
+      usage.record('codex.usage', 'cost-state', {
+        nativeUsageUsdMicros: micros,
+      });
+    usage.record('codex.usage', 'cost-state', { estimatedUsageUsdMicros: 99 });
+    expect(usage.reading().costUsd).toBeNull();
+    snapshot(0);
+    expect(usage.reading().costUsd).toBe(0);
+    snapshot(250_001);
+    snapshot(250_001);
+    snapshot(120_000);
+    expect(usage.reading().costUsd).toBe(0.250001);
+    const claude = new SessionUsage();
+    claude.record('claude.transcript', 'cost-state', { totalCostUSD: 0.5 });
+    expect(usageTotals([claude.reading(), usage.reading()]).costUsd).toBe(
+      0.750001,
+    );
+    usage.record('codex.hook', 'UserPromptSubmit', { synthetic: true });
+    expect(usage.reading().costUsd).toBeNull();
+  });
+
   it('deduplicates Codex responses and cumulative snapshots', () => {
     const usage = new SessionUsage();
     for (const [id, total] of [
