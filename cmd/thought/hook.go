@@ -14,6 +14,7 @@ import (
 	"github.com/Joaco-gavernet/thought/internal/agent/codex"
 	"github.com/Joaco-gavernet/thought/internal/config"
 	"github.com/Joaco-gavernet/thought/internal/event"
+	"github.com/Joaco-gavernet/thought/internal/gitref"
 	"github.com/Joaco-gavernet/thought/internal/store"
 	"github.com/Joaco-gavernet/thought/internal/transcript"
 )
@@ -61,6 +62,13 @@ func runHook(args []string, stdin io.Reader) (code int) {
 	if err != nil {
 		logError(h, err)
 		return 0
+	}
+	// Where the session stands in git, when it starts and at every prompt
+	// (both hooks are sync, so git runs before the agent goes on).
+	if rec.Event == "SessionStart" || rec.Event == "UserPromptSubmit" {
+		if ref := gitref.Read(rec.Cwd); !ref.Empty() {
+			rec.Git = &ref
+		}
 	}
 	recs := []event.Record{rec}
 
@@ -124,10 +132,13 @@ func adviseClaude(h string, rec event.Record) {
 		logError(h, err)
 		return
 	}
-	repo, branch := advise.Git(rec.Cwd)
+	var ref gitref.Ref
+	if rec.Git != nil {
+		ref = *rec.Git
+	}
 	text, err := advise.Ask(context.Background(), nil, cfg, advise.Request{
 		InstallationID: inst, Agent: rec.Agent, SessionID: rec.SessionID,
-		Cwd: rec.Cwd, Repo: repo, Branch: branch, Prompt: in.Prompt,
+		Cwd: rec.Cwd, Repo: ref.Repo, Branch: ref.Branch, Prompt: in.Prompt,
 	})
 	if err != nil {
 		logError(h, err)

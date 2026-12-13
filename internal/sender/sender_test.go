@@ -14,6 +14,7 @@ import (
 
 	"github.com/Joaco-gavernet/thought/internal/config"
 	"github.com/Joaco-gavernet/thought/internal/event"
+	"github.com/Joaco-gavernet/thought/internal/gitref"
 	"github.com/Joaco-gavernet/thought/internal/lock"
 	"github.com/Joaco-gavernet/thought/internal/store"
 )
@@ -361,5 +362,30 @@ func TestFlushCarriesCodexTurnsToRolloutLines(t *testing.T) {
 	got := srv.events()
 	if got[0].TurnID != "" || got[1].TurnID != "t1" || got[2].TurnID != "t1" {
 		t.Fatalf("turns %q %q %q; want none before the turn starts, then t1", got[0].TurnID, got[1].TurnID, got[2].TurnID)
+	}
+}
+
+func TestFlushSendsWhereTheSessionStoodInGit(t *testing.T) {
+	srv := newServer(t)
+	s, _ := newSender(t, srv)
+	withGit := hook("s1", "UserPromptSubmit")
+	withGit.Git = &gitref.Ref{Repo: "acme/shop", Branch: "feat/export", Commit: strings.Repeat("a", 40)}
+	tooLong := hook("s1", "SessionStart")
+	tooLong.Git = &gitref.Ref{Repo: "acme/shop", Branch: strings.Repeat("b", 301)}
+	if err := store.JSONL(s.Home).Write(withGit, tooLong, hook("s1", "Stop")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	got := srv.events()
+	if len(got) != 3 {
+		t.Fatalf("sent %d events, want 3", len(got))
+	}
+	if g := got[0].Git; g == nil || *g != *withGit.Git {
+		t.Errorf("prompt hook git %+v, want %+v", g, withGit.Git)
+	}
+	if got[1].Git != nil || got[2].Git != nil {
+		t.Errorf("a ref past the server's limits, or none, is not sent: %+v, %+v", got[1].Git, got[2].Git)
 	}
 }

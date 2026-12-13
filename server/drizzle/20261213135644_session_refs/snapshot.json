@@ -1,0 +1,351 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "d4628926-cc0d-4fa0-9766-6cb518737d1f",
+  "prevIds": [
+    "49b5a15d-9aba-40c0-ac39-8d73b75d15db"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "session_refs"
+      ],
+      "writes": [
+        "s|tbl|public.session_refs",
+        "n|tbl|public.session_refs",
+        "e|tbl|public.session_refs",
+        "n|rel|public.session_refs",
+        "n|type|public.session_refs",
+        "n|rel|public.session_refs_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "session_refs",
+        "session_refs_repo_branch"
+      ],
+      "writes": [
+        "s|idx|public.session_refs_repo_branch",
+        "n|idx|public.session_refs_repo_branch",
+        "e|idx|public.session_refs_repo_branch",
+        "n|rel|public.session_refs_repo_branch"
+      ],
+      "reads": [
+        "n|tbl|public.session_refs",
+        "n|sch|public",
+        "n|col|public.session_refs.repo",
+        "n|col|public.session_refs.branch"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "session_refs",
+        "session_refs_session"
+      ],
+      "writes": [
+        "s|idx|public.session_refs_session",
+        "n|idx|public.session_refs_session",
+        "e|idx|public.session_refs_session",
+        "n|rel|public.session_refs_session"
+      ],
+      "reads": [
+        "n|tbl|public.session_refs",
+        "n|sch|public",
+        "n|col|public.session_refs.session_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "session_refs"
+      ],
+      "writes": [
+        "s|fk|public.session_refs.session_refs_session_id_sessions_id_fkey",
+        "n|fk|public.session_refs.session_refs_session_id_sessions_id_fkey",
+        "e|fk|public.session_refs.session_refs_session_id_sessions_id_fkey",
+        "n|con|public.session_refs.session_refs_session_id_sessions_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.session_refs",
+        "n|sch|public",
+        "n|tbl|public.sessions",
+        "n|sch|public",
+        "n|col|public.session_refs.session_id",
+        "n|col|public.sessions.id",
+        "e|uniqueness|public.sessions.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "session_refs"
+      ],
+      "writes": [
+        "s|fk|public.session_refs.session_refs_event_fkey",
+        "n|fk|public.session_refs.session_refs_event_fkey",
+        "e|fk|public.session_refs.session_refs_event_fkey",
+        "n|con|public.session_refs.session_refs_event_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.session_refs",
+        "n|sch|public",
+        "n|tbl|public.events",
+        "n|sch|public",
+        "n|col|public.session_refs.installation_id",
+        "n|col|public.session_refs.seq",
+        "n|col|public.events.installation_id",
+        "n|col|public.events.seq",
+        "e|uniqueness|public.events.installation_id.seq"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "session_refs",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "session_refs",
+        "name": "installation_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "session_refs",
+        "name": "seq",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "session_refs",
+        "name": "session_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "session_refs",
+        "name": "captured_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "session_refs",
+        "name": "repo",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "session_refs",
+        "name": "branch",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "session_refs",
+        "name": "commit",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "session_refs",
+        "name": "session_refs_repo_branch",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "repo",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "branch",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "session_refs",
+        "name": "session_refs_session",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "session_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "session_refs",
+        "name": "session_refs_session_id_sessions_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "session_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "sessions",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "session_refs",
+        "name": "session_refs_event_fkey",
+        "nameExplicit": true,
+        "columns": [
+          "installation_id",
+          "seq"
+        ],
+        "schemaTo": "public",
+        "tableTo": "events",
+        "columnsTo": [
+          "installation_id",
+          "seq"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "session_refs",
+        "name": "session_refs_pkey",
+        "columns": [
+          "installation_id",
+          "seq"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

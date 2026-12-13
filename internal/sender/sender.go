@@ -24,6 +24,7 @@ import (
 
 	"github.com/Joaco-gavernet/thought/internal/config"
 	"github.com/Joaco-gavernet/thought/internal/event"
+	"github.com/Joaco-gavernet/thought/internal/gitref"
 	"github.com/Joaco-gavernet/thought/internal/lock"
 	"github.com/Joaco-gavernet/thought/internal/store"
 )
@@ -74,6 +75,7 @@ type wireEvent struct {
 	TurnID     string          `json:"turnId,omitempty"`
 	ReadAt     string          `json:"readAt"`
 	File       string          `json:"file,omitempty"`
+	Git        *gitref.Ref     `json:"git,omitempty"` // hooks: where the session stood in git
 	Payload    json.RawMessage `json:"payload"`
 }
 
@@ -259,6 +261,9 @@ func (s Sender) wire(line []byte, turns map[string]string) (wireEvent, bool) {
 	switch r.Kind {
 	case event.KindHook, event.KindTurn:
 		ev.Payload = r.Payload
+		if r.Git != nil && len(r.Git.Repo) <= 300 && len(r.Git.Branch) <= 300 && len(r.Git.Commit) <= 64 {
+			ev.Git = r.Git // the server's limits: beyond them, the batch would be refused
+		}
 	case event.KindTranscript:
 		ev.Payload = r.Line
 		if len(r.Source) <= 1024 {

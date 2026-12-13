@@ -4,6 +4,8 @@
 package event
 
 import (
+	"github.com/Joaco-gavernet/thought/internal/gitref"
+
 	"encoding/json"
 	"errors"
 	"os"
@@ -35,6 +37,9 @@ type Record struct {
 	AgentID        string `json:"agent_id,omitempty"` // subagent
 	Cwd            string `json:"cwd,omitempty"`
 	TranscriptPath string `json:"transcript_path,omitempty"`
+	// Git is where Cwd stood in git when the hook ran (SessionStart and
+	// UserPromptSubmit only): how the server links sessions to pull requests.
+	Git *gitref.Ref `json:"git,omitempty"`
 
 	// Payload is the hook's stdin JSON, as received (kind "hook").
 	Payload json.RawMessage `json:"payload,omitempty"`

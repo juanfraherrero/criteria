@@ -62,6 +62,7 @@ Content-Type: application/json
 | `turnId` | optional | the last prompt id thought saw in that transcript: Claude's assistant lines carry none |
 | `readAt` | ISO 8601 date-time with offset | when thought read it; `captured_at` falls back to it |
 | `file` | optional, ≤ 1024 chars | the transcript a line came from |
+| `git` | optional: `{repo?, branch?, commit?}` (≤ 300, 300, 64 chars) | where the session stood in git, sent on `SessionStart` and `UserPromptSubmit` hooks; stored in `session_refs` (an older server refuses it: deploy the server first) |
 | `payload` | any JSON | raw, stored whole |
 
 Request body: at most 10 MB (413 above). thought splits larger sends into

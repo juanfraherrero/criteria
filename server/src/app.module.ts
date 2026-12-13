@@ -3,6 +3,7 @@ import { APP_PIPE } from '@nestjs/core';
 import { DrizzleModule } from '@nestjs/drizzle';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { ENV, type Env } from './env/env.js';
+import { AnalysisModule } from './analysis/analysis.module.js';
 import { EnvModule } from './env/env.module.js';
 import { HealthController } from './health.controller.js';
 import { IngestModule } from './ingest/ingest.module.js';
@@ -21,6 +22,7 @@ import { ViewerModule } from './viewer/viewer.module.js';
     }),
     IngestModule,
     ViewerModule,
+    AnalysisModule,
   ],
   controllers: [HealthController],
   // Every parameter that declares a Zod schema is validated: 400 when it doesn't match.

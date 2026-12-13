@@ -22,7 +22,29 @@ describe('ingestBatchSchema', () => {
     ).toBe(true);
   });
 
+  it('accepts where the session stood in git, any part of it', () => {
+    for (const git of [
+      { repo: 'acme/shop', branch: 'feat/x', commit: 'a'.repeat(40) },
+      { branch: 'HEAD' },
+    ]) {
+      expect(
+        ingestBatchSchema.safeParse({
+          installation,
+          events: [{ ...event, git }],
+        }).success,
+      ).toBe(true);
+    }
+  });
+
   it.each([
+    [
+      'an unknown git field',
+      { installation, events: [{ ...event, git: { remote: 'x' } }] },
+    ],
+    [
+      'a commit longer than 64 characters',
+      { installation, events: [{ ...event, git: { commit: 'a'.repeat(65) } }] },
+    ],
     [
       'an unknown envelope field',
       { installation, events: [{ ...event, extra: 1 }] },

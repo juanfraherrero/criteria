@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -374,5 +375,40 @@ func TestPromptHookWithTheServerDown(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(home, errorsLog)); !strings.Contains(string(b), "advise") {
 		t.Errorf("errors.log %q; want the advise failure", b)
+	}
+}
+
+func TestHookRecordsWhereTheSessionStandsInGit(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("THOUGHT_HOME", home)
+	t.Setenv("THOUGHT_SERVER", "")
+	t.Setenv("THOUGHT_TOKEN", "")
+	repo := t.TempDir()
+	for _, args := range [][]string{
+		{"init", "-q", "-b", "feat/export"},
+		{"remote", "add", "origin", "https://github.com/acme/shop.git"},
+		{"-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "-q", "--allow-empty", "-m", "a"},
+	} {
+		cmd := exec.Command("git", append([]string{"-C", repo}, args...)...)
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_SYSTEM="+os.DevNull)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	for _, name := range []string{"SessionStart", "UserPromptSubmit", "PreToolUse"} {
+		b, _ := json.Marshal(map[string]string{"session_id": "s1", "hook_event_name": name, "cwd": repo, "prompt": "p"})
+		runHook([]string{"claude"}, strings.NewReader(string(b)))
+	}
+	recs := spool(t, home)
+	if len(recs) != 3 {
+		t.Fatalf("%d records", len(recs))
+	}
+	for _, r := range recs[:2] {
+		if r.Git == nil || r.Git.Repo != "acme/shop" || r.Git.Branch != "feat/export" || len(r.Git.Commit) != 40 {
+			t.Errorf("%s: git %+v", r.Event, r.Git)
+		}
+	}
+	if recs[2].Git != nil {
+		t.Errorf("PreToolUse must not run git, got %+v", recs[2].Git)
 	}
 }

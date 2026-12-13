@@ -4,6 +4,7 @@
 import {
   type AnyPgColumn,
   bigint,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -138,6 +139,33 @@ export const features = pgTable(
     data: data(), // body, url, base/head SHAs, files changed
   },
   (t) => [unique().on(t.repo, t.prNumber)],
+);
+
+// Where a session stood in git, as thought saw it on SessionStart and on each
+// prompt: one row per hook event that carried it. Written at ingest.
+export const sessionRefs = pgTable(
+  'session_refs',
+  {
+    installationId: uuid('installation_id').notNull(),
+    seq: bigint('seq', { mode: 'number' }).notNull(),
+    sessionId: uuid('session_id')
+      .notNull()
+      .references(() => sessions.id),
+    capturedAt: timestamp('captured_at', { withTimezone: true }).notNull(),
+    repo: text('repo'), // owner/name
+    branch: text('branch'),
+    commit: text('commit'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.installationId, t.seq] }),
+    foreignKey({
+      name: 'session_refs_event_fkey',
+      columns: [t.installationId, t.seq],
+      foreignColumns: [events.installationId, events.seq],
+    }),
+    index('session_refs_repo_branch').on(t.repo, t.branch),
+    index('session_refs_session').on(t.sessionId),
+  ],
 );
 
 // One try at a feature: the sessions that worked on one branch of one repo.

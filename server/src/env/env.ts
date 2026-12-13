@@ -47,6 +47,8 @@ const envSchema = z
     ANTHROPIC_API_KEY: optionalSecret('ANTHROPIC_API_KEY', 20),
     VOYAGE_API_KEY: optionalSecret('VOYAGE_API_KEY', 20),
     GITHUB_TOKEN: optionalSecret('GITHUB_TOKEN', 20),
+    // Only tests point it elsewhere (a fake GitHub).
+    GITHUB_API_URL: z.url().default('https://api.github.com'),
   })
   .refine((e) => !e.UI_PASSWORD_HASH === !e.UI_SESSION_SECRET, {
     message:
