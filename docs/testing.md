@@ -248,6 +248,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | Test | Guarantees |
 |---|---|
 | `GithubClient > reads every page of pull requests, with the token` | Pagination until a short page; the token goes as a bearer. |
+| `GithubClient > reads public repositories without a token` | Without `GITHUB_TOKEN` no `Authorization` header is sent. |
 | `GithubClient > reads the default branch and a pull request files` | Default branch and changed files are read and validated. |
 | `GithubClient > fails on an error status, naming the endpoint, and on an unexpected shape` | A non-2xx is an error naming the endpoint (no query, no token); a response of the wrong shape is refused. |
 

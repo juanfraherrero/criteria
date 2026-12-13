@@ -181,7 +181,8 @@ the agent needed to know. They can be recomputed at any time, so unlike
 `repo` is `owner/name`. Vectors have 1024 dimensions.
 
 `POST /v1/analysis/sync {repo, abandonAfterHours?}` (ingest token) fills
-`features` from GitHub (`GITHUB_TOKEN`) and recomputes `attempts`:
+`features` from GitHub (`GITHUB_TOKEN`; public repositories work without it)
+and recomputes `attempts`; GitHub refusing (private repo, rate limit) is a 502:
 
 - every session seen on a branch (`session_refs`) belongs to that branch's
   attempt; a session that switched branches is in each;

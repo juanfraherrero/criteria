@@ -44,6 +44,7 @@ const envSchema = z
       .optional(),
     // Analysis (docs/storage-design.md#derived-tables). Each is optional: the
     // app starts without them, and the work that needs one says so when run.
+    // Without GITHUB_TOKEN only public repositories can be synced.
     ANTHROPIC_API_KEY: optionalSecret('ANTHROPIC_API_KEY', 20),
     VOYAGE_API_KEY: optionalSecret('VOYAGE_API_KEY', 20),
     GITHUB_TOKEN: optionalSecret('GITHUB_TOKEN', 20),

@@ -1,13 +1,8 @@
-import {
-  Inject,
-  Injectable,
-  ServiceUnavailableException,
-} from '@nestjs/common';
-import { ENV, type Env } from '../env/env.js';
+import { BadGatewayException, Inject, Injectable } from '@nestjs/common';
 import { DEFAULT_WORKSPACE } from '../ingest/ingest.repository.js';
 import { AnalysisRepository, type FeatureRow } from './analysis.repository.js';
 import type { SyncRequest, SyncResult } from './analysis.schemas.js';
-import { GithubClient, type Pull } from './github.js';
+import { GithubClient, GithubError, type Pull } from './github.js';
 import { planAttempts } from './link.js';
 
 export const GITHUB_CLIENT = Symbol('GITHUB_CLIENT');
@@ -19,17 +14,22 @@ const stateOf = (p: Pull) =>
 export class AnalysisService {
   constructor(
     private readonly repository: AnalysisRepository,
-    @Inject(GITHUB_CLIENT) private readonly github: GithubClient | null,
-    @Inject(ENV) private readonly env: Env,
+    @Inject(GITHUB_CLIENT) private readonly github: GithubClient,
   ) {}
 
   // Pull requests from GitHub into features, then sessions into attempts.
   async sync(req: SyncRequest, now = new Date()): Promise<SyncResult> {
-    if (!this.github) {
-      throw new ServiceUnavailableException(
-        'GITHUB_TOKEN is not set: the server cannot read pull requests',
-      );
+    try {
+      return await this.syncRepo(req, now);
+    } catch (err) {
+      // GitHub said no (private repo without a token, rate limit, not found).
+      if (err instanceof GithubError)
+        throw new BadGatewayException(err.message);
+      throw err;
     }
+  }
+
+  private async syncRepo(req: SyncRequest, now: Date): Promise<SyncResult> {
     const { repo } = req;
     const defaultBranch = await this.github.defaultBranch(repo);
     const pulls = (await this.github.pulls(repo)).filter(

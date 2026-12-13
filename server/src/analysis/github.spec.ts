@@ -43,6 +43,16 @@ describe('GithubClient', () => {
     expect(calls[0].auth).toBe('Bearer tok');
   });
 
+  it('reads public repositories without a token', async () => {
+    const { fn, calls } = fakeFetch({
+      '/repos/acme/shop': { default_branch: 'main' },
+    });
+    await new GithubClient(undefined, 'https://gh.test', fn).defaultBranch(
+      'acme/shop',
+    );
+    expect(calls[0].auth).toBeNull();
+  });
+
   it('reads the default branch and a pull request files', async () => {
     const { fn } = fakeFetch({
       '/repos/acme/shop': { default_branch: 'trunk' },

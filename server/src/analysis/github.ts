@@ -2,7 +2,8 @@ import { z } from 'zod';
 
 // The few GitHub REST endpoints the analysis reads: a repository's default
 // branch, its pull requests (every state) and each one's files. Responses are
-// read through Zod like any other input.
+// read through Zod like any other input. Without a token only public
+// repositories can be read, at GitHub's anonymous rate (60 requests an hour).
 
 const repoSchema = z.looseObject({ default_branch: z.string() });
 
@@ -40,7 +41,7 @@ const MAX_PAGES = 10; // 1000 pull requests, 1000 files: plenty for one repo her
 
 export class GithubClient {
   constructor(
-    private readonly token: string,
+    private readonly token: string | undefined,
     private readonly baseUrl = 'https://api.github.com',
     private readonly fetchFn: typeof fetch = fetch,
   ) {}
@@ -76,8 +77,8 @@ export class GithubClient {
   private async get(path: string): Promise<unknown> {
     const res = await this.fetchFn(this.baseUrl + path, {
       headers: {
+        ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}),
         Accept: 'application/vnd.github+json',
-        Authorization: `Bearer ${this.token}`,
         'X-GitHub-Api-Version': '2022-11-28',
       },
       signal: AbortSignal.timeout(15_000),

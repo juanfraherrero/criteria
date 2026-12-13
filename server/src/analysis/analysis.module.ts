@@ -18,9 +18,7 @@ import { GithubClient } from './github.js';
       provide: GITHUB_CLIENT,
       inject: [ENV],
       useFactory: (env: Env) =>
-        env.GITHUB_TOKEN
-          ? new GithubClient(env.GITHUB_TOKEN, env.GITHUB_API_URL)
-          : null,
+        new GithubClient(env.GITHUB_TOKEN, env.GITHUB_API_URL),
     },
   ],
 })

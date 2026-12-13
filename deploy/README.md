@@ -164,7 +164,10 @@ THOUGHT_GITHUB_TOKEN=…        # read pull requests of the analysed repos
 ```
 
 The GitHub token only needs read access to pull requests (a fine-grained
-token with "Pull requests: read" on the analysed repos). Then sync a repo:
+token with "Pull requests: read" on the analysed repos). Public repositories
+can be synced without one, at GitHub's anonymous rate limit (60 requests an
+hour: one per page of pull requests and one per changed pull request). Then
+sync a repo:
 
 ```sh
 curl -s -X POST http://127.0.0.1:3000/v1/analysis/sync \
