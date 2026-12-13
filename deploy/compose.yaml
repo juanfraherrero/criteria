@@ -1,0 +1,41 @@
+# Postgres for thought, and the job that migrates it. See deploy/README.md.
+#   docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --build --wait db
+#   docker compose -f deploy/compose.yaml --env-file deploy/.env run --rm --build migrate
+name: thought
+
+services:
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: thought
+      POSTGRES_USER: thought_admin
+      POSTGRES_PASSWORD: ${THOUGHT_ADMIN_PASSWORD:?set it in deploy/.env}
+      THOUGHT_WRITER_PASSWORD: ${THOUGHT_WRITER_PASSWORD:?set it in deploy/.env}
+      THOUGHT_READER_PASSWORD: ${THOUGHT_READER_PASSWORD:?set it in deploy/.env}
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    # Only this machine reaches it. From elsewhere, an SSH tunnel:
+    #   ssh -N -L 5432:127.0.0.1:5432 <server>
+    ports:
+      - "127.0.0.1:${THOUGHT_DB_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U thought_admin -d thought"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Applies pending migrations as the owner, then exits. Not started by `up`.
+  migrate:
+    build: ../server
+    profiles: [tools]
+    command: ["npm", "run", "db:migrate"]
+    environment:
+      MIGRATE_DATABASE_URL: postgres://thought_admin:${THOUGHT_ADMIN_PASSWORD}@db:5432/thought
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:

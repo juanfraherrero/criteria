@@ -51,6 +51,12 @@ internal/store/            Store interface; jsonl.go = temporary spool (TODO(db)
                            postgres.go = commented-out Postgres store + table schema
 internal/settings/         JSON object that keeps key order (never reorder the user's files)
 internal/lock/             cross-process file lock (hooks of one session run in parallel)
+server/                    NestJS service in front of Postgres: owns the schema (Drizzle,
+                           server/drizzle/), GET /health; the ingest endpoint comes next.
+                           Has its own AGENTS.md
+deploy/                    compose.yaml (Postgres 18 + migrate job), initdb roles, smoke.sh,
+                           README (local run, server setup, SSH deploy)
+docs/storage-design.md     the schema, why, roadmap, open issues
 install.sh / install.ps1   release installers (download, checksum, install, `thought install`)
 .goreleaser.yaml           linux/darwin/windows × amd64/arm64 → thought_<os>_<arch>.{tar.gz,zip}
 .github/workflows/         ci.yml (gofmt, vet, test on 3 OSes; goreleaser snapshot), release.yml
@@ -85,8 +91,13 @@ turns/<id>/prompt-answer.v1.<id>.json      Codex: answer, parent_id = prompt's e
 - **Never reorder or drop the user's config.** Install/uninstall touch only
   thought's own handlers (recognised by command), keep every other key and hook
   in order, back the file up first, and are idempotent.
-- **The database stays commented out** until it exists. The JSONL spool is
-  temporary and marked `TODO(db)`; don't build features on its format.
+- **The Go side doesn't talk to the database yet.** The database exists
+  (`deploy/`, schema in `server/drizzle/`), but `internal/store/postgres.go`
+  stays commented out: hooks will send events to the ingest endpoint in
+  `server/`, not to Postgres. The JSONL spool is temporary and marked
+  `TODO(db)`; don't build features on its format.
+- **Schema changes are migrations** in `server/drizzle/`, never edits to an
+  applied one (see server/AGENTS.md). `events` is append-only.
 - **Tests never touch the real `~/.claude`, `~/.codex` or `~/.thought`.** Use a
   temp HOME (`HOME`/`USERPROFILE`), clear `CLAUDE_CONFIG_DIR`, `CODEX_HOME`,
   `THOUGHT_HOME`, and run child processes with that environment (in shell:
@@ -119,6 +130,9 @@ turns/<id>/prompt-answer.v1.<id>.json      Codex: answer, parent_id = prompt's e
   format from Claude's; thought stores lines raw.
 
 ## Build, test, release
+
+Server and database: see deploy/README.md (`cd server && npm ci && npm test`;
+Postgres with `docker compose -f deploy/compose.yaml …`).
 
 ```sh
 make build        # bin/thought
@@ -174,4 +188,7 @@ make install AGENT=codex   # go install + thought install --agent $(AGENT)
   and Stop. Analyse the latency and failure impact (slow disk, lock contention,
   app server down) and options such as sync only for UserPromptSubmit and Stop.
 - Enable Postgres (`internal/store/postgres.go`) and remove the JSONL spool.
+  The proposed schema, roadmap and open issues are in
+  [docs/storage-design.md](docs/storage-design.md); it supersedes the schema
+  in `postgres.go`'s comment.
 - First release and the installers tested against it.

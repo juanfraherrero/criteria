@@ -1,0 +1,42 @@
+# AGENTS.md (server/)
+
+The NestJS service in front of thought's Postgres. Today it owns the schema
+(Drizzle migrations) and answers `GET /health`; the ingest endpoint thought's
+hooks will send events to comes next. The repo's own guide is
+[../AGENTS.md](../AGENTS.md): read it first. The schema's design is
+[../docs/storage-design.md](../docs/storage-design.md); running and deploying
+it, [../deploy/README.md](../deploy/README.md).
+
+## This service
+
+- `src/db/schema.ts` is the schema. `drizzle/<timestamp>_<name>/migration.sql`
+  are the migrations, applied in order. Changing a table means
+  `npm run db:generate -- --name <what>`, reading the generated SQL, and
+  committing it. Never edit a migration that was already applied. SQL drizzle-kit
+  can't generate (roles, grants, compression, seed rows) goes in a custom one:
+  `npm run db:generate -- --custom --name <what>`.
+- Migrations are a release step (`npm run db:migrate`, the `migrate` service
+  in deploy/compose.yaml), run as the owner `thought_admin`, through
+  `MIGRATE_DATABASE_URL`. The app never migrates at startup.
+- The app connects as `thought_writer` (`DATABASE_URL`): it can insert and
+  select, never update or delete. `events` is append-only, and idempotent on
+  `(installation_id, seq)`: insert with `on conflict do nothing`. A new table the
+  writer needs gets its `GRANT` in the same migration.
+- The data is sensitive (prompts, file contents, secrets): no telemetry to
+  third-party services. The scaffold's `@nestjs/observe` was removed on purpose.
+
+## NestJS notes
+
+- This app's NestJS (12) is likely newer than what you know:
+  https://docs.nestjs.com/llms.txt indexes its docs. The skills in `.claude/skills`
+  and `.agents/skills` are NestJS's official ones (`npx @nestjs/skills add --agent all`
+  updates them).
+- Check Nest's first-party packages before adding a library
+  (`@nestjs/config`, `@nestjs/terminus`, `@nestjs/throttler`, …). The database
+  goes through `@nestjs/drizzle`: inject it with `@InjectDrizzle()`, and in
+  tests override `getDrizzleToken()`.
+- ESM only: relative imports end in `.js`, no `__dirname` (`import.meta.dirname`).
+  Tests are Vitest (`vi.fn()`): unit tests beside the code as `*.spec.ts`
+  (`npm test`), e2e in `test/` against a migrated database (`npm run test:e2e`).
+- `npm run lint` (oxlint) and `npm run build` must pass; CI runs both, plus
+  the migrations and deploy/smoke.sh against Postgres 18.

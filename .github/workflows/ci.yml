@@ -48,3 +48,49 @@ jobs:
           $errors = $null
           [System.Management.Automation.Language.Parser]::ParseFile("$PWD/install.ps1", [ref]$null, [ref]$errors) | Out-Null
           if ($errors) { $errors; exit 1 }
+
+  # The NestJS server and its migrations, against a real Postgres: migrate
+  # twice (every deploy re-runs it), smoke-test the roles, then the e2e test.
+  server:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: thought
+          POSTGRES_USER: thought_admin
+          POSTGRES_PASSWORD: admin
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U thought_admin -d thought"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      ADMIN_URL: postgres://thought_admin:admin@localhost:5432/thought
+      WRITER_URL: postgres://thought_writer:writer@localhost:5432/thought
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - run: npm test
+      - name: migrate, twice
+        env:
+          MIGRATE_DATABASE_URL: ${{ env.ADMIN_URL }}
+        run: npm run db:migrate && npm run db:migrate
+      # Deploy creates the writer with a password (deploy/initdb); here the
+      # migration made it without login.
+      - run: psql "$ADMIN_URL" -c "ALTER ROLE thought_writer LOGIN PASSWORD 'writer'"
+      - run: sh ../deploy/smoke.sh
+      - run: npm run test:e2e
+        env:
+          DATABASE_URL: ${{ env.WRITER_URL }}
+      - name: the image deploy runs builds
+        run: docker build -q -t thought-server .
