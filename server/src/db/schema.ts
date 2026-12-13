@@ -4,6 +4,7 @@
 import {
   type AnyPgColumn,
   bigint,
+  boolean,
   foreignKey,
   index,
   integer,
@@ -228,4 +229,46 @@ export const embeddings = pgTable(
       t.embedding.op('vector_cosine_ops'),
     ),
   ],
+);
+
+// The LLM's reading of one attempt (category, elements of the first prompt,
+// what arrived late), per prompt version: a new version re-analyses.
+export const attemptAnalyses = pgTable(
+  'attempt_analyses',
+  {
+    attemptId: uuid('attempt_id')
+      .notNull()
+      .references(() => attempts.id, { onDelete: 'cascade' }),
+    promptVersion: text('prompt_version').notNull(),
+    model: text('model').notNull(),
+    category: text('category').notNull(),
+    output: jsonb('output').notNull(),
+    usage: jsonb('usage').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.attemptId, t.promptVersion] })],
+);
+
+// What the agent should know before it starts, per repo and category. A new
+// synthesis deactivates the previous insights of its category.
+export const insights = pgTable(
+  'insights',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id),
+    repo: text('repo').notNull(),
+    category: text('category').notNull(),
+    kind: text('kind').notNull(), // repo | intent
+    text: text('text').notNull(),
+    appliesWhen: text('applies_when').notNull(),
+    evidence: jsonb('evidence').notNull(),
+    savings: text('savings').notNull(),
+    model: text('model').notNull(),
+    promptVersion: text('prompt_version').notNull(),
+    active: boolean('active').notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [index('insights_repo_category').on(t.repo, t.category, t.active)],
 );

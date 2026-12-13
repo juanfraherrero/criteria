@@ -11,6 +11,8 @@ import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
 import { attempts, attemptSessions, features } from './../src/db/schema.js';
+import { LLM } from './../src/analysis/insights.service.js';
+import type { Llm } from './../src/analysis/llm.js';
 import { configureApp } from './../src/setup.js';
 
 // Needs a migrated database, as thought_writer (see app.e2e-spec.ts). GitHub
@@ -41,6 +43,46 @@ describe('Analysis sync (e2e)', () => {
   let db: NodePgDatabase;
   let github: Server;
   let fileCalls = 0;
+  // A fake LLM: every attempt is "ux", every synthesis finds one insight.
+  const llmCalls: string[] = [];
+  const fakeLlm: Llm = {
+    structured: async (model, _system, prompt) => {
+      llmCalls.push(model);
+      const output = model.includes('haiku')
+        ? {
+            category: 'ux',
+            intent: 'add an export button',
+            elements: [
+              { element: 'objective', present: true, quote: 'export' },
+            ],
+            late: [
+              {
+                fact: 'tests run with make check',
+                source: 'tool',
+                where: 'turn 1, step 1',
+                cost: 'medium',
+              },
+            ],
+          }
+        : {
+            insights: [
+              {
+                kind: 'repo',
+                text: 'Run the tests with make check; npm test is a dead runner.',
+                appliesWhen: 'any task that runs tests',
+                evidence: [
+                  { attempt: 'feat/export-ana', detail: prompt.slice(0, 20) },
+                ],
+                savings: 'one failed command',
+              },
+            ],
+          };
+      return {
+        output: output as never,
+        usage: { model, inputTokens: 10, outputTokens: 5 },
+      };
+    },
+  };
   const saved = { ...process.env };
 
   beforeAll(async () => {
@@ -86,7 +128,10 @@ describe('Analysis sync (e2e)', () => {
 
     const module = await Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    })
+      .overrideProvider(LLM)
+      .useValue(fakeLlm)
+      .compile();
     app = configureApp(
       module.createNestApplication<NestExpressApplication>(),
     ) as INestApplication<App>;
@@ -276,6 +321,115 @@ describe('Analysis sync (e2e)', () => {
       .innerJoin(attempts, eq(attempts.id, attemptSessions.attemptId))
       .where(eq(attempts.repo, repo));
     expect(links).toHaveLength(3);
+  });
+
+  it('analyses each attempt once and writes the insights of each category', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/v1/analysis/insights')
+      .set('Authorization', auth)
+      .send({ repo })
+      .expect(200);
+    // Only ana's attempt has a developer prompt in its transcript.
+    expect(res.body).toMatchObject({
+      repo,
+      analyzed: 1,
+      skipped: 2,
+      categories: { ux: { attempts: 1, insights: 0 } },
+    });
+    expect(llmCalls).toEqual(['claude-haiku-5-5']);
+
+    // A second run analyses nothing new; force re-analyses.
+    await request(app.getHttpServer())
+      .post('/v1/analysis/insights')
+      .set('Authorization', auth)
+      .send({ repo })
+      .expect(200);
+    expect(llmCalls).toHaveLength(1);
+  });
+
+  it('writes insights once a category has two analysed attempts, and lists them', async () => {
+    // bob's attempt gets a developer prompt too.
+    const installation = {
+      id: randomUUID(),
+      host: 'e2e',
+      osUser: 'ci',
+      thoughtVersion: 'test',
+    };
+    await request(app.getHttpServer())
+      .post('/v1/events')
+      .set('Authorization', auth)
+      .send({
+        installation,
+        events: [
+          {
+            seq: 1,
+            agent: 'claude',
+            kind: 'hook',
+            sessionId: 'bob2',
+            readAt: '2026-12-13T10:00:00Z',
+            git: { repo, branch: 'feat/export-bob' },
+            payload: {
+              session_id: 'bob2',
+              hook_event_name: 'UserPromptSubmit',
+              prompt: 'x',
+            },
+          },
+          {
+            seq: 2,
+            agent: 'claude',
+            kind: 'transcript',
+            sessionId: 'bob2',
+            readAt: '2026-12-13T10:00:00Z',
+            file: '/t/bob2.jsonl',
+            payload: {
+              type: 'user',
+              sessionId: 'bob2',
+              timestamp: '2026-12-13T10:00:01.000Z',
+              message: { role: 'user', content: 'export the users as CSV' },
+            },
+          },
+        ],
+      })
+      .expect(200);
+    await request(app.getHttpServer())
+      .post('/v1/analysis/sync')
+      .set('Authorization', auth)
+      .send({ repo })
+      .expect(200);
+    const res = await request(app.getHttpServer())
+      .post('/v1/analysis/insights')
+      .set('Authorization', auth)
+      .send({ repo, force: true })
+      .expect(200);
+    expect(res.body.categories).toEqual({ ux: { attempts: 2, insights: 1 } });
+    expect(llmCalls.filter((m) => m.includes('sonnet'))).toHaveLength(1);
+
+    const list = await request(app.getHttpServer())
+      .get('/v1/analysis/insights')
+      .query({ repo })
+      .set('Authorization', auth)
+      .expect(200);
+    expect(list.body).toEqual([
+      expect.objectContaining({
+        category: 'ux',
+        kind: 'repo',
+        text: 'Run the tests with make check; npm test is a dead runner.',
+        active: true,
+      }),
+    ]);
+
+    // Running again replaces the category's insights instead of adding to them.
+    await request(app.getHttpServer())
+      .post('/v1/analysis/insights')
+      .set('Authorization', auth)
+      .send({ repo })
+      .expect(200);
+    const again = await request(app.getHttpServer())
+      .get('/v1/analysis/insights')
+      .query({ repo })
+      .set('Authorization', auth)
+      .expect(200);
+    expect(again.body).toHaveLength(1);
   });
 
   it('refuses a bad repo name and a missing token', async () => {

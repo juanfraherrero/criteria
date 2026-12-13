@@ -262,6 +262,13 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `digest > puts subagents' steps in the turn that launched them, and notes interruptions` | A subagent's steps are marked and its prompt isn't the developer's; `[Request interrupted by user]` marks the turn. |
 | `renderDigest > writes one line per step, marks failures, and truncates` | The LLM's text: the prompt, numbered steps, `FAILED:` lines, and a cap. |
 
+### Server unit: `server/src/analysis/insights.prompts.spec.ts` (the LLM prompts)
+
+| Test | Guarantees |
+|---|---|
+| `insights prompts > give the attempt step the pull request and the digest, or say there is none` | The attempt prompt carries the pull request (title, body, files) and the digest; without one it says so. |
+| `insights prompts > give the synthesis each attempt with its metrics, elements and late facts` | The synthesis prompt lists each attempt's metrics, which first-prompt elements were present or missing, and what arrived late with its source and cost. |
+
 ### Server unit: `server/src/analysis/github.spec.ts` (the GitHub client)
 
 | Test | Guarantees |
@@ -278,6 +285,8 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `Analysis sync (e2e) > links sessions to pull requests by branch` | Sessions sent with `git` become attempts: merged, closed and abandoned (no pull request, quiet), `main` skipped, a fork's pull request ignored; features keep their files and base branch. |
 | `Analysis sync (e2e) > stores each attempt's metrics and serves its digest` | After a sync the attempt has its metrics (prompts, failed calls, tokens, Claude's cost); the digest endpoint returns the text with the failure; an unknown attempt is 404. |
 | `Analysis sync (e2e) > syncs again without duplicating, and without refetching unchanged files` | A second sync updates in place: same attempts and links, no new file requests for unchanged pull requests. |
+| `Analysis sync (e2e) > analyses each attempt once and writes the insights of each category` | Attempts with a developer prompt are analysed (by a fake LLM), the rest skipped; a category with one attempt gets no insights; a second run analyses nothing again. |
+| `Analysis sync (e2e) > writes insights once a category has two analysed attempts, and lists them` | Two analysed attempts in a category produce its insights, listed by `GET /v1/analysis/insights`; running again replaces them instead of adding. |
 | `Analysis sync (e2e) > refuses a bad repo name and a missing token` | 400 for a repo that isn't `owner/name`, 401 without the token. |
 
 ### Server e2e: `server/test/viewer.e2e-spec.ts` (the viewer over real Postgres)
@@ -301,7 +310,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `gofmt`, `go vet` | Go code is formatted and vetted. |
 | `release-snapshot` | Every release binary builds; the Linux archive's binary runs; `install.sh` and `install.ps1` parse. |
 | Migrations twice | Every migration applies on an empty database, and applying again changes nothing (each deploy re-runs them). |
-| `deploy/smoke.sh` | The eleven tables exist, the `default` workspace is there, `events.data` is lz4; `thought_writer` appends and a retry is a no-op, but it can't update, delete or create a workspace; pgvector is installed; the writer can update and delete derived tables, and a cosine search returns the nearest vector; the migrations are recorded. |
+| `deploy/smoke.sh` | The thirteen tables exist, the `default` workspace is there, `events.data` is lz4; `thought_writer` appends and a retry is a no-op, but it can't update, delete or create a workspace; pgvector is installed; the writer can update and delete derived tables, and a cosine search returns the nearest vector; the migrations are recorded. |
 | `npm run lint`, `npm run build`, `docker build` | The server lints, compiles, and its image builds. |
 
 ## Checks run by hand

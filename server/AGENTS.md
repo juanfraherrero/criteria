@@ -40,7 +40,9 @@ it, [../deploy/README.md](../deploy/README.md).
 - `src/analysis/` turns events into features: `github.ts` (the REST calls,
   Zod-read), `link.ts` (pure: sessions on branches → attempts), `digest.ts` (pure:
   Claude transcript lines → turns, steps and metrics), the repository and
-  service behind `POST /v1/analysis/sync` and `GET /v1/analysis/attempts/:id/digest`.
+  service behind `POST /v1/analysis/sync` and `GET /v1/analysis/attempts/:id/digest`;
+  `insights.*` (the LLM steps behind `POST`/`GET /v1/analysis/insights`:
+  `llm.ts` wraps the Anthropic SDK behind the `Llm` interface, which tests fake).
 - `src/viewer/` is the trace viewer (`/ui`): one page (`page.ts`, no build,
   no third-party code, every value through `textContent`, a nonce CSP), its
   sign-in (scrypt hash of one master password, an HMAC-signed cookie, 5
