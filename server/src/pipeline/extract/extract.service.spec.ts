@@ -2,6 +2,7 @@ import { ServiceUnavailableException } from '@nestjs/common';
 import type { z } from 'zod';
 import type { DigestEvent } from '../../analysis/digest.js';
 import type { Llm } from '../../analysis/llm.js';
+import type { Embedder } from '../../analysis/voyage.js';
 import type {
   AttemptInfo,
   ExtractStore,
@@ -58,7 +59,13 @@ function eventsFor(session: string, plan: Plan): DigestEvent[] {
 }
 
 interface World {
-  attempts: { id: string; cost: number; outcome?: string; plan: Plan }[];
+  attempts: {
+    id: string;
+    cost: number | null;
+    outcome?: string;
+    featureId?: string;
+    plan: Plan;
+  }[];
   nodes: { id: string; parent?: string; depth: number; members: string[] }[];
   vectors?: Record<string, number[]>;
 }
@@ -77,7 +84,7 @@ class FakeStore implements ExtractStore {
       this.w.attempts.map((a) => ({
         id: a.id,
         outcome: a.outcome ?? 'merged',
-        featureId: null,
+        featureId: a.featureId ?? null,
         files: null,
         sessionIds: [a.id],
         costUsd: a.cost,
@@ -209,8 +216,9 @@ const run = (
   llm: Llm,
   store = new FakeStore(w),
   minCount?: number,
+  embedder: Embedder | null = null,
 ) => {
-  const service = new ExtractService(store, llm);
+  const service = new ExtractService(store, llm, embedder);
   return {
     store,
     service,
@@ -541,5 +549,113 @@ describe('ExtractService small repos', () => {
     const at = new Map([['a', '1']]);
     expect(extractHash(['a'], at, 10)).toBe(extractHash(['a'], at));
     expect(extractHash(['a'], at, 2)).not.toBe(extractHash(['a'], at));
+  });
+});
+
+// Texts that mention "spec/" point one way, "staging" another.
+const fakeEmbedder = (): Embedder => ({
+  embed: (texts) =>
+    Promise.resolve(
+      texts.map((t) => (/spec\//.test(t) ? [1, 0.05] : /staging/.test(t) ? [0, 1] : [0.3, 0.3])),
+    ),
+});
+
+describe('ExtractService similarity and diagnostics', () => {
+  const corrected: Plan = { ...bad, corrections: 1 };
+
+  // Each call states the same fact with a different key and wording.
+  const varyingLlm = () => {
+    let n = 0;
+    const llm: Llm = {
+      structured: <T>(model: string, _s: string, _p: string, schema: z.ZodType<T>) => {
+        if (schema !== (frictionCheckSchema as unknown)) throw new Error('unexpected schema');
+        n++;
+        const facts: FrictionCheck['facts'] = [
+          { signal: 0, fact: n % 2 ? 'Tests live in spec/' : 'The suite is under spec/', source: 'tool', knowableAtStart: true, key: `key-${n}` },
+          { signal: 0, fact: 'Use the staging db', source: 'tool', knowableAtStart: true, key: `other-${n}` },
+        ];
+        return Promise.resolve({
+          output: { facts } as T,
+          usage: { model, inputTokens: 1, outputTokens: 1 },
+        });
+      },
+    };
+    return llm;
+  };
+
+  it('facts with different keys and the same meaning become one insight with every session', async () => {
+    const w = world(0, 10, { bad: corrected });
+    const { store, go } = run(w, varyingLlm(), undefined, undefined, fakeEmbedder());
+    const res = await go();
+    const friction = store.drafts('root', 'friction');
+    expect(friction).toHaveLength(2);
+    expect(friction.find((f) => /spec\//.test(f.text))!.evidenceCount).toBe(10);
+    expect(res.nodes[0].diagnostics.factClusters).toBe(2);
+  });
+
+  it('without an embedder the same facts do not recur', async () => {
+    const w = world(0, 10, { bad: corrected });
+    const { store, go } = run(w, varyingLlm());
+    await go();
+    expect(store.drafts('root', 'friction')).toEqual([]);
+  });
+
+  it('a failing embedder falls back to exact keys instead of failing the run', async () => {
+    const w = world(0, 10, { bad: corrected });
+    const broken: Embedder = { embed: () => Promise.reject(new Error('down')) };
+    const { store, go } = run(w, varyingLlm(), undefined, undefined, broken);
+    await go();
+    expect(store.drafts('root', 'friction')).toEqual([]);
+  });
+
+  it('a merged winner without a cost still pairs with the closed attempts of its feature', async () => {
+    const w = world(1, 10);
+    w.attempts[0].cost = null;
+    for (const a of w.attempts) a.featureId = 'f1';
+    for (const a of w.attempts) if (a.id !== 'a00') a.cost = null;
+    const { llm, calls } = fakeLlm({ differences: [] });
+    const res = await run(w, llm).go();
+    expect(calls.pair).toHaveLength(9);
+    const d = res.nodes[0].diagnostics;
+    expect(d.rated).toEqual({ good: 0, costly: 0, failed: 9, nullCost: 1 });
+    expect(d.pairs).toEqual({ sameFeature: 9, twin: 0 });
+    expect(d.pairsAnalysed).toBe(9);
+  });
+
+  it('spreads the 20-pair cap across features', async () => {
+    const w = world(3, 40);
+    // three winners (a00-a02), each with its own feature and 12 losers
+    w.attempts.forEach((a, i) => {
+      a.featureId = `f${i < 3 ? i : (i - 3) % 3}`;
+    });
+    const { llm, calls } = fakeLlm({ differences: [] });
+    const res = await run(w, llm).go();
+    expect(calls.pair).toHaveLength(20);
+    expect(res.nodes[0].diagnostics.pairs.sameFeature).toBeGreaterThan(20);
+  });
+
+  it('returns the counters of each node', async () => {
+    const w = world(5, 10, { bad: corrected });
+    const { llm } = fakeLlm({
+      friction: [
+        { signal: 0, fact: 'Tests run with make check', source: 'tool', knowableAtStart: true, key: 'k' },
+        { signal: 0, fact: 'Found by luck', source: 'tool', knowableAtStart: false, key: 'luck' },
+      ],
+      differences: [
+        { key: 'make check', text: 'Tests run with make check', kind: 'context', presentIn: 'good' },
+        { key: 'luck', text: 'Lucky guess', kind: 'chance', presentIn: 'good' },
+      ],
+    });
+    const res = await run(w, llm).go();
+    const d = res.nodes[0].diagnostics;
+    expect(d.signals).toBe(5);
+    expect(d.signalsSent).toBe(5);
+    expect(d.factsKept).toBe(5);
+    expect(d.factClusters).toBe(1);
+    expect(d.rated).toEqual({ good: 5, costly: 0, failed: 5, nullCost: 0 });
+    expect(d.pairs).toEqual({ sameFeature: 0, twin: 5 });
+    expect(d.pairsAnalysed).toBe(5);
+    expect(d.differences).toBe(5);
+    expect(d.differenceClusters).toBe(1);
   });
 });

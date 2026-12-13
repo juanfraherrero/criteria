@@ -21,15 +21,19 @@ import {
   median,
   rateAttempts,
 } from '../complexity/efficiency.js';
+import { EMBEDDER, type Embedder } from '../../analysis/voyage.js';
+import { SIMILARITY_THRESHOLD } from './similarity.js';
 import {
-  aggregate,
-  type Difference,
+  aggregateBySimilarity,
   pairs,
   type PairResult,
   type RatedAttempt,
+  selectPairs,
 } from './contrast.js';
 import {
+  emptyDiagnostics,
   type ExtractRequest,
+  type NodeDiagnostics,
   type ExtractResult,
   type InsightSource,
 } from './extract.schemas.js';
@@ -42,8 +46,7 @@ import {
 } from './extract.repository.js';
 import {
   type Fact,
-  normalizeKey,
-  recurring,
+  recurringBySimilarity,
   type Signal,
   signals,
 } from './friction.js';
@@ -106,6 +109,8 @@ export function contextAround(d: Digest, s: Signal): string {
   return [`Prompt: ${clip(turn.prompt, 300)}`, ...lines].join('\n');
 }
 
+type Embed = (texts: string[]) => Promise<(number[] | undefined)[]>;
+
 interface Rec extends CostAttempt {
   info: AttemptInfo;
 }
@@ -115,6 +120,7 @@ export class ExtractService {
   constructor(
     @Inject(EXTRACT_STORE) private readonly store: ExtractStore,
     @Inject(LLM) private readonly llm: Llm | null,
+    @Inject(EMBEDDER) private readonly embedder: Embedder | null = null,
   ) {}
 
   async run(req: ExtractRequest): Promise<ExtractResult> {
@@ -135,6 +141,28 @@ export class ExtractService {
       if (err instanceof LlmError) throw new BadGatewayException(err.message);
       throw err;
     }
+  }
+
+  // Embeds texts once per run. Without an embedder (or when it fails) there
+  // are no vectors, and facts only group by exact key.
+  private makeEmbed(): Embed {
+    const cache = new Map<string, number[]>();
+    let broken = this.embedder === null;
+    return async (texts) => {
+      const embedder = this.embedder;
+      const missing = [...new Set(texts)].filter((t) => !cache.has(t));
+      if (embedder && !broken && missing.length) {
+        try {
+          const vectors = await embedder.embed(missing, 'document');
+          missing.forEach((t, i) => {
+            if (vectors[i]) cache.set(t, vectors[i]);
+          });
+        } catch {
+          broken = true;
+        }
+      }
+      return texts.map((t) => cache.get(t));
+    };
   }
 
   private async runWith(
@@ -193,6 +221,7 @@ export class ExtractService {
       (a, b) => b.depth - a.depth || a.id.localeCompare(b.id),
     );
     let allRecs: Rec[] | null = null;
+    const embed = this.makeEmbed();
 
     for (const node of order) {
       const members = node.members.filter((id) => infos.has(id)).sort();
@@ -205,7 +234,12 @@ export class ExtractService {
       };
       if (!force && node.extractHash === hash) {
         result.skipped.push(node.id);
-        result.nodes.push({ ...base, skipped: true, counts: empty() });
+        result.nodes.push({
+          ...base,
+          skipped: true,
+          counts: empty(),
+          diagnostics: emptyDiagnostics(),
+        });
         continue;
       }
 
@@ -229,8 +263,25 @@ export class ExtractService {
       ).filter((c): c is number => c !== null);
       const medianCost = costs.length ? median(costs) : null;
 
+      const diagnostics = emptyDiagnostics();
+      for (const r of rated.all) {
+        if (r.label === 'failed') diagnostics.rated.failed++;
+        else if (r.label === 'good') diagnostics.rated.good++;
+        else if (r.index === null) diagnostics.rated.nullCost++;
+        else diagnostics.rated.costly++;
+      }
+
       add(
-        await this.friction(llm, usage, members, infos, digestOf, medianCost),
+        await this.friction(
+          llm,
+          usage,
+          members,
+          infos,
+          digestOf,
+          medianCost,
+          embed,
+          diagnostics,
+        ),
       );
       add(await this.pattern(rated.good, rated.bad, digestOf));
       add(
@@ -243,11 +294,13 @@ export class ExtractService {
           digestOf,
           recOf,
           medianCost,
+          embed,
+          diagnostics,
         ),
       );
 
       await this.store.replaceNodeInsights(repo, node, drafts, hash);
-      result.nodes.push({ ...base, skipped: false, counts });
+      result.nodes.push({ ...base, skipped: false, counts, diagnostics });
     }
 
     const totals = new Map<
@@ -308,21 +361,25 @@ export class ExtractService {
     infos: Map<string, AttemptInfo>,
     digestOf: (id: string) => Promise<Digest>,
     medianCost: number | null,
+    embed: Embed,
+    diag: NodeDiagnostics,
   ): Promise<InsightDraft[]> {
     if (members.length < MIN_FRICTION_MEMBERS) return [];
     const facts: Fact[] = [];
-    const meta = new Map<
-      string,
-      { source: 'developer' | 'tool'; shares: number[]; details: Map<string, string> }
-    >();
+    // Parallel to `facts`.
+    const meta: {
+      source: 'developer' | 'tool';
+      share: number;
+      detail: string;
+    }[] = [];
     await inPool(members, POOL, async (id) => {
       const d = await digestOf(id);
       const files = infos.get(id)!.files?.map((f) => f.path);
-      const found = signals(d, { finalFiles: files }).slice(
-        0,
-        MAX_SIGNALS_PER_ATTEMPT,
-      );
+      const all = signals(d, { finalFiles: files });
+      const found = all.slice(0, MAX_SIGNALS_PER_ATTEMPT);
+      diag.signals += all.length;
       if (!found.length) return;
+      diag.signalsSent += found.length;
       const { output, usage: u } = await llm.structured(
         ATTEMPT_MODEL,
         FRICTION_SYSTEM,
@@ -336,20 +393,41 @@ export class ExtractService {
         const signal = found[f.signal];
         if (!signal || !f.knowableAtStart) continue;
         facts.push({ sessionId: id, key: f.key, text: f.fact });
-        const key = normalizeKey(f.key);
-        const m = meta.get(key) ?? {
+        meta.push({
           source: f.source,
-          shares: [],
-          details: new Map<string, string>(),
-        };
-        m.shares.push(signal.costShare);
-        if (!m.details.has(id)) m.details.set(id, signal.detail);
-        meta.set(key, m);
+          share: signal.costShare,
+          detail: signal.detail,
+        });
       }
     });
-    return recurring(facts, 2).map((r) => {
-      const m = meta.get(r.key)!;
-      const share = m.shares.reduce((a, b) => a + b, 0) / m.shares.length;
+    diag.factsKept += facts.length;
+    // Facts arrive in pool order; sort so the clusters do not depend on it.
+    const order = facts
+      .map((_, i) => i)
+      .sort(
+        (a, b) =>
+          facts[a].sessionId.localeCompare(facts[b].sessionId) ||
+          facts[a].text.localeCompare(facts[b].text) ||
+          a - b,
+      );
+    const sortedFacts = order.map((i) => facts[i]);
+    const sortedMeta = order.map((i) => meta[i]);
+    const vectors = await embed(sortedFacts.map((f) => f.text));
+    const { recurring: groups, clusters } = recurringBySimilarity(
+      sortedFacts,
+      vectors,
+      { minSessions: 2, threshold: SIMILARITY_THRESHOLD },
+    );
+    diag.factClusters += clusters;
+    return groups.map((r) => {
+      const ms = r.indices.map((i) => sortedMeta[i]);
+      const share = ms.reduce((a, m) => a + m.share, 0) / ms.length;
+      const details = new Map<string, string>();
+      r.indices.forEach((i) => {
+        const id = sortedFacts[i].sessionId;
+        if (!details.has(id)) details.set(id, sortedMeta[i].detail);
+      });
+      const m = sortedMeta[r.indices.find((i) => sortedFacts[i].text === r.text)!];
       return {
         source: 'friction',
         kind: m.source === 'developer' ? 'ask' : 'fact',
@@ -357,7 +435,7 @@ export class ExtractService {
         steps: null,
         evidence: [...r.sessionIds].sort().map((attempt) => ({
           attempt,
-          detail: clip(m.details.get(attempt) ?? '', 160),
+          detail: clip(details.get(attempt) ?? '', 160),
         })),
         evidenceCount: r.count,
         savingUsd: medianCost === null ? null : share * medianCost,
@@ -428,13 +506,10 @@ export class ExtractService {
     digestOf: (id: string) => Promise<Digest>,
     recOf: (id: string) => Promise<Rec>,
     medianCost: number | null,
+    embed: Embed,
+    diag: NodeDiagnostics,
   ): Promise<InsightDraft[]> {
-    if (
-      !rated.some((r) => r.label === 'good') ||
-      !rated.some((r) => r.label !== 'good')
-    ) {
-      return [];
-    }
+    if (rated.length < 2) return [];
     const vectors = await this.store.taskVectors(members, EMBEDDING_MODEL);
     const forPairs: RatedAttempt[] = rated.map((r) => ({
       id: r.attempt.id,
@@ -442,9 +517,16 @@ export class ExtractService {
       label: r.label,
       index: r.index,
       complexity: r.attempt.complexity,
+      merged: r.attempt.outcome === 'merged',
       vector: vectors.get(r.attempt.id),
     }));
-    const found = pairs(forPairs).slice(0, MAX_PAIRS);
+    const built = pairs(forPairs);
+    diag.pairs.sameFeature += built.filter(
+      (p) => p.reason === 'same_feature',
+    ).length;
+    diag.pairs.twin += built.filter((p) => p.reason === 'twin').length;
+    const found = selectPairs(built, MAX_PAIRS);
+    diag.pairsAnalysed += found.length;
     if (!found.length) return [];
 
     const results: PairResult[] = [];
@@ -485,22 +567,37 @@ export class ExtractService {
       ),
     );
 
+    const texts = results.flatMap((r) =>
+      r.differences.filter((d) => d.kind !== 'chance').map((d) => d.text),
+    );
+    diag.differences += texts.length;
+    const vecs = await embed(texts);
+    const byText = new Map(texts.map((t, i) => [t, vecs[i]]));
+    const { insights: found2, clusters } = aggregateBySimilarity(
+      results,
+      (d) => byText.get(d.text),
+      { minPairs: MIN_CONTRAST_PAIRS, threshold: SIMILARITY_THRESHOLD },
+    );
+    diag.differenceClusters += clusters;
+
     const out: InsightDraft[] = [];
-    for (const c of aggregate(results, { minPairs: MIN_CONTRAST_PAIRS })) {
+    for (const c of found2) {
       // Advice is what the good side had; a decision is not a fact or a
       // question for the developer, so only context and verification count.
       if (c.direction !== 'good' || c.kind === 'decision') continue;
       const evidence: InsightDraft['evidence'] = [];
-      for (const r of results) {
-        const d = r.differences.find(
-          (x: Difference) => normalizeKey(x.key) === c.key,
-        );
-        if (d) {
-          evidence.push({
-            attempt: r.pair.good.id,
-            detail: clip(`better than ${r.pair.bad.id}: ${d.text}`, 200),
-          });
-        }
+      const seen = new Set<number>();
+      for (const m of c.members) {
+        if (seen.has(m.result)) continue;
+        seen.add(m.result);
+        const r = results[m.result];
+        evidence.push({
+          attempt: r.pair.good.id,
+          detail: clip(
+            `better than ${r.pair.bad.id}: ${m.difference.text}`,
+            200,
+          ),
+        });
       }
       out.push({
         source: 'contrast',

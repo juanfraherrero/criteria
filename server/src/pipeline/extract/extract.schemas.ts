@@ -11,6 +11,31 @@ export type ExtractRequest = z.infer<typeof extractRequestSchema>;
 
 export type InsightSource = 'friction' | 'pattern' | 'contrast';
 
+// What one node's extraction saw at each step: where the recall goes.
+export interface NodeDiagnostics {
+  signals: number; // found in the members' digests
+  signalsSent: number; // sent to the LLM (capped per attempt)
+  factsKept: number; // facts the LLM kept as knowable at the start
+  factClusters: number; // groups of facts, by key and by meaning
+  rated: { good: number; costly: number; failed: number; nullCost: number };
+  pairs: { sameFeature: number; twin: number }; // built
+  pairsAnalysed: number; // after the cap, sent to the LLM
+  differences: number; // that are not chance
+  differenceClusters: number;
+}
+
+export const emptyDiagnostics = (): NodeDiagnostics => ({
+  signals: 0,
+  signalsSent: 0,
+  factsKept: 0,
+  factClusters: 0,
+  rated: { good: 0, costly: 0, failed: 0, nullCost: 0 },
+  pairs: { sameFeature: 0, twin: 0 },
+  pairsAnalysed: 0,
+  differences: 0,
+  differenceClusters: 0,
+});
+
 export interface ExtractResult {
   repo: string;
   // Every node, deepest first. `counts` is what the run wrote; a skipped node
@@ -22,6 +47,7 @@ export interface ExtractResult {
     members: number;
     skipped: boolean;
     counts: Record<InsightSource, number>;
+    diagnostics: NodeDiagnostics;
   }[];
   skipped: string[]; // node ids whose members and analyses did not change
   usage: { model: string; inputTokens: number; outputTokens: number }[];

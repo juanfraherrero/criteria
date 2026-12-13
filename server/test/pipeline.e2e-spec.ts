@@ -41,6 +41,10 @@ describe('Pipeline grouping (e2e)', () => {
   let db: NodePgDatabase;
   const embedCalls: string[][] = [];
   const names: string[] = [];
+  // Every call words the same facts differently, with a different key, as
+  // the real LLM does: only grouping by meaning makes them recur.
+  let frictionCalls = 0;
+  let pairCalls = 0;
   const fakeLlm: Llm = {
     structured: async (model, _system, _prompt, schema) => {
       let output: unknown;
@@ -48,14 +52,17 @@ describe('Pipeline grouping (e2e)', () => {
         names.push(model);
         output = { name: `Group ${names.length}` };
       } else if ((schema as unknown) === frictionCheckSchema) {
+        const odd = ++frictionCalls % 2 === 1;
         output = {
           facts: [
             {
               signal: 0,
-              fact: 'Tests run with make check',
+              fact: odd
+                ? 'Tests run with make check'
+                : 'The suite is run through make check',
               source: 'tool',
               knowableAtStart: true,
-              key: 'make check',
+              key: odd ? 'make check' : `suite-command-${frictionCalls}`,
             },
             {
               signal: 0,
@@ -74,11 +81,14 @@ describe('Pipeline grouping (e2e)', () => {
           ],
         };
       } else if ((schema as unknown) === pairAnalysisSchema) {
+        const odd = ++pairCalls % 2 === 1;
         output = {
           differences: [
             {
-              key: 'make check',
-              text: 'The good attempt knew the suite runs with make check',
+              key: odd ? 'make check' : `knew-command-${pairCalls}`,
+              text: odd
+                ? 'The good attempt knew the suite runs with make check'
+                : 'The good attempt was aware that make check runs the suite',
               kind: 'context',
               presentIn: 'good',
             },
@@ -103,7 +113,17 @@ describe('Pipeline grouping (e2e)', () => {
       embedCalls.push(texts);
       return texts.map((t) => {
         const v = Array.from({ length: 1024 }, () => 0);
-        v[/export/.test(t) ? 0 : /filter/.test(t) ? 1 : 2] = 1;
+        // facts and differences first: "named exports" is not an export task
+        const dim = /make check/.test(t)
+          ? 3
+          : /named exports/.test(t)
+            ? 4
+            : /export/.test(t)
+              ? 0
+              : /filter/.test(t)
+                ? 1
+                : 2;
+        v[dim] = 1;
         return v;
       });
     },
@@ -273,6 +293,18 @@ describe('Pipeline grouping (e2e)', () => {
     expect(extract.repo).toBe(repo);
     expect(extract.nodes).toHaveLength(4);
     expect(extract.skipped).toEqual([]);
+    // The counters say where each node's recall goes.
+    const uxRoot = extract.nodes.find(
+      (n: { category: string; depth: number }) =>
+        n.category === 'ux' && n.depth === 0,
+    );
+    expect(uxRoot.diagnostics).toMatchObject({
+      signalsSent: 12,
+      factsKept: 24,
+      factClusters: 2,
+      rated: { good: 9, costly: 0, failed: 3, nullCost: 0 },
+    });
+    expect(uxRoot.diagnostics.pairsAnalysed).toBeGreaterThan(0);
 
     const nodes = await db.select().from(groups).where(eq(groups.repo, repo));
     expect(nodes).toHaveLength(4);

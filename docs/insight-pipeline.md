@@ -54,6 +54,13 @@ attempts get the cost at the next sync.
     of course, exploration before the first useful edit, and redone work.
   - An LLM keeps a fact only if it could have been known at the start.
   - A fact that recurs in 2 or more sessions becomes an insight.
+  - **Same fact, different key.** The LLM invents its own `key` on every
+    call, so keys alone almost never recur. Facts are grouped by meaning
+    (`similarity.ts`, pure): the exact normalised key first, then the fact
+    texts embedded with the same Voyage embedder as grouping and merged
+    greedily at cosine >= 0.8 (`SIMILARITY_THRESHOLD`). The cluster's most
+    central text is the insight text and its distinct sessions are the
+    count. Without an embedder (or if it fails) only exact keys match.
 - **Pattern (`pattern.ts`): what repeats?**
   - Uses the node's good attempts, with each step normalised to action + target.
   - Aligns the step sequences (longest common subsequence) into a playbook and
@@ -61,11 +68,20 @@ attempts get the cost at the next sync.
 - **Contrast (`contrast.ts`): what made the difference?**
   - Each attempt is labelled good, costly or failed by its efficiency index.
   - Pairs: same-feature winner vs losers first, then each good attempt vs its
-    closest bad twin.
+    closest bad twin. A merged attempt with no cost (no index) still counts
+    as the winner of same-feature pairs, because it beat the closed ones on
+    outcome; twins still need an index. The cap of 20 pairs per node is
+    spread round-robin across features (`selectPairs`), same-feature first.
   - An LLM attributes each pair's gap to the initial context, an agent
     decision, verification or chance.
   - A difference becomes an insight when it recurs in 3 or more pairs, always
-    in the same direction.
+    in the same direction. Differences are grouped like friction facts (key,
+    then meaning by embedding); a pair counts once per cluster.
+- **Diagnostics.** Each node of the `extract` result carries `diagnostics`:
+  signals found and sent to the LLM, facts kept as knowable at the start,
+  fact clusters, attempts rated (good, costly, failed, null-cost), pairs built
+  (same-feature, twin) and analysed, differences that are not chance and
+  their clusters. They show which step starves a node of insights.
 - **Complexity and efficiency (`pipeline/complexity/`):**
   - a deterministic complexity score per task;
   - efficiency index = cost / median cost of that complexity, the median taken
