@@ -1,6 +1,18 @@
 import { summarize } from './summarize.js';
 
 describe('summarize', () => {
+  it('includes submitted prompts from both agents in conversation only', () => {
+    const prompt = '<question>Which file changed?</question>';
+    for (const source of ['claude.hook', 'codex.hook']) {
+      expect(summarize(source, 'UserPromptSubmit', { prompt })).toEqual({
+        role: 'user',
+        text: prompt,
+        conversation: true,
+      });
+      expect(summarize(source, 'UserPromptSubmit', {}).conversation).toBe(false);
+    }
+  });
+
   it('reads Claude hooks: prompt, tool call, answer, subagent', () => {
     expect(
       summarize('claude.hook', 'UserPromptSubmit', { prompt: 'hola' }),

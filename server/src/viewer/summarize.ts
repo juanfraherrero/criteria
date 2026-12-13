@@ -72,8 +72,10 @@ function contentText(content: unknown): { role?: Role; text: string } {
 
 function claudeHook(type: string, d: Obj): Summary {
   switch (type) {
-    case 'UserPromptSubmit':
-      return { role: 'user', text: clip(str(d.prompt)), conversation: false };
+    case 'UserPromptSubmit': {
+      const text = clip(str(d.prompt));
+      return { role: 'user', text, conversation: text.length > 0 };
+    }
     case 'PreToolUse':
       return {
         role: 'tool',
