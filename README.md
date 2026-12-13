@@ -69,6 +69,7 @@ criteria install --thinking-summaries  # also ask Claude Code for reasoning summ
 criteria install --server http://host:3000 --token TOKEN  # also send records to a Criteria server
 criteria status                  # which hooks are installed, the server, how many records
 criteria flush                   # send the spool to the server now
+criteria analyze                 # sync this repo's PRs, rebuild its insights, print the UI link
 criteria uninstall               # remove the Criteria hooks, nothing else
 ```
 
