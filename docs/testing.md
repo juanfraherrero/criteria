@@ -332,6 +332,22 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `Viewer (e2e) > returns one event’s raw payload, and 404 for one that does not exist` | Clicking an event loads its raw JSON; a missing one is 404. |
 | `Viewer (e2e) > signs out` | Sign-out clears the cookie. |
 
+### Thought workspace
+
+| Test | Guarantees |
+|---|---|
+| `traceTurns > pairs repeated prompts by turn and keeps activity out of the response` | Interim replies, child replies, and tool calls stay in the turn's steps. |
+| `live workspace > finds a board card by its visible PR number, title or feature code` | Search includes the PR number shown on the card and ignores case and outer whitespace. |
+| `live workspace > groups PR attempts, keeps unlinked sessions separate and uses recorded ownership` | Live data uses the viewer’s session links and account names. Missing usage stays unknown. |
+| `graph motion > draws intermediate frames and stops at the target` | A transition reaches the end value and stops requesting frames. |
+| `graph motion > stops replaced gestures and pending frames from a closed view` | A new gesture replaces the previous one. Navigation cancels pending draws. |
+| `graph motion > interrupts one moving mark without stopping its neighbors` | A drag can interrupt a node returning to its initial position while other nodes keep moving. |
+| `graph motion > finishes active and new gestures immediately when motion is reduced` | The system motion setting applies during a gesture and to the next gesture. |
+| `Thought workspace > links a shared trace once per feature and leaves unrelated traces unlinked` | A session can belong to several features. Only recorded links appear. |
+| `Thought workspace > finds branches and recent prompts and deduplicates archived traces` | Search includes linked sessions outside the recent list. |
+| `Thought workspace > requires branch evidence and includes both sides of a linked replay` | Feature analysis stays within one repository. Only the matching experiment and task enter a comparison. |
+| `Viewer (e2e) > opens a saved trace by ID only with a viewer session` | Access requires a cookie and a valid session ID. Unknown IDs return 404. |
+
 <!-- catalog:end -->
 
 ### Checks in CI that aren't test functions
@@ -351,6 +367,7 @@ and add it to the PR's test plan.
 
 | Date | What | How | Versions | Result |
 |---|---|---|---|---|
+| 2026-12-13 | Integrated Thought workspace | Used sample data at 320, 390, 768, 1024 and 1360 px. Tested feature and trace links, archived sessions, sign-in expiry, search, turn activity, attempts, replay comparisons, board and contributor views. Ran all 24 server end-to-end tests on a separate PostgreSQL database and tested both routes through isolated containers. | Chromium 148 and 158, Node 24, PostgreSQL 18 | Both themes passed. Both live pages matched the tested HTML after nonce normalization. Both sign-in screens loaded and protected routes returned 401 without a session. The API and proxy passed health checks. |
 | 2026-12-13 | Thought viewer | Tested sign-in errors, keyboard search, session switching, live refresh, JSON, repository views and replay controls with sample data at 320, 390, 768, 1024 and 1360 px. Checked the deployed page and session guard without signing in. | Node 26, Chromium 148 and 158 | Both themes passed. Focus and open events survived refresh. The live page matched the tested build. The API passed its health check and returned 401 for unauthenticated session requests. |
 | 2026-12-13 | Test server moved to pgvector and migrated | `pg_dump` backup in `/opt/thought/backups`; rsync of this branch's `server/` and `deploy/` as `deploy`; `pull db`, `up --wait db` (same volume), `run migrate`, `up --wait api`; `deploy/smoke.sh` in the container over the local socket | `pgvector/pgvector:pg18` (pgvector 1.0.0), server at this PR | 5 migrations applied; 277 events, 10 sessions, 3 installations before and after; smoke passed (10 tables, pgvector, derived tables writable, cosine search); health 200; `/v1/advise` 404 as expected until the server side exists |
 | 2026-12-13 | Claude reads the advice from UserPromptSubmit | `thought` built from this branch, a local fake server answering `/v1/advise` with a made-up fact; `claude -p --settings` with only the `UserPromptSubmit` hook, temp `THOUGHT_HOME`; asked for the fact, then the same with `THOUGHT_ADVISE=0` | 2.1.326 (Claude Code), thought at the prompt-hook PR | with advice: answered the injected fact; without: "UNKNOWN" and the server got no advise call; one advise request with installation, session, cwd and prompt; no errors in `errors.log` |

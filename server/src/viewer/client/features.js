@@ -1,13 +1,10 @@
-export function createFeatures(
-  { $, el, icon, api },
+export function createAnalysis(
+  { el, icon },
   usd,
   openPlayer,
-  openTrace,
+  runUrl,
+  featureLink,
 ) {
-  let repo,
-    featureRequest,
-    section = 0;
-
   const tokens = (v) => (v == null ? '–' : v.toLocaleString());
   const median = (xs) => {
     const s = xs.filter((x) => x != null).sort((a, b) => a - b);
@@ -45,83 +42,24 @@ export function createFeatures(
   function traceLinks(sessions) {
     if (!sessions?.length) return el('span', 'k', '—');
     if (sessions.length === 1) {
-      const button = el('button', 'link', 'View trace');
-      button.onclick = () => openTrace(sessions[0]);
+      const button = el('a', 'link', 'View trace');
+      button.href = runUrl(sessions[0]);
       return button;
     }
     const list = el('details', 'trace-links');
     list.append(el('summary', '', sessions.length + ' traces'));
     for (const session of sessions) {
       const button = el(
-        'button',
+        'a',
         'link',
         session.agent + ' · ' + session.externalId.slice(0, 8),
       );
-      button.onclick = () => openTrace(session);
+      button.href = runUrl(session);
       list.append(button);
     }
     return list;
   }
 
-  async function loadFeatures() {
-    const root = $('features');
-    const request = new AbortController();
-    featureRequest?.abort();
-    featureRequest = request;
-    const get = (path) => api(path, { signal: request.signal });
-    root.replaceChildren(el('p', 'empty', 'Loading features…'));
-    try {
-      const repos = await get('repos');
-      if (!repos.length) {
-        root.replaceChildren(
-          el('h1', '', 'Features'),
-          el('p', 'empty', 'No repositories have been analyzed yet.'),
-        );
-        return;
-      }
-      if (!repos.includes(repo)) repo = repos[0];
-      const [features, insights, replays] = await Promise.all(
-        ['features', 'insights', 'replays'].map((path) =>
-          get(path + '?repo=' + encodeURIComponent(repo)),
-        ),
-      );
-      const pick = el('select');
-      pick.setAttribute('aria-label', 'Repository');
-      for (const r of repos) pick.add(new Option(r, r, false, r === repo));
-      pick.onchange = () => {
-        repo = pick.value;
-        void loadFeatures().then(() => root.querySelector('select')?.focus());
-      };
-      const top = el('div', 'page-bar');
-      top.append(el('h1', '', 'Features'), pick);
-      const tabs = el('div', 'segmented'),
-        panel = el('section');
-      const sections = [
-        ['Attempts', () => featuresSection(features)],
-        ['Insights', () => insightsSection(insights)],
-        ['Replays', () => replaysSection(replays)],
-      ];
-      function display(i) {
-        section = i;
-        [...tabs.children].forEach((button, j) =>
-          button.setAttribute('aria-pressed', i === j),
-        );
-        panel.replaceChildren(...sections[i][1]());
-      }
-      for (const [i, [name]] of sections.entries()) {
-        const button = el('button', '', name);
-        button.onclick = () => display(i);
-        tabs.append(button);
-      }
-      display(section);
-      root.replaceChildren(top, tabs, panel);
-    } catch {
-      if (request.signal.aborted) return;
-      const retry = el('button', 'btn', 'Try again');
-      retry.onclick = loadFeatures;
-      root.replaceChildren(el('p', 'empty', 'Could not load features.'), retry);
-    }
-  }
   function replaysSection(runs) {
     const out = [
       el('h2', null, 'With and without Thought'),
@@ -132,12 +70,12 @@ export function createFeatures(
       ),
     ];
     if (!runs.length) {
-      out.push(el('div', 'empty', 'No replays for this repository yet.'));
+      out.push(el('div', 'empty', 'No replays yet.'));
       return out;
     }
     const groups = new Map();
     for (const r of runs) {
-      const k = r.experiment + '|' + r.task;
+      const k = JSON.stringify([r.experiment, r.task]);
       if (!groups.has(k)) groups.set(k, []);
       groups.get(k).push(r);
     }
@@ -165,10 +103,7 @@ export function createFeatures(
       const tr = el('tr');
       cell(tr, rs[0].experiment + ' · ' + rs[0].model);
       const task = el('div');
-      task.append(
-        el('div', null, '#' + rs[0].task),
-        el('div', 'k', rs[0].prompt),
-      );
+      task.append(el('div', null, rs[0].task), el('div', 'k', rs[0].prompt));
       if (
         side('without').some((r) => r.session) &&
         side('with').some((r) => r.session)
@@ -231,7 +166,7 @@ export function createFeatures(
               ? ''
               : ' · check failed');
         const b = el(
-          r.session ? 'button' : 'span',
+          r.session ? 'a' : 'span',
           'pill ' +
             (r.patchLines === 0
               ? 'warn'
@@ -244,7 +179,7 @@ export function createFeatures(
         );
 
         if (r.side === 'with' && r.advice) b.title = 'advice: ' + r.advice;
-        if (r.session) b.addEventListener('click', () => openTrace(r.session));
+        if (r.session) b.href = runUrl(r.session);
         chips.append(b);
       }
       cell(tr, chips);
@@ -256,7 +191,7 @@ export function createFeatures(
 
   function insightsSection(insights) {
     const out = [
-      el('h2', null, 'What Thought learned'),
+      el('h2', null, 'Recorded insights'),
       el(
         'p',
         'sub',
@@ -264,7 +199,7 @@ export function createFeatures(
       ),
     ];
     if (!insights.length) {
-      out.push(el('div', 'empty', 'No insights for this repository yet.'));
+      out.push(el('div', 'empty', 'No insights yet.'));
       return out;
     }
     const by = new Map();
@@ -272,7 +207,7 @@ export function createFeatures(
       if (!by.has(i.category)) by.set(i.category, []);
       by.get(i.category).push(i);
     }
-    const cards = el('div', 'cards');
+    const cards = el('div', 'insight-cards');
     for (const [cat, list] of by) {
       const card = el('div', 'card');
       card.append(el('h3', null, cat + ' · ' + list.length));
@@ -306,11 +241,7 @@ export function createFeatures(
   function featuresSection(attempts) {
     const out = [
       el('h2', null, 'Attempts by pull request'),
-      el(
-        'p',
-        'sub',
-        'Each attempt groups sessions on one branch. Costs come from Claude.',
-      ),
+      el('p', 'sub', 'Each attempt groups sessions on one branch.'),
     ];
     if (!attempts.length) {
       out.push(el('div', 'empty', 'No attempts yet.'));
@@ -346,7 +277,7 @@ export function createFeatures(
       const m = a.metrics || {};
       const tr = el('tr');
       const name = el('div');
-      name.append(el('div', null, a.branch));
+      name.append(featureLink(a));
       if (a.intent) {
         const i = el('div', 'k', a.intent);
         name.append(i);
@@ -372,12 +303,8 @@ export function createFeatures(
   }
 
   return {
-    load: loadFeatures,
-    clear() {
-      featureRequest?.abort();
-      repo = null;
-      section = 0;
-      $('features').replaceChildren();
-    },
+    attempts: featuresSection,
+    insights: insightsSection,
+    replays: replaysSection,
   };
 }

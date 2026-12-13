@@ -123,12 +123,21 @@ TLS yet, so open it only on a test server with test data: prompts, file
 contents and secrets would travel in the clear. Rocky/RHEL with firewalld also
 needs `firewall-cmd --permanent --add-port=3000/tcp && firewall-cmd --reload`.
 
-## The trace viewer
+## Thought workspace
 
-`http://<server>:<THOUGHT_API_PORT>/ui`: the sessions thought sent, each one's
-events as a timeline (prompts, answers, reasoning, tool calls, subagents),
-the raw JSON of any event, refreshed every 3 seconds. It signs in with one
-master password and is off until it has one.
+The API serves the workspace at `/ui`. The optional proxy in `deploy/criteria`
+serves the same page at `http://127.0.0.1:4183/criteria/`. It forwards the
+viewer routes and scopes the cookie to `/criteria/`. Sign in once at each
+address. Both use the same master password. The viewer is off until configured.
+
+Features links to the board, comparisons and each feature's traces, attempts,
+insights and replays. Traces refresh every three seconds. Insights shows all
+the records for one repository, including replays without feature links.
+Search with Cmd+K or Ctrl+K. Search includes features, the 200 most recent
+sessions and identifiers of older sessions linked to attempts.
+
+Run `npm run build` in `server/` to build the API and the local bundle.
+Deploy the API image to update both pages. The proxy needs no static files.
 
 Turn it on (on the server, as `deploy`). The password is shown once and never
 stored: only its scrypt hash goes in `.env`.

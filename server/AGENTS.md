@@ -47,13 +47,15 @@ it, [../deploy/README.md](../deploy/README.md).
   prompt (Voyage, `analysis/voyage.ts`), nearest analysed attempts, a category
   vote (`advise.logic.ts`, pure), its insights; each answer in `advice_log`.
   No LLM on this path.
-- `src/viewer/` is the trace viewer (`/ui`): one page (`page.ts`, no build,
-  no third-party code, every value through `textContent`, a nonce CSP), its
+- `src/viewer/` serves one page at `/ui` and the Criteria proxy serves the
+  same page at `/criteria/`. Build the local workspace in `board/` with
+  `npm run build:workspace`. Keep the nonce CSP, render data as text and
+  load no scripts or fonts from external services. The viewer owns
   sign-in (scrypt hash of one master password, an HMAC-signed cookie, 5
   failures per IP per 15 min) and read-only endpoints under `/ui/api`
   (`UiSessionGuard`). `summarize.ts` turns each source's payload into one
-  line; a new source or type gets a case and a test there. The **Features**
-  tab reads `/ui/api/{repos,features,insights,replays}` (the demo view:
+  line; a new source or type gets a case and a test there. Features and Insights
+  read `/ui/api/{repos,features,insights,replays}` (
   comparisons, insights, attempts) and `/ui/api/sessions/:id/playback`
   (`playback.ts`, pure: a session as timed lines for the side-by-side player).
 - Never log request bodies.

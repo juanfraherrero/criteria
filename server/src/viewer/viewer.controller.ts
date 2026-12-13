@@ -116,6 +116,11 @@ export class ViewerApiController {
     return this.viewer.sessions(q.limit);
   }
 
+  @Get('sessions/:id')
+  session(@Param('id', { schema: uuidParam }) id: string) {
+    return this.viewer.session(id);
+  }
+
   @Get('sessions/:id/events')
   events(
     @Param('id', { schema: uuidParam }) id: string,

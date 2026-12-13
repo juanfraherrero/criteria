@@ -27,10 +27,7 @@ export function createPlayer({ $, el, api }, usd) {
     const root = $('player');
     root.oncancel = closePlayer;
     const ctl = el('div', 'ctl');
-    ctl.append(
-      el('span', 'ttl', '#' + rs[0].task),
-      el('span', 'pr', rs[0].prompt),
-    );
+    ctl.append(el('span', 'ttl', rs[0].task), el('span', 'pr', rs[0].prompt));
     const picks = {};
     for (const side of ['without', 'with']) {
       const s = el('select');

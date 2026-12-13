@@ -85,7 +85,11 @@ describe('Viewer (e2e)', () => {
     const csp = res.headers['content-security-policy'];
     expect(csp).toMatch(/script-src 'nonce-[^']+'/);
     expect(csp).toContain("default-src 'none'");
-    expect(res.text).toContain(csp.match(/nonce-([^']+)/)[1]);
+    const nonce = csp.match(/nonce-([^']+)/)[1];
+    expect(res.text).toContain(`<script nonce="${nonce}" type="module">`);
+    expect(res.text).toContain(`<style nonce="${nonce}">`);
+    expect(res.text).toContain('href="#/traces"');
+    expect(res.text).toContain('href="#/insights"');
   });
 
   it('keeps the API closed without a session, and refuses a wrong password', async () => {
@@ -232,6 +236,27 @@ describe('Viewer (e2e)', () => {
       events: 2,
       firstPrompt: 'sum <b>these</b>',
     });
+  });
+
+  it('opens a saved trace by ID only with a viewer session', async () => {
+    const list = await server()
+      .get('/ui/api/sessions?limit=200')
+      .set('Cookie', cookie);
+    const trace = list.body.find(
+      (item: { externalId: string }) => item.externalId === session,
+    );
+    const path = '/ui/api/sessions/' + trace.id;
+    await server().get(path).expect(401);
+    await server()
+      .get('/ui/api/sessions/bad')
+      .set('Cookie', cookie)
+      .expect(400);
+    await server()
+      .get('/ui/api/sessions/' + randomUUID())
+      .set('Cookie', cookie)
+      .expect(404);
+    const result = await server().get(path).set('Cookie', cookie).expect(200);
+    expect(result.body).toEqual(trace);
   });
 
   it('returns a session’s events after a seq, summarized, so the page polls only what is new', async () => {

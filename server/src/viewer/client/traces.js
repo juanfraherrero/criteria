@@ -1,12 +1,13 @@
 export function createTraces(
-  { $, el, icon, api },
+  { $, el, icon, api, context, runUrl, turns, update },
   conversationEvents,
   searchSessions,
 ) {
   let sessions = [],
     active,
-    polling = false,
-    onlyConversation = true;
+    polling,
+    timer,
+    mode = 0;
   const mobile = matchMedia('(max-width: 760px)');
   const agentName = (s) =>
     ({ claude: 'Claude Code', codex: 'Codex' })[s.agent] || s.agent;
@@ -26,11 +27,16 @@ export function createTraces(
   }
 
   function clearTraces() {
+    clearInterval(timer);
+    polling?.abort();
+    polling = undefined;
     active?.request.abort();
     active = null;
     sessions = [];
     $('traces').classList.remove('reading');
     $('filter').value = '';
+    $('live').textContent = 'Connecting';
+    $('live').classList.remove('online');
     for (const id of ['bar', 'timeline', 'sessions', 'total'])
       $(id).replaceChildren();
   }
@@ -51,7 +57,7 @@ export function createTraces(
       [...nav.children].map((node) => [node.dataset.id, node]),
     );
     for (const [index, s] of matches.entries()) {
-      const item = items.get(s.id) ?? el('button', 'session');
+      const item = items.get(s.id) ?? el('a', 'session');
       items.delete(s.id);
       item.dataset.id = s.id;
       item.title = [
@@ -69,12 +75,12 @@ export function createTraces(
       );
       item.replaceChildren(
         top,
-        el('span', 'prompt', s.firstPrompt || s.externalId),
+        el('span', 'session-prompt', s.firstPrompt || s.externalId),
       );
       if (active?.session.id === s.id)
         item.setAttribute('aria-current', 'true');
       else item.removeAttribute('aria-current');
-      item.onclick = () => select(s);
+      item.href = runUrl(s);
       if (nav.children[index] !== item)
         nav.insertBefore(item, nav.children[index] || null);
     }
@@ -126,14 +132,19 @@ export function createTraces(
     const title = el('div', 'title');
     title.append(heading, id);
     info.append(title, el('p', 'caption', metadata(s)));
+    info.append(context(s.id));
     const modes = el('div', 'segmented');
-    for (const [i, label] of ['Conversation', 'All events'].entries()) {
+    for (const [i, label] of [
+      'Conversation',
+      'Turns',
+      'All events',
+    ].entries()) {
       const button = el('button', '', label);
-      button.setAttribute('aria-pressed', onlyConversation === (i === 0));
+      button.setAttribute('aria-pressed', mode === i);
       button.onclick = () => {
-        onlyConversation = i === 0;
-        for (const mode of modes.children)
-          mode.setAttribute('aria-pressed', mode === button);
+        mode = i;
+        for (const choice of modes.children)
+          choice.setAttribute('aria-pressed', choice === button);
         renderEvents(active, true);
       };
       modes.append(button);
@@ -231,8 +242,22 @@ export function createTraces(
     const tl = $('timeline');
     const follow =
       !reset && tl.scrollHeight - tl.scrollTop - tl.clientHeight < 60;
+    if (mode === 1) {
+      const previous = !reset && tl.querySelector('.turn-select')?.value;
+      const activity = !reset && tl.querySelector('.run-activity')?.open;
+      tl.replaceChildren(turns(state.events));
+      const pick = tl.querySelector('.turn-select');
+      if (pick && previous) {
+        pick.value = previous;
+        pick.dispatchEvent(new Event('change'));
+      }
+      if (activity && tl.querySelector('.run-activity'))
+        tl.querySelector('.run-activity').open = true;
+      if (reset) tl.scrollTop = 0;
+      return;
+    }
     const shown = (
-      onlyConversation ? conversationEvents(state.events) : state.events.slice()
+      mode === 0 ? conversationEvents(state.events) : state.events.slice()
     ).sort((a, b) => a.capturedAt.localeCompare(b.capturedAt) || a.seq - b.seq);
     if (!shown.length) {
       tl.replaceChildren(
@@ -259,10 +284,16 @@ export function createTraces(
 
   async function tick() {
     if (polling) return;
-    polling = true;
+    const request = new AbortController();
+    polling = request;
     const live = $('live');
     try {
-      sessions = await api('sessions?limit=100');
+      const recent = await api('sessions?limit=200', {
+        signal: request.signal,
+      });
+      if (request.signal.aborted) return;
+      sessions = recent;
+      update(sessions);
       listSessions();
       const latest = active && sessions.find((s) => s.id === active.session.id);
       if (latest && latest.events !== active.session.events) {
@@ -275,9 +306,11 @@ export function createTraces(
           el('p', 'empty', 'New sessions will appear here.'),
         );
       await loadEvents(active);
+      if (request.signal.aborted) return;
       if (active?.failed) throw new Error();
       live.textContent = 'Live';
     } catch {
+      if (request.signal.aborted) return;
       live.textContent = 'Retrying';
       if (!sessions.length)
         $('sessions').replaceChildren(
@@ -285,22 +318,29 @@ export function createTraces(
         );
     } finally {
       live.classList.toggle('online', live.textContent === 'Live');
-      polling = false;
+      if (polling === request) polling = undefined;
     }
   }
 
   $('filter').oninput = listSessions;
-  $('back').onclick = () => {
-    $('traces').classList.remove('reading');
-    ($('sessions').querySelector('[aria-current]') || $('filter')).focus();
-  };
-
   return {
-    tick,
     clear: clearTraces,
-    open(session) {
-      $('filter').value = '';
-      select(sessions.find((item) => item.id === session.id) ?? session);
+    show(recent, session) {
+      sessions = recent;
+      listSessions();
+      if (session) select(session);
+      else if (mobile.matches) {
+        $('traces').classList.remove('reading');
+        ($('sessions').querySelector('[aria-current]') || $('filter')).focus();
+      } else if (!active && sessions.length) select(sessions[0]);
+      else if (!sessions.length)
+        $('timeline').replaceChildren(
+          el('p', 'empty', 'New sessions will appear here.'),
+        );
+      clearInterval(timer);
+      timer = setInterval(tick, 3000);
+      $('live').textContent = 'Live';
+      $('live').classList.add('online');
     },
   };
 }

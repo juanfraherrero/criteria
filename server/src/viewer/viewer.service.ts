@@ -33,6 +33,7 @@ export interface EventView {
   text: string;
   conversation: boolean;
   replyHash?: string;
+  interim?: boolean;
 }
 
 type Row = Record<string, unknown>;
@@ -54,7 +55,13 @@ export class ViewerService {
     return Array.isArray(result) ? (result[0]?.rows ?? []) : result.rows;
   }
 
-  async sessions(limit: number): Promise<SessionView[]> {
+  async session(id: string) {
+    const [session] = await this.sessions(1, id);
+    if (!session) throw new NotFoundException('Session not found');
+    return session;
+  }
+
+  async sessions(limit: number, id?: string): Promise<SessionView[]> {
     const rows = await this.rows(sql`
       select s.id, s.agent, s.external_id, s.started_at, s.parent_session_id,
              i.data->>'host' as host, i.data->>'osUser' as os_user,
@@ -68,6 +75,7 @@ export class ViewerService {
         select count(*)::int as events, count(distinct subagent_id)::int as subagents, max(captured_at) as last_at
         from events where session_id = s.id
       ) st on true
+      ${id ? sql`where s.id = ${id}` : sql``}
       order by st.last_at desc nulls last
       limit ${limit}`);
     return rows.map((r) => ({
@@ -114,8 +122,7 @@ export class ViewerService {
     });
   }
 
-  // The demo view (page.ts → Features): repos, their features with each
-  // attempt's outcome and metrics, the active insights, the replays.
+  // Repository-level data for Features and Insights.
   async repos(): Promise<string[]> {
     const rows = await this.rows(sql`
       select repo from attempts union select repo from features union select repo from replay_runs

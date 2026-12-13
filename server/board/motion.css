@@ -1,0 +1,71 @@
+/* Keep the header and pointer targets stable while the main view changes. */
+@media (prefers-reduced-motion: no-preference) {
+  :root {
+    --motion-fast: 130ms;
+    --motion-panel: 190ms;
+    --ease-out: cubic-bezier(.2, .8, .2, 1);
+    view-transition-name: none;
+  }
+
+  #view { view-transition-name: workspace; }
+  ::view-transition { pointer-events: none; }
+  ::view-transition-group(workspace) { animation-duration: var(--motion-panel); }
+  ::view-transition-old(workspace) { animation: workspace-leave 100ms ease-out both; }
+  ::view-transition-new(workspace) { animation: workspace-enter var(--motion-panel) var(--ease-out) both; }
+
+  /* Feedback uses color on links and a small lift on cards and buttons. */
+  :where(a, button, summary, input, select), .lane, .trace-node, .index-row::after {
+    transition: color var(--motion-fast), background-color var(--motion-fast),
+      border-color var(--motion-fast), box-shadow var(--motion-fast), opacity var(--motion-fast),
+      translate var(--motion-fast) var(--ease-out);
+  }
+  :is(.button, .tile, .feature-card, .step-button, .metadata-close):active:not(:disabled) {
+    translate: 0 1px;
+  }
+  .feature-card.is-dragging { opacity: .55; }
+  .board-results:not(:empty), .empty-lane { animation: appear var(--motion-fast) ease-out; }
+
+  :is(.bubble, .graph-node) :is(circle, rect, text), .edge {
+    transition: fill var(--motion-fast), stroke var(--motion-fast), stroke-width var(--motion-fast);
+  }
+
+  .run-activity > summary .ui-icon:last-child, .agent-heading .ui-icon {
+    transition: transform var(--motion-panel) var(--ease-out);
+  }
+  .agent-row:is(:hover, :focus-visible) .ui-icon { transform: translate(1px, -1px); }
+  details::details-content {
+    interpolate-size: allow-keywords;
+    block-size: 0;
+    opacity: 0;
+    overflow: clip;
+    transition: block-size var(--motion-panel) var(--ease-out), opacity var(--motion-fast),
+      content-visibility var(--motion-panel) allow-discrete;
+  }
+  details[open]::details-content { block-size: auto; opacity: 1; }
+
+  .metadata {
+    opacity: 0;
+    transform: translateY(6px) scale(.99);
+    transition: opacity var(--motion-fast), transform var(--motion-panel) var(--ease-out),
+      display var(--motion-panel) allow-discrete, overlay var(--motion-panel) allow-discrete;
+  }
+  .metadata[open] { opacity: 1; transform: none; }
+  .metadata::backdrop {
+    opacity: 0;
+    transition: opacity var(--motion-panel), display var(--motion-panel) allow-discrete,
+      overlay var(--motion-panel) allow-discrete;
+  }
+  .metadata[open]::backdrop { opacity: 1; }
+  @starting-style {
+    .metadata[open] { opacity: 0; transform: translateY(6px) scale(.99); }
+    .metadata[open]::backdrop { opacity: 0; }
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    :is(.tile, .feature-card):hover { translate: 0 -1px; box-shadow: 0 3px 8px #1717170d; }
+  }
+}
+
+@keyframes appear { from { opacity: 0; } to { opacity: 1; } }
+@keyframes workspace-enter { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes workspace-leave { to { opacity: 0; } }
