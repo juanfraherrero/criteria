@@ -1,9 +1,11 @@
 import {
   combine,
   groupBy,
+  matchedTask,
   type ImpactSummary,
   type RepositoryImpact,
   type SideImpact,
+  type TaskImpact,
 } from '../src/viewer/impact.js';
 
 export const usd = (v: number | null) => {
@@ -41,11 +43,22 @@ export function changeValue(delta: { change: number; percent: number | null }) {
   return pct.toLocaleString('en-US', { maximumFractionDigits: 1 }) + '%';
 }
 
-export function deltaLabel(without: number | null, withCriteria: number | null) {
+export function deltaLabel(
+  without: number | null,
+  withCriteria: number | null,
+) {
   const d = delta(without, withCriteria);
   if (!d) return '–';
   if (!d.change) return 'Same cost';
   return changeValue(d) + (d.change < 0 ? ' lower' : ' higher');
+}
+
+export function hasCostComparison(task: TaskImpact) {
+  return (
+    matchedTask(task) &&
+    task.without.costPerSuccessUsd != null &&
+    task.with.costPerSuccessUsd != null
+  );
 }
 
 export function impactScope(repositories: string[], org: string) {
