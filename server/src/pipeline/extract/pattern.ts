@@ -1,4 +1,10 @@
 import type { Step } from '../../analysis/digest.js';
+import {
+  CODEX_EDIT_TOOL,
+  CODEX_SHELL_TOOLS,
+  codexShellCommand,
+  patchFiles,
+} from '../../analysis/codex.js';
 
 // What successful attempts share: steps normalised so two sessions' commands
 // compare equal, then an ordered consensus. Pure.
@@ -80,6 +86,19 @@ export function normalizeCommand(
   if (step.tool === 'Bash') {
     return commands(step.input).map((target) => ({ action: 'run', target }));
   }
+  // Codex: a shell call is a shell line; apply_patch edits every file it names.
+  if (CODEX_SHELL_TOOLS.has(step.tool)) {
+    return commands(codexShellCommand(step.input)).map((target) => ({
+      action: 'run',
+      target,
+    }));
+  }
+  if (step.tool === CODEX_EDIT_TOOL) {
+    return patchFiles(step.input).map((f) => ({
+      action: 'edit',
+      target: cleanPath(f),
+    }));
+  }
   const n = normalizeStep(step);
   return n ? [n] : [];
 }
@@ -94,6 +113,14 @@ export function normalizeStep(
   if (EDIT.has(step.tool))
     return { action: 'edit', target: cleanPath(step.input) };
   if (SEARCH.has(step.tool)) return { action: 'search', target: '' };
+  if (CODEX_SHELL_TOOLS.has(step.tool)) {
+    const c = commands(codexShellCommand(step.input))[0];
+    return c ? { action: 'run', target: c } : null;
+  }
+  if (step.tool === CODEX_EDIT_TOOL) {
+    const f = patchFiles(step.input)[0];
+    return f ? { action: 'edit', target: cleanPath(f) } : null;
+  }
   if (step.tool === 'Bash') {
     const c = commands(step.input)[0];
     return c ? { action: 'run', target: c } : null;

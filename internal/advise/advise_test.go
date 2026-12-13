@@ -108,6 +108,21 @@ func TestClaudeOutput(t *testing.T) {
 	}
 }
 
+func TestCodexOutput(t *testing.T) {
+	var out struct {
+		HookSpecificOutput struct {
+			HookEventName     string `json:"hookEventName"`
+			AdditionalContext string `json:"additionalContext"`
+		} `json:"hookSpecificOutput"`
+	}
+	if err := json.Unmarshal(CodexOutput(`say "hi"`), &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.HookSpecificOutput.HookEventName != "UserPromptSubmit" || out.HookSpecificOutput.AdditionalContext != `say "hi"` {
+		t.Fatalf("got %+v", out)
+	}
+}
+
 func TestEnabledAndWorth(t *testing.T) {
 	t.Setenv("THOUGHT_ADVISE", "")
 	if !Enabled() {

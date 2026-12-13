@@ -117,6 +117,12 @@ func ClaudeOutput(text string) []byte {
 	return append(b, '\n')
 }
 
+// CodexOutput is the UserPromptSubmit hook output that adds developer context
+// in Codex: the same JSON shape as Claude's (learn.chatgpt.com/docs/hooks).
+// Codex's default hook timeout is 600 s and thought registers 60 s for this
+// event, so no change is needed for advise's 5 s.
+func CodexOutput(text string) []byte { return ClaudeOutput(text) }
+
 func clip(s string, n int) string {
 	if len(s) <= n {
 		return s

@@ -324,6 +324,57 @@ func TestPromptHookPrintsAdviceAndStillRecords(t *testing.T) {
 	}
 }
 
+func TestCodexPromptHookPrintsAdviceAndStillRecords(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("THOUGHT_HOME", home)
+	t.Setenv("CODEX_HOME", t.TempDir())
+	t.Setenv("THOUGHT_ADVISE", "")
+	calls := adviseServer(t, 0, `{"additionalContext":"[thought] tests: make check"}`)
+	out := captureStdout(t, func() {
+		runHook([]string{"codex"}, strings.NewReader(promptPayload("UserPromptSubmit", "add a button")))
+	})
+	var got struct {
+		HookSpecificOutput struct {
+			HookEventName     string `json:"hookEventName"`
+			AdditionalContext string `json:"additionalContext"`
+		} `json:"hookSpecificOutput"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil || got.HookSpecificOutput.AdditionalContext != "[thought] tests: make check" || got.HookSpecificOutput.HookEventName != "UserPromptSubmit" {
+		t.Fatalf("stdout %q (%v); want the advice as UserPromptSubmit additionalContext", out, err)
+	}
+	if *calls != 1 {
+		t.Errorf("advise called %d times", *calls)
+	}
+	if recs := spool(t, home); len(recs) < 1 || recs[0].Event != "UserPromptSubmit" {
+		t.Errorf("the prompt must be recorded as before, got %d records", len(recs))
+	}
+}
+
+func TestCodexPromptHookStaysSilentWithoutAdviceOrOnOtherEvents(t *testing.T) {
+	for name, c := range map[string]struct {
+		event, advise, reply string
+		wantCalls            int
+	}{
+		"no advice":   {event: "UserPromptSubmit", reply: `{"additionalContext":""}`, wantCalls: 1},
+		"turned off":  {event: "UserPromptSubmit", advise: "0", reply: `{"additionalContext":"x"}`},
+		"other event": {event: "Stop", reply: `{"additionalContext":"x"}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("THOUGHT_HOME", t.TempDir())
+			t.Setenv("CODEX_HOME", t.TempDir())
+			t.Setenv("THOUGHT_ADVISE", c.advise)
+			calls := adviseServer(t, 0, c.reply)
+			var code int
+			out := captureStdout(t, func() {
+				code = runHook([]string{"codex"}, strings.NewReader(promptPayload(c.event, "p")))
+			})
+			if code != 0 || out != "" || *calls != c.wantCalls {
+				t.Fatalf("exit %d, stdout %q, %d calls; want 0, nothing, %d calls", code, out, *calls, c.wantCalls)
+			}
+		})
+	}
+}
+
 func TestPromptHookStaysSilentWithoutAdvice(t *testing.T) {
 	cases := map[string]struct {
 		status        int

@@ -3,6 +3,12 @@
 // transcript lines and Codex events, without an LLM. Pure: events in, digest out. The text
 // rendering is what the LLM steps read instead of the raw trace.
 
+import {
+  CODEX_EDIT_TOOL,
+  CODEX_SHELL_TOOLS,
+  codexShellCommand,
+  patchFiles,
+} from './codex.js';
 import { SessionUsage, usageTotals } from './usage.js';
 
 export interface DigestEvent {
@@ -46,7 +52,8 @@ export interface Metrics {
     total: number | null;
   };
   tokensBeforeFirstEdit: number | null; // null: never edited
-  costUsd: number | null; // from Claude's own cost-state lines; null when none
+  costUsd: number | null; // Claude's own cost-state lines, else an estimate from Codex tokens; null when none
+  costSource: 'reported' | 'estimated' | null;
   durationMs: number;
   filesRead: number;
   filesEdited: number;
@@ -62,6 +69,20 @@ export interface Digest {
 
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 const READ_TOOLS = new Set(['Read']);
+
+// A Codex call's input as one short string: the shell line of a shell call,
+// the files (one per line) of an apply_patch, the raw arguments otherwise.
+function codexInput(tool: string, raw: string): string {
+  if (CODEX_SHELL_TOOLS.has(tool)) {
+    const cmd = codexShellCommand(raw);
+    if (cmd) return clip(cmd, 200);
+  }
+  if (tool === CODEX_EDIT_TOOL) {
+    const files = patchFiles(raw);
+    if (files.length) return files.join('\n').slice(0, 400);
+  }
+  return clip(raw, 200);
+}
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === 'object' ? (v as Obj) : {});
@@ -184,15 +205,19 @@ export function digest(events: DigestEvent[]): Digest {
         payload.type === 'function_call' ||
         payload.type === 'custom_tool_call'
       ) {
-        const step: Step = {
-          tool: str(payload.name),
-          input: clip(str(payload.arguments) || str(payload.input), 200),
-          ok: true,
-        };
+        const tool = str(payload.name);
+        const raw = str(payload.arguments) || str(payload.input);
+        const step: Step = { tool, input: codexInput(tool, raw), ok: true };
         if (e.subagentId) step.subagent = true;
         current(e.sessionId).steps.push(step);
         pending.set(id, step);
         toolCalls++;
+        if (tool === CODEX_EDIT_TOOL) {
+          for (const f of patchFiles(raw)) filesEdited.add(f);
+          tokensBeforeFirstEdit ??= usageTotals(
+            [...usage.values()].map((x) => x.reading()),
+          ).tokens;
+        }
       } else if (
         payload.type === 'function_call_output' ||
         payload.type === 'custom_tool_call_output'
@@ -292,6 +317,18 @@ export function digest(events: DigestEvent[]): Digest {
 
   const sessions = [...usage.values()];
   const totals = usageTotals(sessions.map((s) => s.reading()));
+  let costUsd = totals.costUsd;
+  let costSource: Metrics['costSource'] = costUsd === null ? null : 'reported';
+  if (costUsd === null && sessions.length) {
+    // no cost-state lines (Codex): estimate from tokens, every session or none
+    const parts = sessions.map((s) => s.reading().costUsd ?? s.estimatedCost());
+    if (parts.every((c) => c !== null)) {
+      costUsd = usageTotals(
+        parts.map((c) => ({ tokens: 0, costUsd: c, synthetic: false })),
+      ).costUsd;
+      costSource = 'estimated';
+    }
+  }
   const tokens = {
     input: 0,
     output: 0,
@@ -320,7 +357,8 @@ export function digest(events: DigestEvent[]): Digest {
         .sort((a, b) => b.count - a.count),
       tokens,
       tokensBeforeFirstEdit,
-      costUsd: totals.costUsd,
+      costUsd,
+      costSource,
       durationMs: first && last ? last.getTime() - first.getTime() : 0,
       filesRead: filesRead.size,
       filesEdited: filesEdited.size,
