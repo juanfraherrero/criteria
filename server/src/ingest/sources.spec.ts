@@ -28,7 +28,7 @@ function issues(e: IngestEvent) {
 }
 
 describe('claude.hook', () => {
-  it('takes type, turn, call and subagent from the payload; captured_at is when thought read it', () => {
+  it('takes type, turn, call and subagent from the payload; captured_at is when Criteria read it', () => {
     const v = ok(
       event({
         payload: {
@@ -230,7 +230,7 @@ describe('codex', () => {
     ).toEqual([expect.stringContaining('nativeUsageUsdMicros')]);
   });
 
-  it("reads thought's turn records: a prompt, then its answer", () => {
+  it("reads Criteria's turn records: a prompt, then its answer", () => {
     const base = {
       event_id: 'e1',
       harness: 'codex',

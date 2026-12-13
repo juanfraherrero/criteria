@@ -12,18 +12,21 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Joaco-gavernet/thought/internal/config"
-	"github.com/Joaco-gavernet/thought/internal/event"
-	"github.com/Joaco-gavernet/thought/internal/gitref"
-	"github.com/Joaco-gavernet/thought/internal/lock"
-	"github.com/Joaco-gavernet/thought/internal/store"
+	"github.com/juanfraherrero/criteria/internal/config"
+	"github.com/juanfraherrero/criteria/internal/event"
+	"github.com/juanfraherrero/criteria/internal/gitref"
+	"github.com/juanfraherrero/criteria/internal/lock"
+	"github.com/juanfraherrero/criteria/internal/store"
 )
 
 const token = "0123456789abcdef0123456789abcdef"
 
 type sentBatch struct {
-	Installation installation `json:"installation"`
-	Events       []wireEvent  `json:"events"`
+	Installation struct {
+		ID      string `json:"id"`
+		Version string `json:"thoughtVersion"`
+	} `json:"installation"`
+	Events []wireEvent `json:"events"`
 }
 
 // fakeServer answers like the ingest API: with answer(batch) when set, or by
@@ -44,6 +47,9 @@ func newServer(t *testing.T) *fakeServer {
 		}
 		var b sentBatch
 		body, _ := io.ReadAll(r.Body)
+		if r.UserAgent() != "criteria/test" {
+			t.Errorf("user agent = %q", r.UserAgent())
+		}
 		if err := json.Unmarshal(body, &b); err != nil {
 			t.Errorf("batch isn't JSON: %v", err)
 		}
@@ -156,7 +162,7 @@ func TestFlushSendsTheSpoolAndEmptiesIt(t *testing.T) {
 		t.Errorf("usage snapshot %+v", e)
 	}
 	inst := srv.batches[0].Installation
-	if inst.ID == "" || inst.ThoughtVersion != "test" {
+	if inst.ID == "" || inst.Version != "test" {
 		t.Errorf("installation %+v", inst)
 	}
 	if spoolSize(t, s.Home) != 0 {

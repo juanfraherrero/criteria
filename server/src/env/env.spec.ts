@@ -1,7 +1,7 @@
 import { loadEnv } from './env.js';
 
 const valid = {
-  DATABASE_URL: 'postgres://u:p@localhost:5432/thought',
+  DATABASE_URL: 'postgres://u:p@localhost:5432/criteria',
   INGEST_TOKEN: 'x'.repeat(32),
 };
 

@@ -22,7 +22,7 @@ export interface FeatureFacts {
 export class EvalRepository {
   constructor(@InjectDrizzle() private readonly db: NodePgDatabase) {}
 
-  // The block thought injected on the session's first prompt, as logged by
+  // The block Criteria injected on the session's first prompt, as logged by
   // POST /v1/advise (advice_log.block); null when nothing was injected.
   async adviceBlock(externalId: string): Promise<string | null> {
     const [row] = await this.db

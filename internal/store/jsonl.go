@@ -1,6 +1,6 @@
 package store
 
-// The spool is thought's outbox: hooks append here, fast and offline, and
+// The spool is Criteria's outbox: hooks append here, fast and offline, and
 // internal/sender sends it to the server (docs/ingest-api.md), emptying it once
 // everything is acknowledged. Without a server configured it just grows, as
 // before.
@@ -16,11 +16,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Joaco-gavernet/thought/internal/event"
-	"github.com/Joaco-gavernet/thought/internal/lock"
+	"github.com/juanfraherrero/criteria/internal/event"
+	"github.com/juanfraherrero/criteria/internal/lock"
 )
 
-// SpoolFile is the spool's name inside thought's home directory.
+// SpoolFile is the spool's name inside Criteria's home directory.
 const SpoolFile = "events.jsonl"
 
 // SeqFile holds the last seq handed out. It outlives the spool, which the

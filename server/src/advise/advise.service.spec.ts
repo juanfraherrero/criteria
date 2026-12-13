@@ -153,7 +153,7 @@ describe('AdviseService', () => {
 
   it('replays exactly the original block for eval with, with no model', async () => {
     const original: LoggedAnswer = {
-      block: '[thought] original block\n- x',
+      block: '[criteria] original block\n- x',
       category: 'ux',
       similarity: 0.9,
       insightIds: ['i1'],
@@ -371,7 +371,7 @@ describe('AdviseService', () => {
     const s = setup();
     const res = await s.service.advise(req());
     expect(res.reason).toBe('injected');
-    expect(res.additionalContext).toMatch(/^\[thought\] What earlier ux tasks/);
+    expect(res.additionalContext).toMatch(/^\[criteria\] What earlier ux tasks/);
     expect(res.additionalContext).toContain('- Run make check');
     expect(s.structured).not.toHaveBeenCalled(); // no Haiku on the legacy path
     expect(s.embed).toHaveBeenCalledWith(['add an export button'], 'query');

@@ -1,7 +1,7 @@
 // Package sender sends the spool to the server's ingest API
 // (docs/ingest-api.md) and empties it once everything is acknowledged.
 //
-// One sender runs at a time (a lock in $THOUGHT_HOME). It reads the spool from
+// One sender runs at a time (a lock in $CRITERIA_HOME). It reads the spool from
 // where the last one stopped (sent.json), sends it in batches, and moves on
 // only past what the server answered for: on a network error, a 5xx or a 401
 // nothing moves, and the next run sends the same events again, which the
@@ -22,11 +22,11 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/Joaco-gavernet/thought/internal/config"
-	"github.com/Joaco-gavernet/thought/internal/event"
-	"github.com/Joaco-gavernet/thought/internal/gitref"
-	"github.com/Joaco-gavernet/thought/internal/lock"
-	"github.com/Joaco-gavernet/thought/internal/store"
+	"github.com/juanfraherrero/criteria/internal/config"
+	"github.com/juanfraherrero/criteria/internal/event"
+	"github.com/juanfraherrero/criteria/internal/gitref"
+	"github.com/juanfraherrero/criteria/internal/lock"
+	"github.com/juanfraherrero/criteria/internal/store"
 )
 
 const (
@@ -39,7 +39,7 @@ const (
 )
 
 // ErrBusy means another sender is running; it will send these records too.
-var ErrBusy = errors.New("another thought flush is running")
+var ErrBusy = errors.New("another criteria flush is running")
 
 // Sender sends one installation's spool.
 type Sender struct {
@@ -80,10 +80,10 @@ type wireEvent struct {
 }
 
 type installation struct {
-	ID             string `json:"id"`
-	Host           string `json:"host"`
-	OSUser         string `json:"osUser"`
-	ThoughtVersion string `json:"thoughtVersion"`
+	ID      string `json:"id"`
+	Host    string `json:"host"`
+	OSUser  string `json:"osUser"`
+	Version string `json:"thoughtVersion"` // The v1 wire key is fixed.
 }
 
 type answer struct {
@@ -101,7 +101,7 @@ type answer struct {
 func (s Sender) Flush() (Result, error) {
 	var res Result
 	if !s.Config.Sends() {
-		return res, errors.New("no server configured: thought install --server URL --token TOKEN")
+		return res, errors.New("no server configured: criteria install --server URL --token TOKEN")
 	}
 	err := lock.With(filepath.Join(s.Home, LockName), 0, func() error {
 		var err error
@@ -309,7 +309,7 @@ func (s Sender) post(inst installation, events []wireEvent) (int, []byte, error)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+s.Config.Token)
-	req.Header.Set("User-Agent", "thought/"+s.Version)
+	req.Header.Set("User-Agent", "criteria/"+s.Version)
 	client := s.Client
 	if client == nil {
 		client = &http.Client{Timeout: 30 * time.Second}
@@ -352,7 +352,7 @@ func (s Sender) installation() (installation, error) {
 	if u, err := user.Current(); err == nil {
 		name = u.Username
 	}
-	return installation{ID: id, Host: trim(host, 255), OSUser: trim(name, 255), ThoughtVersion: trim(s.Version, 64)}, nil
+	return installation{ID: id, Host: trim(host, 255), OSUser: trim(name, 255), Version: trim(s.Version, 64)}, nil
 }
 
 func (s Sender) loadState() state {

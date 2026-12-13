@@ -40,7 +40,7 @@ jobs:
           version: "~> v2"
           args: release --snapshot --clean
       - name: the archive install.sh downloads works
-        run: tar -xzf dist/thought_linux_amd64.tar.gz -C "$RUNNER_TEMP" thought && "$RUNNER_TEMP/thought" version
+        run: tar -xzf dist/criteria_linux_amd64.tar.gz -C "$RUNNER_TEMP" criteria && "$RUNNER_TEMP/criteria" version
       - run: sh -n install.sh
       - name: install.ps1 parses
         shell: pwsh
@@ -57,16 +57,16 @@ jobs:
       postgres:
         image: pgvector/pgvector:pg18
         env:
-          POSTGRES_DB: thought
-          POSTGRES_USER: thought_admin
+          POSTGRES_DB: criteria
+          POSTGRES_USER: criteria_admin
           POSTGRES_PASSWORD: admin
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U thought_admin -d thought"
+          --health-cmd "pg_isready -U criteria_admin -d criteria"
           --health-interval 5s --health-timeout 3s --health-retries 20
     env:
-      ADMIN_URL: postgres://thought_admin:admin@localhost:5432/thought
-      WRITER_URL: postgres://thought_writer:writer@localhost:5432/thought
+      ADMIN_URL: postgres://criteria_admin:admin@localhost:5432/criteria
+      WRITER_URL: postgres://criteria_writer:writer@localhost:5432/criteria
     defaults:
       run:
         working-directory: server
@@ -87,23 +87,23 @@ jobs:
         run: npm run db:migrate && npm run db:migrate
       # Deploy creates the writer with a password (deploy/initdb); here the
       # migration made it without login.
-      - run: psql "$ADMIN_URL" -c "ALTER ROLE thought_writer LOGIN PASSWORD 'writer'"
+      - run: psql "$ADMIN_URL" -c "ALTER ROLE criteria_writer LOGIN PASSWORD 'writer'"
       - run: sh ../deploy/smoke.sh
       - run: npm run test:e2e
         env:
           DATABASE_URL: ${{ env.WRITER_URL }}
           INGEST_TOKEN: ci-ingest-token-at-least-32-characters
-      - name: Deploy the API and Criteria to the isolated runner
+      - name: Deploy the Criteria API and proxy to the isolated runner
         working-directory: .
         run: |
           bash -n deploy/receive.sh
-          app="$RUNNER_TEMP/thought"
-          proxy="$RUNNER_TEMP/criteria"
+          app="$RUNNER_TEMP/criteria"
+          proxy="$RUNNER_TEMP/criteria-proxy"
           mkdir -p "$app/deploy" "$proxy" "$RUNNER_TEMP/release"
           git archive HEAD server deploy | tar -x -C "$RUNNER_TEMP/release"
-          sed -e 's/^THOUGHT_DB_PORT=.*/THOUGHT_DB_PORT=15432/' \
-              -e "s/^THOUGHT_UI_SESSION_SECRET=.*/THOUGHT_UI_SESSION_SECRET=$(openssl rand -hex 32)/" \
-              -e "s/^THOUGHT_UI_PASSWORD_HASH=.*/THOUGHT_UI_PASSWORD_HASH=$(openssl rand -hex 24 | node server/dist/viewer/hash-password.js)/" \
+          sed -e 's/^CRITERIA_DB_PORT=.*/CRITERIA_DB_PORT=15432/' \
+              -e "s/^CRITERIA_UI_SESSION_SECRET=.*/CRITERIA_UI_SESSION_SECRET=$(openssl rand -hex 32)/" \
+              -e "s/^CRITERIA_UI_PASSWORD_HASH=.*/CRITERIA_UI_PASSWORD_HASH=$(openssl rand -hex 24 | node server/dist/viewer/hash-password.js)/" \
               deploy/.env.example > "$app/deploy/.env"
           echo 'CRITERIA_IMAGE=nginxinc/nginx-unprivileged@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03' > "$proxy/.env"
           cd "$RUNNER_TEMP/release"
@@ -111,6 +111,8 @@ jobs:
           bash deploy/apply.sh "$app" "$proxy"
           sha256sum -c env.sha256
           curl -fsS http://127.0.0.1:3000/health
+          curl -fsS http://127.0.0.1:4183/criteria/ -o workspace.html
+          grep -F '<title>Impact · Criteria</title>' workspace.html
           test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:4183/criteria/api/sessions)" = 401
 
   # docs/testing.md must list every automated test, and only those.

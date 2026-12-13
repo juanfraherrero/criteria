@@ -4,7 +4,7 @@ import type { IngestEvent } from './ingest.schemas.js';
 // Each source is one agent's format, read through a schema of the fields the
 // server relies on. The schemas are loose: they require what we extract and
 // keep everything else, since the raw payload is stored whole. When an agent
-// changes its format, add the next version here; thought doesn't change.
+// changes its format, add the next version here; Criteria doesn't change.
 
 export interface Parsed {
   source: string;
@@ -73,7 +73,7 @@ const codexUsage = z.looseObject({
   nativeUsageUsdMicros: z.int().nonnegative(),
 });
 
-// thought's own per-turn records (internal/agent/codex/record.go).
+// Criteria's own per-turn records (internal/agent/codex/record.go).
 const codexTurn = z.looseObject({
   event_id: str,
   harness: z.literal('codex'),

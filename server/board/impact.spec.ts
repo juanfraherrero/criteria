@@ -20,7 +20,7 @@ import {
 } from './impact-model.js';
 
 describe('Impact view', () => {
-  it('shows the cost change with Thought, lower or higher, and a dash without a baseline', () => {
+  it('shows the cost change with Criteria, lower or higher, and a dash without a baseline', () => {
     expect(delta(10, 7)).toEqual({ change: -3, percent: -30 });
     expect(deltaLabel(10, 7)).toBe('30% lower');
     expect(deltaLabel(10, 12)).toBe('20% higher');
@@ -114,7 +114,7 @@ describe('Impact view', () => {
     expect(
       priceHelp(
         { ...side, totalCostUsd: null, costPerSuccessUsd: null },
-        'With Thought',
+        'With Criteria',
       )[2],
     ).toContain('Missing price');
   });

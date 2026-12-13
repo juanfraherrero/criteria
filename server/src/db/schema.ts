@@ -32,7 +32,7 @@ export const workspaces = pgTable('workspaces', {
   createdAt: createdAt(),
 });
 
-// Who writes: one thought on one machine. Registers itself.
+// Who writes: one Criteria installation on one machine. Registers itself.
 export const installations = pgTable('installations', {
   id: uuid('id').primaryKey(),
   workspaceId: uuid('workspace_id')
@@ -40,7 +40,7 @@ export const installations = pgTable('installations', {
     .references(() => workspaces.id),
   writeTokenHash: text('write_token_hash').unique(), // null in the POC: no auth
   createdAt: createdAt(),
-  data: data(), // host, os_user, thought version
+  data: data(), // host, os_user, criteria version
 });
 
 // One Claude Code or Codex session, subagents included. The unit of a trace.
@@ -70,7 +70,7 @@ export const events = pgTable(
     installationId: uuid('installation_id')
       .notNull()
       .references(() => installations.id),
-    seq: bigint('seq', { mode: 'number' }).notNull(), // assigned by thought
+    seq: bigint('seq', { mode: 'number' }).notNull(), // assigned by Criteria
     sessionId: uuid('session_id')
       .notNull()
       .references(() => sessions.id),
@@ -112,7 +112,7 @@ export const channelSessions = pgTable(
     sessionId: uuid('session_id')
       .notNull()
       .references(() => sessions.id),
-    source: text('source').notNull(), // board | orca | thought_env | parent …
+    source: text('source').notNull(), // board | orca | criteria_env | parent …
     data: data(),
   },
   (t) => [primaryKey({ columns: [t.channelId, t.sessionId] })],
@@ -143,7 +143,7 @@ export const features = pgTable(
   (t) => [unique().on(t.repo, t.prNumber)],
 );
 
-// Where a session stood in git, as thought saw it on SessionStart and on each
+// Where a session stood in git, as Criteria saw it on SessionStart and on each
 // prompt: one row per hook event that carried it. Written at ingest.
 export const sessionRefs = pgTable(
   'session_refs',
@@ -318,7 +318,7 @@ export const adviceLog = pgTable(
 );
 
 // Results of with/without comparisons: the same task and prompt run by an
-// agent with thought's advice and without it (docs: plan.md → Fase 7).
+// agent with Criteria's advice and without it (docs: plan.md → Fase 7).
 export const replayRuns = pgTable(
   'replay_runs',
   {

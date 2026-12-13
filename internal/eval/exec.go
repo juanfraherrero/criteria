@@ -1,6 +1,6 @@
 // Package eval runs shadow replays of a recorded session (stage E of the
 // insight pipeline, docs/insight-pipeline.md): the same prompt, from the same
-// base commit, with and without thought's advice, judged by the merged pull
+// base commit, with and without Criteria's advice, judged by the merged pull
 // request's own tests. See docs/eval.md.
 package eval
 

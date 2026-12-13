@@ -3,7 +3,7 @@ import { IngestTokenGuard } from '../ingest/ingest-token.guard.js';
 import { type Seed, sessionIdSchema } from './eval.schemas.js';
 import { EvalService } from './eval.service.js';
 
-// What `thought eval` replays: a session's repo, base commit and first prompt.
+// What `criteria eval` replays: a session's repo, base commit and first prompt.
 @Controller('v1/eval')
 @UseGuards(IngestTokenGuard)
 export class EvalController {

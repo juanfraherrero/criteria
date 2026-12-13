@@ -1,17 +1,17 @@
-# thought eval
+# criteria eval
 
 Shadow runs, stage E of the insight pipeline ([insight-pipeline.md](insight-pipeline.md)):
 replay a recorded session's first prompt from its base commit, with and
-without thought's advice, and measure both with the merged pull request's own
+without Criteria's advice, and measure both with the merged pull request's own
 tests.
 
 ```sh
-thought eval --session <id> [--runs 3] [--model claude-sonnet-5-5] \
+criteria eval --session <id> [--runs 3] [--model claude-sonnet-5-5] \
              [--check "make check"] [--repo-dir <path>]
 ```
 
 `<id>` is the agent's session id. The server URL and token come from
-`~/.thought/config.json` (`THOUGHT_SERVER` / `THOUGHT_TOKEN` override them).
+`~/.criteria/config.json` (`CRITERIA_SERVER` / `CRITERIA_TOKEN` override them).
 
 ## What it does
 
@@ -46,12 +46,12 @@ thought eval --session <id> [--runs 3] [--model claude-sonnet-5-5] \
 
 | Variable | Value |
 |---|---|
-| `THOUGHT_EVAL_OF` | the replayed session id: the shadow's events are marked, so they never feed the analysis |
-| `THOUGHT_EVAL_SIDE` | `with` or `without` |
-| `THOUGHT_ADVISE_MODE` | `assume`: questions in the advice become assumptions, nobody is there to answer |
-| `THOUGHT_ADVISE` | `0` for `without`, `1` for `with` |
+| `CRITERIA_EVAL_OF` | the replayed session id: the shadow's events are marked, so they never feed the analysis |
+| `CRITERIA_EVAL_SIDE` | `with` or `without` |
+| `CRITERIA_ADVISE_MODE` | `assume`: questions in the advice become assumptions, nobody is there to answer |
+| `CRITERIA_ADVISE` | `0` for `without`, `1` for `with` |
 
-The hooks must be installed (`thought install`) for the shadows to be
+The hooks must be installed (`criteria install`) for the shadows to be
 recorded and, on the `with` side, to get advice.
 
 ## Cost

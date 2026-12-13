@@ -1,14 +1,15 @@
 # deploy
 
-Postgres for thought's traces, and how it reaches the server. The schema and
+Postgres for Criteria traces, and how it reaches the server. The schema and
 why it looks like this: [docs/storage-design.md](../docs/storage-design.md).
 
 - `compose.yaml`: `db` (Postgres 18, bound to `127.0.0.1` only), `api` (the
-  ingest API from `server/`, connected as `thought_writer`) and `migrate` (the
+  ingest API from `server/`, connected as `criteria_writer`) and `migrate` (the
   same image running `npm run db:migrate`, then exiting).
-- `initdb/10-roles.sh`: runs once, when the volume is created. Makes the login
-  roles `thought_writer` (append only: what the ingest service connects as) and
-  `thought_reader` (read only), with the passwords from `.env`.
+- `initdb/10-roles.sh` sets login passwords on a new volume. The first SQL
+  files grant permissions under the original role names. The `criteria_roles`
+  change renames the same roles to `criteria_writer` and `criteria_reader`.
+  Use SCRAM passwords. PostgreSQL clears MD5 passwords on a role rename.
 - `smoke.sh`: checks a migrated database (tables, default workspace, lz4, the
   writer appends but can't update or delete). CI runs it.
 - `.env.example`: the passwords and port. The real `.env` is never committed.
@@ -34,11 +35,12 @@ Connect as the writer, e.g. for the server's e2e test:
 
 ```sh
 . deploy/.env
-cd server && DATABASE_URL="postgres://thought_writer:$THOUGHT_WRITER_PASSWORD@127.0.0.1:${THOUGHT_DB_PORT:-5432}/thought" \
-  INGEST_TOKEN="$THOUGHT_INGEST_TOKEN" npm run test:e2e
+cd server && DATABASE_URL="postgres://criteria_writer:$CRITERIA_WRITER_PASSWORD@127.0.0.1:${CRITERIA_DB_PORT:-5432}/criteria" \
+  INGEST_TOKEN="$CRITERIA_INGEST_TOKEN" npm run test:e2e
 ```
 
-Start over (deletes the data): `docker compose -f deploy/compose.yaml down -v`.
+For a disposable local database only, delete its data with
+`docker compose -f deploy/compose.yaml --env-file deploy/.env down -v`.
 
 ## Deploy
 
@@ -48,15 +50,17 @@ It needs no GitHub environment. Running **Deploy** by hand checks the current
 main commit and the VPS without changing a service. To retry a deployment,
 rerun the automatic Deploy job for that commit.
 
-The SSH key can only call [receive.sh](receive.sh). The VPS checks the commit
-and CI status directly with GitHub and downloads that commit. It uses the
-job's temporary read-only token over SSH. It stores no GitHub credential.
+The SSH key can only call [receive.sh](receive.sh). It pins GitHub repository
+ID `1495213896` so renaming the repository does not change the deploy source.
+The VPS checks the commit and CI status directly with GitHub and downloads
+that commit. It uses the job's temporary read-only token over SSH.
+It stores no GitHub credential.
 A stale run skips deployment. A lock prevents overlapping updates.
 
 [apply.sh](apply.sh) syncs only `server/` and `deploy/`, excluding `.env` and
 the separate proxy files. It starts Postgres, checks Nginx in a temporary
 container, builds the image, runs migrations and waits for a healthy API.
-It then copies the two Criteria files, starts the proxy, reloads Nginx and
+It then copies the two proxy files, starts the proxy, reloads Nginx and
 checks the workspace. The database volume and backups stay in place.
 
 ### Set up the VPS once
@@ -72,18 +76,18 @@ can change `main` and review changes to the deployment files.
    comes from the tested commit on each deployment.
 
    ```sh
-   sudo install -o root -g root -m 755 deploy/receive.sh /usr/local/bin/thought-deploy
-   sudo install -d -o deploy -g deploy /opt/thought /opt/thought/{server,deploy}
-   sudo install -d /opt/thought-criteria-live
-   sudo install -o deploy -g deploy -m 644 deploy/criteria/{compose.yaml,default.conf} /opt/thought-criteria-live/
+   sudo install -o root -g root -m 755 deploy/receive.sh /usr/local/bin/criteria-deploy
+   sudo install -d -o deploy -g deploy /opt/criteria /opt/criteria/{server,deploy}
+   sudo install -d /opt/criteria-proxy
+   sudo install -o deploy -g deploy -m 644 deploy/criteria/{compose.yaml,default.conf} /opt/criteria-proxy/
    ```
 
 2. On a new server only, create the two environment files. Use
-   `deploy/.env.example` for `/opt/thought/deploy/.env`. Set unique database
+   `deploy/.env.example` for `/opt/criteria/deploy/.env`. Set unique database
    passwords and an ingest token. Set the viewer password hash and session
-   secret as described [below](#thought-workspace). The proxy health
+   secret as described [below](#criteria-workspace). The proxy health
    check requires the viewer. Set `CRITERIA_IMAGE` in
-   `/opt/thought-criteria-live/.env` to the Nginx image digest tested in
+   `/opt/criteria-proxy/.env` to the Nginx image digest tested in
    [CI](../.github/workflows/ci.yml). Keep both files readable by the
    deployment account and out of Git.
 
@@ -92,7 +96,7 @@ can change `main` and review changes to the deployment files.
    this exact prefix. Keep any existing keys.
 
    ```text
-   restrict,command="/usr/local/bin/thought-deploy" ssh-ed25519 <public-key> thought-actions-deploy
+   restrict,command="/usr/local/bin/criteria-deploy" ssh-ed25519 <public-key> criteria-actions-deploy
    ```
 
 4. In **Settings → Secrets and variables → Actions**, set these values
@@ -103,7 +107,7 @@ can change `main` and review changes to the deployment files.
    |---|---|---|
    | Secret | `DEPLOY_SSH_KEY` | Dedicated SSH private key |
    | Secret | `DEPLOY_KNOWN_HOSTS` | Verified OpenSSH host key line for the VPS |
-   | Variable | `THOUGHT_VPS` | Matching host name or IP address |
+   | Variable | `CRITERIA_VPS` | Matching host name or IP address |
 
 5. Run **Deploy** by hand to check the setup. A successful check prints
    the verified commit ID. An automatic run prints the deployed ID only
@@ -115,21 +119,21 @@ Postgres listens on the server's `127.0.0.1` only. From a laptop, a tunnel:
 
 ```sh
 ssh -N -L 5432:127.0.0.1:5432 deploy@<server>
-psql "postgres://thought_reader:<password>@127.0.0.1:5432/thought"
+psql "postgres://criteria_reader:<password>@127.0.0.1:5432/criteria"
 ```
 
-thought's hooks don't connect to Postgres: they send events to the API, and
+Criteria hooks don't connect to Postgres: they send events to the API, and
 the database stays private.
 
 ### Reaching the API
 
-`THOUGHT_API_BIND` decides who reaches it: `127.0.0.1` (the default) keeps it
-on the server; `0.0.0.0` opens `THOUGHT_API_PORT` to the network. There's no
+`CRITERIA_API_BIND` decides who reaches it: `127.0.0.1` (the default) keeps it
+on the server; `0.0.0.0` opens `CRITERIA_API_PORT` to the network. There's no
 TLS yet, so open it only on a test server with test data: prompts, file
 contents and secrets would travel in the clear. Rocky/RHEL with firewalld also
 needs `firewall-cmd --permanent --add-port=3000/tcp && firewall-cmd --reload`.
 
-## Thought workspace
+## Criteria workspace
 
 The API serves the workspace at `/ui`. The optional proxy in `deploy/criteria`
 serves the same page at `http://127.0.0.1:4183/criteria/`. It forwards the
@@ -153,7 +157,7 @@ Impact groups repositories by owner. If there is only one owner, Impact shows
 the repositories directly. It compares tasks from the same experiment
 with equal run counts and complete prices on both sides. For each side it divides
 the cost of all matched runs by the number of successful runs. The figures
-measure replay results. Use [thought eval](../docs/eval.md) to record a comparison.
+measure replay results. Use [criteria eval](../docs/eval.md) to record a comparison.
 
 On Features, circle size shows the number of traces. Hover over a circle or focus it with
 the keyboard to highlight the corresponding feature in the list. Select a
@@ -170,10 +174,10 @@ sessions and identifiers of older sessions linked to attempts.
 
 **How to record attempt metrics**
 
-1. Use a repository with a Git remote and [Thought hooks](../README.md).
+1. Use a repository with a Git remote and [Criteria hooks](../README.md).
    Start a live agent session on a feature branch. The default branch and
    detached HEAD do not create attempts. Use a private connection for traces.
-2. Let the hooks send the records. Run `thought flush` to send pending events.
+2. Let the hooks send the records. Run `criteria flush` to send pending events.
    Sync the repository through the authenticated `POST /v1/analysis/sync`
    endpoint with a JSON body such as `{"repo":"owner/name"}`.
 3. Open Insights → Attempts, select the repository and expand a row.
@@ -198,18 +202,19 @@ Turn it on (on the server, as `deploy`). The password is shown once and never
 stored: only its scrypt hash goes in `.env`.
 
 ```sh
-cd /opt/thought
+cd /opt/criteria
 PASSWORD=$(openssl rand -base64 33 | tr -d '/+=' | cut -c1-32)
 HASH=$(printf %s "$PASSWORD" | docker compose -f deploy/compose.yaml --env-file deploy/.env \
   run --rm -T --no-deps --entrypoint node api dist/viewer/hash-password.js)
-printf 'THOUGHT_UI_PASSWORD_HASH=%s\nTHOUGHT_UI_SESSION_SECRET=%s\n' "$HASH" "$(openssl rand -hex 32)" >> deploy/.env
+printf 'CRITERIA_UI_PASSWORD_HASH=%s\nCRITERIA_UI_SESSION_SECRET=%s\n' "$HASH" "$(openssl rand -hex 32)" >> deploy/.env
 docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --wait api
 echo "$PASSWORD"   # save it now
 ```
 
 - A new password: replace both lines in `.env` the same way and restart
-  `api`. A new `THOUGHT_UI_SESSION_SECRET` signs everyone out.
+  `api`. A new `CRITERIA_UI_SESSION_SECRET` signs everyone out.
 - Sign-in sets an `HttpOnly`, `SameSite=Strict` cookie for 12 hours by default.
+  The cookie name is `criteria_ui`. Sign in again after the rename.
   With `rememberMe: true`, the cookie and its signed session expire after 30 days.
   Sign-out clears the cookie in that browser. Five wrong passwords from one
   address lock it out for 15 minutes.
@@ -224,13 +229,13 @@ runs. Add them to `deploy/.env` on the server, never to the repository, and
 restart `api`:
 
 ```sh
-THOUGHT_ANTHROPIC_API_KEY=…   # LLM calls (Claude)
-THOUGHT_VOYAGE_API_KEY=…      # embeddings
-THOUGHT_GITHUB_TOKEN=…        # read pull requests of the analysed repos
-THOUGHT_GITHUB_OWNER_TOKENS=… # optional: a token per repository owner
+CRITERIA_ANTHROPIC_API_KEY=…   # LLM calls (Claude)
+CRITERIA_VOYAGE_API_KEY=…      # embeddings
+CRITERIA_GITHUB_TOKEN=…        # read pull requests of the analysed repos
+CRITERIA_GITHUB_OWNER_TOKENS=… # optional: a token per repository owner
 ```
 
-`THOUGHT_ADVISE_MIN_SIMILARITY` (default 0.35) sets how similar a prompt
+`CRITERIA_ADVISE_MIN_SIMILARITY` (default 0.35) sets how similar a prompt
 must be to recorded attempts before advice is added.
 
 Voyage accounts without a payment method are limited to a few requests a
@@ -243,15 +248,15 @@ can be synced without one, at GitHub's anonymous rate limit (60 requests an
 hour: one per page of pull requests and one per changed pull request).
 
 A private repo of another account (a teammate's) returns 404 with your token.
-`THOUGHT_GITHUB_OWNER_TOKENS` gives a token per repository owner, as
+`CRITERIA_GITHUB_OWNER_TOKENS` gives a token per repository owner, as
 `owner=token` pairs separated by commas (`Joaco-gavernet=ghp_x,acme=ghp_y`).
 The owner is matched ignoring case; its token is used before
-`THOUGHT_GITHUB_TOKEN`, which still serves every other owner. Tokens are never
+`CRITERIA_GITHUB_TOKEN`, which still serves every other owner. Tokens are never
 logged. Load one from the clipboard without showing it (copy the token first;
 this replaces an existing line and recreates `api`):
 
 ```sh
-pbpaste | ssh <server> 'read -r t; umask 077; cd /opt/thought/deploy && { grep -v "^THOUGHT_GITHUB_OWNER_TOKENS=" .env; echo "THOUGHT_GITHUB_OWNER_TOKENS=<owner>=$t"; } > .env.new && mv .env.new .env && docker compose up -d --force-recreate api'
+pbpaste | ssh <server> 'read -r t; umask 077; cd /opt/criteria/deploy && { grep -v "^CRITERIA_GITHUB_OWNER_TOKENS=" .env; echo "CRITERIA_GITHUB_OWNER_TOKENS=<owner>=$t"; } > .env.new && mv .env.new .env && docker compose up -d --force-recreate api'
 ```
 
 Replace `<owner>` with the account name. To keep several owners, set the whole
@@ -261,7 +266,7 @@ Then sync a repo:
 
 ```sh
 curl -s -X POST http://127.0.0.1:3000/v1/analysis/sync \
-  -H "Authorization: Bearer $THOUGHT_INGEST_TOKEN" -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $CRITERIA_INGEST_TOKEN" -H 'Content-Type: application/json' \
   -d '{"repo":"owner/name"}'
 ```
 
@@ -271,7 +276,7 @@ On a server that ran `postgres:18`, the data volume works as is: pull, recreate
 
 ## Not done yet
 
-- Backups. Until then, on the server:
-  `docker compose -f deploy/compose.yaml --env-file deploy/.env exec -T db pg_dump -U thought_admin thought | gzip > thought-$(date +%F).sql.gz`
+- Scheduled backups. To make a manual backup on the server, run
+  `docker compose -f deploy/compose.yaml --env-file deploy/.env exec -T db pg_dump -U criteria_admin criteria | gzip > criteria-$(date +%F).sql.gz`
 - Partitioning `events` by `captured_at`, retention, and moving large payloads
   to object storage: see the open issues in docs/storage-design.md.

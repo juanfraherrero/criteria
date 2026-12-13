@@ -1,6 +1,6 @@
-// Command thought records what coding agents do. `thought install` adds hooks
-// to the agent's settings; the agent then runs `thought hook <agent>` on every
-// event, and thought stores the event and the new transcript lines.
+// Command criteria records what coding agents do. `criteria install` adds hooks
+// to the agent's settings; the agent then runs `criteria hook <agent>` on every
+// event, and Criteria stores the event and the new transcript lines.
 package main
 
 import (
@@ -15,11 +15,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/Joaco-gavernet/thought/internal/agent"
-	"github.com/Joaco-gavernet/thought/internal/agent/claude"
-	"github.com/Joaco-gavernet/thought/internal/agent/codex"
-	"github.com/Joaco-gavernet/thought/internal/config"
-	"github.com/Joaco-gavernet/thought/internal/store"
+	"github.com/juanfraherrero/criteria/internal/agent"
+	"github.com/juanfraherrero/criteria/internal/agent/claude"
+	"github.com/juanfraherrero/criteria/internal/agent/codex"
+	"github.com/juanfraherrero/criteria/internal/config"
+	"github.com/juanfraherrero/criteria/internal/store"
 )
 
 // version is set at release time (-ldflags "-X main.version=...").
@@ -30,22 +30,22 @@ func init() {
 	agent.Register(codex.Agent{})
 }
 
-const usage = `thought records what your coding agents do.
+const usage = `Criteria records what your coding agents do.
 
 usage:
-  thought install   [--agent claude|codex] [--scope user|project] [--settings PATH] [--thinking-summaries]
-                    [--server URL --token TOKEN]
-  thought uninstall [--agent claude|codex] [--scope user|project] [--settings PATH]
-  thought status    [--agent claude|codex] [--scope user|project] [--settings PATH]
-  thought flush            send the spool to the server now (hooks start it on their own)
-  thought eval --session ID [--runs 3] [--model claude-sonnet-5-5] [--check "make check"] [--repo-dir PATH]
-                           replay a recorded session with and without advice (docs/eval.md)
-  thought hook <agent>    (run by the agent on every event; reads its JSON on stdin)
-  thought version
+  criteria install   [--agent claude|codex] [--scope user|project] [--settings PATH] [--thinking-summaries]
+                     [--server URL --token TOKEN]
+  criteria uninstall [--agent claude|codex] [--scope user|project] [--settings PATH]
+  criteria status    [--agent claude|codex] [--scope user|project] [--settings PATH]
+  criteria flush            send the spool to the server now (hooks start it on their own)
+  criteria eval --session ID [--runs 3] [--model claude-sonnet-5-5] [--check "make check"] [--repo-dir PATH]
+                            replay a recorded session with and without advice (docs/eval.md)
+  criteria hook <agent>    (run by the agent on every event; reads its JSON on stdin)
+  criteria version
 
-THOUGHT_HOME sets where thought keeps its data (default ~/.thought).
---server and --token are saved in THOUGHT_HOME/config.json; THOUGHT_SERVER and
-THOUGHT_TOKEN override them. Without a server, records stay in the spool.
+CRITERIA_HOME sets where Criteria keeps its data (default ~/.criteria).
+--server and --token are saved in CRITERIA_HOME/config.json; CRITERIA_SERVER and
+CRITERIA_TOKEN override them. Without a server, records stay in the spool.
 `
 
 func main() {
@@ -56,43 +56,43 @@ func main() {
 	cmd, args := os.Args[1], os.Args[2:]
 	switch cmd {
 	case "hook":
-		// Never fails and never prints: see hook.go.
+		// Exit 0. Only the prompt hook may print advice. See hook.go.
 		os.Exit(runHook(args, os.Stdin))
 	case "flush":
 		if err := runFlush(args, os.Stdout); err != nil {
-			fmt.Fprintln(os.Stderr, "thought:", err)
+			fmt.Fprintln(os.Stderr, "criteria:", err)
 			os.Exit(1)
 		}
 	case "eval":
 		if err := runEval(args, os.Stdout); err != nil {
-			fmt.Fprintln(os.Stderr, "thought:", err)
+			fmt.Fprintln(os.Stderr, "criteria:", err)
 			os.Exit(1)
 		}
 	case "install", "uninstall", "status":
 		if err := runSettings(cmd, args, os.Stdout); err != nil {
-			fmt.Fprintln(os.Stderr, "thought:", err)
+			fmt.Fprintln(os.Stderr, "criteria:", err)
 			os.Exit(1)
 		}
 	case "version", "--version", "-v":
-		fmt.Println("thought", version)
+		fmt.Println("criteria", version)
 	case "help", "--help", "-h":
 		fmt.Print(usage)
 	default:
-		fmt.Fprintf(os.Stderr, "thought: unknown command %q\n\n%s", cmd, usage)
+		fmt.Fprintf(os.Stderr, "criteria: unknown command %q\n\n%s", cmd, usage)
 		os.Exit(2)
 	}
 }
 
-// home is thought's data directory: $THOUGHT_HOME or ~/.thought.
+// home is Criteria's data directory: $CRITERIA_HOME or ~/.criteria.
 func home() (string, error) {
-	if h := os.Getenv("THOUGHT_HOME"); h != "" {
+	if h := os.Getenv("CRITERIA_HOME"); h != "" {
 		return filepath.Abs(h)
 	}
 	u, err := os.UserHomeDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(u, ".thought"), nil
+	return filepath.Join(u, ".criteria"), nil
 }
 
 func runSettings(cmd string, args []string, out io.Writer) error {
@@ -103,7 +103,7 @@ func runSettings(cmd string, args []string, out io.Writer) error {
 	path := fl.String("settings", "", "settings file to change (overrides --scope)")
 	thinking := fl.Bool("thinking-summaries", false, "also ask the agent to write reasoning summaries (install only)")
 	server := fl.String("server", "", "the ingest API to send records to, e.g. http://host:3000 (install only)")
-	token := fl.String("token", "", "the ingest API's token (install only; or THOUGHT_TOKEN)")
+	token := fl.String("token", "", "the ingest API's token (install only; or CRITERIA_TOKEN)")
 	if err := fl.Parse(args); err != nil {
 		return err
 	}
@@ -145,14 +145,14 @@ func runSettings(cmd string, args []string, out io.Writer) error {
 		}
 		fmt.Fprintf(out, "installed %d %s hooks in %s\nthey run: %s\n", len(events), a.Name(), settingsPath, fmt.Sprintf(`"%s" hook %s`, filepath.ToSlash(exe), a.Name()))
 		if a.Name() == "codex" {
-			fmt.Fprintln(out, "Open /hooks in Codex and trust the Thought hooks.")
+			fmt.Fprintln(out, "Open /hooks in Codex and trust the Criteria hooks.")
 		}
 		fmt.Fprintln(out, "sessions started from now on are recorded; restart open sessions to include them.")
 	case "uninstall":
 		if err := a.Uninstall(settingsPath); err != nil {
 			return err
 		}
-		fmt.Fprintf(out, "removed thought's %s hooks from %s (other hooks untouched)\n", a.Name(), settingsPath)
+		fmt.Fprintf(out, "removed Criteria %s hooks from %s (other hooks untouched)\n", a.Name(), settingsPath)
 	case "status":
 		return status(out, a, settingsPath)
 	}
@@ -170,7 +170,7 @@ func executable() (string, error) {
 		exe = r
 	}
 	if strings.Contains(filepath.ToSlash(exe), "/go-build") {
-		return "", errors.New("this is a temporary `go run` binary; build or install thought first (make build, or the install script)")
+		return "", errors.New("this is a temporary `go run` binary; build or install criteria first (make build, or the install script)")
 	}
 	return filepath.Abs(exe)
 }
@@ -181,7 +181,7 @@ func status(out io.Writer, a agent.Agent, settingsPath string) error {
 		return err
 	}
 	if len(events) == 0 {
-		fmt.Fprintf(out, "%s: no thought hooks in %s\n", a.Name(), settingsPath)
+		fmt.Fprintf(out, "%s: no Criteria hooks in %s\n", a.Name(), settingsPath)
 	} else {
 		fmt.Fprintf(out, "%s: %d hooks in %s\n  %s\n", a.Name(), len(events), settingsPath, strings.Join(events, ", "))
 	}
@@ -192,9 +192,9 @@ func status(out io.Writer, a agent.Agent, settingsPath string) error {
 	if cfg, err := config.Load(h); err != nil {
 		fmt.Fprintf(out, "server: %v\n", err)
 	} else if cfg.Sends() {
-		fmt.Fprintf(out, "server: %s (records are sent in the background; thought flush sends now)\n", cfg.Server)
+		fmt.Fprintf(out, "server: %s (records are sent in the background; criteria flush sends now)\n", cfg.Server)
 	} else {
-		fmt.Fprintln(out, "server: none (records stay in the spool; thought install --server URL --token TOKEN)")
+		fmt.Fprintln(out, "server: none (records stay in the spool; criteria install --server URL --token TOKEN)")
 	}
 	spool := filepath.Join(h, store.SpoolFile)
 	n, err := countLines(spool)

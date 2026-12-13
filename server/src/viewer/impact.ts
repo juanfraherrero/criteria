@@ -1,5 +1,5 @@
-// Does thought help? Aggregates a repo's replay runs (the same task run with
-// and without thought's advice) into the numbers the Impact view shows. Pure.
+// Does Criteria help? Aggregates a repo's replay runs (the same task run with
+// and without Criteria's advice) into the numbers the Impact view shows. Pure.
 
 export interface RunRow {
   experiment: string;
