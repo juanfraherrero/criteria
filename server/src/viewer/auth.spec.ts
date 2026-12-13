@@ -1,6 +1,5 @@
 import {
   LoginLimiter,
-  SESSION_TTL_MS,
   hashPassword,
   isPasswordHash,
   issueSession,
@@ -28,18 +27,22 @@ describe('master password', () => {
 describe('viewer session', () => {
   it('accepts a cookie it signed until it expires', () => {
     const now = 1_000_000;
-    const token = issueSession(secret, now);
-    expect(sessionIsValid(secret, token, now + 1)).toBe(true);
-    expect(sessionIsValid(secret, token, now + SESSION_TTL_MS + 1)).toBe(false);
+    const hour = 60 * 60 * 1000;
+    for (const rememberMe of [false, true]) {
+      const { token, maxAge } = issueSession(secret, rememberMe, now);
+      expect(maxAge).toBe(rememberMe ? 30 * 24 * hour : 12 * hour);
+      expect(sessionIsValid(secret, token, now + maxAge - 1)).toBe(true);
+      expect(sessionIsValid(secret, token, now + maxAge)).toBe(false);
+    }
   });
 
   it('refuses a cookie signed with another secret, tampered with, or missing', () => {
-    const token = issueSession(secret);
+    const { token, maxAge } = issueSession(secret);
     expect(sessionIsValid('o'.repeat(32), token)).toBe(false);
     const [, mac] = token.split('.');
-    expect(
-      sessionIsValid(secret, `${Date.now() + 10 * SESSION_TTL_MS}.${mac}`),
-    ).toBe(false);
+    expect(sessionIsValid(secret, `${Date.now() + 10 * maxAge}.${mac}`)).toBe(
+      false,
+    );
     expect(sessionIsValid(secret, undefined)).toBe(false);
     expect(sessionIsValid(secret, 'garbage')).toBe(false);
   });

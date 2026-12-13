@@ -69,14 +69,20 @@ export async function verifyPassword(
 // UI_SESSION_SECRET: nothing to store server-side, and changing the secret
 // signs everyone out.
 export const SESSION_COOKIE = 'thought_ui';
-export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+const REMEMBERED_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 const sign = (secret: string, payload: string) =>
   createHmac('sha256', secret).update(payload).digest('base64url');
 
-export function issueSession(secret: string, now = Date.now()): string {
-  const payload = String(now + SESSION_TTL_MS);
-  return `${payload}.${sign(secret, payload)}`;
+export function issueSession(
+  secret: string,
+  rememberMe = false,
+  now = Date.now(),
+) {
+  const maxAge = rememberMe ? REMEMBERED_SESSION_TTL_MS : SESSION_TTL_MS;
+  const payload = String(now + maxAge);
+  return { token: `${payload}.${sign(secret, payload)}`, maxAge };
 }
 
 export function sessionIsValid(

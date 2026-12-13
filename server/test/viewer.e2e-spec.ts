@@ -85,13 +85,42 @@ describe('Viewer (e2e)', () => {
     const csp = res.headers['content-security-policy'];
     expect(csp).toMatch(/script-src 'nonce-[^']+'/);
     expect(csp).toContain("default-src 'none'");
-    expect(res.text).toContain(csp.match(/nonce-([^']+)/)[1]);
+    const nonce = csp.match(/nonce-([^']+)/)[1];
+    expect(res.text).toContain(`<script nonce="${nonce}" type="module">`);
+    expect(res.text).toContain(`<style nonce="${nonce}">`);
+    expect(res.text).toContain('data-page="traces"');
+    expect(res.text).toContain('data-page="insights"');
+    expect(res.text).toContain('data:image/svg+xml,');
+    expect(res.text).toContain('noindex, nofollow');
+    for (const path of [
+      'features',
+      'features/launched',
+      'features/org~repo~pr-1/attempts',
+      'features/a/contributors/traces',
+      'insights/attempts',
+      'insights/replays',
+      'traces/' + randomUUID() + '/turns',
+      'traces',
+      'compare/a/b',
+      'board',
+    ]) {
+      await server()
+        .get('/ui/' + path)
+        .expect('Content-Type', /html/)
+        .expect(200);
+    }
+    await server().get('/ui/api/unknown').expect(404);
   });
 
   it('keeps the API closed without a session, and refuses a wrong password', async () => {
     await server().get('/ui/api/sessions').expect(401);
+    await server().get('/ui/api/avatars/acme').expect(401);
     await server().post('/ui/login').send({ password: 'wrong' }).expect(401);
     await server().post('/ui/login').send({}).expect(400);
+    await server()
+      .post('/ui/login')
+      .send({ password, rememberMe: 'true' })
+      .expect(400);
   });
 
   it('signs in with the master password: an HttpOnly, SameSite=Strict cookie', async () => {
@@ -100,7 +129,24 @@ describe('Viewer (e2e)', () => {
     expect(set).toMatch(/thought_ui=[^;]+/);
     expect(set).toContain('HttpOnly');
     expect(set).toContain('SameSite=Strict');
+    expect(set).toContain('Max-Age=43200;');
     cookie = set.split(';')[0];
+  });
+
+  it('remembers the viewer for 30 days when requested', async () => {
+    const res = await server()
+      .post('/ui/login')
+      .send({ password, rememberMe: true })
+      .expect(204);
+    const set = String(res.headers['set-cookie']);
+    expect(set).toContain('Max-Age=2592000;');
+    expect(set).toContain('Path=/ui;');
+    expect(set).toContain('HttpOnly');
+    expect(set).toContain('SameSite=Strict');
+    await server()
+      .get('/ui/api/sessions')
+      .set('Cookie', set.split(';')[0])
+      .expect(200);
   });
 
   it('shows the demo view: repos, replays with their sessions and evaluation, the player, features and insights', async () => {
@@ -153,6 +199,38 @@ describe('Viewer (e2e)', () => {
       .set('Cookie', cookie)
       .expect(200);
     expect(repos.body).toContain(repo);
+    await server()
+      .get('/ui/api/avatars/bad.name')
+      .set('Cookie', cookie)
+      .expect(400);
+    await server()
+      .get('/ui/api/avatars/' + randomUUID())
+      .set('Cookie', cookie)
+      .expect(404);
+    const photo = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(
+        new Response('photo', { headers: { 'Content-Type': 'image/jpeg' } }),
+      );
+    try {
+      await server()
+        .get('/ui/api/avatars/acme')
+        .set('Cookie', cookie)
+        .expect('Content-Type', 'image/jpeg')
+        .expect('Cache-Control', 'private, max-age=3600')
+        .expect(200, Buffer.from('photo'));
+      expect(photo).toHaveBeenCalledWith(
+        'https://avatars.githubusercontent.com/acme?s=96',
+        expect.objectContaining({ redirect: 'error' }),
+      );
+      photo.mockResolvedValue(new Response('not a photo'));
+      await server()
+        .get('/ui/api/avatars/acme')
+        .set('Cookie', cookie)
+        .expect(404);
+    } finally {
+      photo.mockRestore();
+    }
     const replays = await server()
       .get(`/ui/api/replays?repo=${repo}`)
       .set('Cookie', cookie)
@@ -211,6 +289,27 @@ describe('Viewer (e2e)', () => {
       events: 2,
       firstPrompt: 'sum <b>these</b>',
     });
+  });
+
+  it('opens a saved trace by ID only with a viewer session', async () => {
+    const list = await server()
+      .get('/ui/api/sessions?limit=200')
+      .set('Cookie', cookie);
+    const trace = list.body.find(
+      (item: { externalId: string }) => item.externalId === session,
+    );
+    const path = '/ui/api/sessions/' + trace.id;
+    await server().get(path).expect(401);
+    await server()
+      .get('/ui/api/sessions/bad')
+      .set('Cookie', cookie)
+      .expect(400);
+    await server()
+      .get('/ui/api/sessions/' + randomUUID())
+      .set('Cookie', cookie)
+      .expect(404);
+    const result = await server().get(path).set('Cookie', cookie).expect(200);
+    expect(result.body).toEqual(trace);
   });
 
   it('returns a session’s events after a seq, summarized, so the page polls only what is new', async () => {

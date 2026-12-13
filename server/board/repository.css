@@ -1,0 +1,18 @@
+.owner-photo { position:relative; display:inline-grid; place-items:center; flex:none; width:22px; height:22px; overflow:hidden; border-radius:50%; background:var(--subtle); color:var(--muted); font:500 11px/1 var(--sans); }
+.owner-photo img { width:100%; height:100%; object-fit:cover; }
+.owner-photo::after { content:''; position:absolute; inset:0; border-radius:50%; box-shadow:inset 0 0 0 1px #80808030; }
+.feature-ref { display:flex; align-items:center; font-weight:400; gap:6px; flex-wrap:wrap; overflow-wrap:anywhere; }
+.feature-ref .owner-photo { height:16px; width:16px; font-size:10px; }
+.subtitle .owner-photo { margin-right:7px; vertical-align:middle; }
+.repo-picker { --minimum:314px; max-width:min(420px,100%); }
+.repo-picker .picker-trigger { gap:22px; }
+.repo-picker .picker-menu { left:auto; right:anchor(right); }
+.repo-name { display:flex; align-items:center; min-width:0; gap:6px; font-size:13px; }
+.repo-name .owner-photo { margin-right:3px; }
+.repo-owner,.repo-title { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.repo-owner { color:var(--muted); flex-shrink:2; }
+.repo-title { font-weight:550; }
+.slash { color:var(--quiet); }
+@media(max-width:590px) {
+  .repo-picker { width:100%; max-width:none; --minimum:0px; }
+}

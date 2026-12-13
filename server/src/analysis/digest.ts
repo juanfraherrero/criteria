@@ -1,7 +1,9 @@
 // The digest of an attempt: what the developer asked, what the agent did
 // (each tool call, OK or failed) and what it cost. Built from Claude Code
-// transcript lines, without an LLM. Pure: events in, digest out. The text
+// transcript lines and Codex events, without an LLM. Pure: events in, digest out. The text
 // rendering is what the LLM steps read instead of the raw trace.
+
+import { SessionUsage, usageTotals } from './usage.js';
 
 export interface DigestEvent {
   sessionId: string;
@@ -41,7 +43,7 @@ export interface Metrics {
     output: number;
     cacheRead: number;
     cacheWrite: number;
-    total: number;
+    total: number | null;
   };
   tokensBeforeFirstEdit: number | null; // null: never edited
   costUsd: number | null; // from Claude's own cost-state lines; null when none
@@ -64,8 +66,6 @@ const READ_TOOLS = new Set(['Read']);
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === 'object' ? (v as Obj) : {});
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
-const num = (v: unknown) =>
-  typeof v === 'number' && Number.isFinite(v) ? v : 0;
 
 function clip(s: string, n: number) {
   const one = s.replace(/\s+/g, ' ').trim();
@@ -118,10 +118,8 @@ export function digest(events: DigestEvent[]): Digest {
   const failedCommands = new Map<string, number>();
   const filesRead = new Set<string>();
   const filesEdited = new Set<string>();
-  const sessions = new Set<string>();
+  const usage = new Map<string, SessionUsage>();
   const subagents = new Set<string>();
-  const costBySession = new Map<string, number>();
-  const tokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 };
   let tokensBeforeFirstEdit: number | null = null;
   let assistantMessages = 0;
   let toolCalls = 0;
@@ -147,20 +145,66 @@ export function digest(events: DigestEvent[]): Digest {
   };
 
   for (const e of sorted) {
-    if (e.source !== 'claude.transcript') continue;
-    sessions.add(e.sessionId);
+    let session = usage.get(e.sessionId);
+    if (!session) {
+      session = new SessionUsage();
+      usage.set(e.sessionId, session);
+    }
+    session.record(e.source, e.type, e.data);
+    if (e.source !== 'claude.transcript' && !e.source.startsWith('codex.'))
+      continue;
     if (e.subagentId) subagents.add(e.subagentId);
     first ??= e.capturedAt;
     last = e.capturedAt;
     const line = obj(e.data);
     const cwd = str(line.cwd);
 
-    if (e.type === 'cost-state') {
-      const cost = num(line.totalCostUSD);
-      costBySession.set(
-        e.sessionId,
-        Math.max(costBySession.get(e.sessionId) ?? 0, cost),
-      );
+    if (e.source.startsWith('codex.')) {
+      const payload = obj(line.payload);
+      if (
+        e.source === 'codex.hook' &&
+        e.type === 'UserPromptSubmit' &&
+        !e.subagentId &&
+        str(line.prompt)
+      ) {
+        turns.push({
+          sessionId: e.sessionId,
+          at: e.capturedAt.toISOString(),
+          prompt: str(line.prompt),
+          steps: [],
+          interrupted: false,
+        });
+      }
+      if (e.source !== 'codex.rollout') continue;
+      if (e.type === 'token_usage_record' || e.type === 'turn_context')
+        model ??= str(payload.model) || null;
+      if (e.type !== 'response_item') continue;
+      const id = e.sessionId + ':' + str(payload.call_id);
+      if (
+        payload.type === 'function_call' ||
+        payload.type === 'custom_tool_call'
+      ) {
+        const step: Step = {
+          tool: str(payload.name),
+          input: clip(str(payload.arguments) || str(payload.input), 200),
+          ok: true,
+        };
+        if (e.subagentId) step.subagent = true;
+        current(e.sessionId).steps.push(step);
+        pending.set(id, step);
+        toolCalls++;
+      } else if (
+        payload.type === 'function_call_output' ||
+        payload.type === 'custom_tool_call_output'
+      ) {
+        const step = pending.get(id);
+        if (step && payload.is_error === true) {
+          step.ok = false;
+          step.error = clip(str(payload.output), 300);
+          failedToolCalls++;
+        }
+        pending.delete(id);
+      }
       continue;
     }
 
@@ -216,13 +260,6 @@ export function digest(events: DigestEvent[]): Digest {
         seenMessages.add(id);
         assistantMessages++;
         model ??= str(message.model) || null;
-        const u = obj(message.usage);
-        tokens.input += num(u.input_tokens);
-        tokens.output += num(u.output_tokens);
-        tokens.cacheRead += num(u.cache_read_input_tokens);
-        tokens.cacheWrite += num(u.cache_creation_input_tokens);
-        tokens.total =
-          tokens.input + tokens.output + tokens.cacheRead + tokens.cacheWrite;
       }
       const content = Array.isArray(message.content) ? message.content : [];
       for (const b of content) {
@@ -245,17 +282,33 @@ export function digest(events: DigestEvent[]): Digest {
         if (READ_TOOLS.has(tool) && path) filesRead.add(path);
         if (EDIT_TOOLS.has(tool)) {
           if (path) filesEdited.add(path);
-          tokensBeforeFirstEdit ??= tokens.total;
+          tokensBeforeFirstEdit ??= usageTotals(
+            [...usage.values()].map((x) => x.reading()),
+          ).tokens;
         }
       }
     }
   }
 
-  const costs = [...costBySession.values()];
+  const sessions = [...usage.values()];
+  const totals = usageTotals(sessions.map((s) => s.reading()));
+  const tokens = {
+    input: 0,
+    output: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+    total: totals.tokens,
+  };
+  for (const { parts } of sessions) {
+    tokens.input += parts.input;
+    tokens.output += parts.output;
+    tokens.cacheRead += parts.cacheRead;
+    tokens.cacheWrite += parts.cacheWrite;
+  }
   return {
     turns: turns.filter((t) => t.at || t.steps.length),
     metrics: {
-      sessions: sessions.size,
+      sessions: sessions.length,
       prompts: turns.filter((t) => t.at).length,
       interruptions,
       assistantMessages,
@@ -267,9 +320,7 @@ export function digest(events: DigestEvent[]): Digest {
         .sort((a, b) => b.count - a.count),
       tokens,
       tokensBeforeFirstEdit,
-      costUsd: costs.length
-        ? Math.round(costs.reduce((a, b) => a + b, 0) * 10_000) / 10_000
-        : null,
+      costUsd: totals.costUsd,
       durationMs: first && last ? last.getTime() - first.getTime() : 0,
       filesRead: filesRead.size,
       filesEdited: filesEdited.size,
@@ -285,7 +336,7 @@ export function digest(events: DigestEvent[]): Digest {
 export function renderDigest(d: Digest, maxChars = 60_000): string {
   const m = d.metrics;
   const out: string[] = [
-    `sessions ${m.sessions} · prompts ${m.prompts} · interruptions ${m.interruptions} · tool calls ${m.toolCalls} (${m.failedToolCalls} failed) · tokens ${m.tokens.total} · cost ${m.costUsd ?? '?'} USD · files read ${m.filesRead}, edited ${m.filesEdited}`,
+    `sessions ${m.sessions} · prompts ${m.prompts} · interruptions ${m.interruptions} · tool calls ${m.toolCalls} (${m.failedToolCalls} failed) · tokens ${m.tokens.total ?? '?'} · cost ${m.costUsd ?? '?'} USD · files read ${m.filesRead}, edited ${m.filesEdited}`,
   ];
   d.turns.forEach((t, i) => {
     out.push(

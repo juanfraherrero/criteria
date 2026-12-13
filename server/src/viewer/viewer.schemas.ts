@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 export const loginSchema = z.strictObject({
   password: z.string().min(1).max(512),
+  rememberMe: z.boolean().optional(),
 });
 export type Login = z.infer<typeof loginSchema>;
 
@@ -21,5 +22,6 @@ export const repoQuerySchema = z.strictObject({
 });
 export type RepoQuery = z.infer<typeof repoQuerySchema>;
 
+export const ownerParam = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}$/);
 export const uuidParam = z.uuid();
 export const seqParam = z.coerce.number().int().min(1);

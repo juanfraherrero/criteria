@@ -47,7 +47,7 @@ export interface SynthesisAttempt {
     toolCalls: number;
     failedToolCalls: number;
     prompts: number;
-    tokens: number;
+    tokens: number | null;
     costUsd: number | null;
   };
   firstPrompt: string;
@@ -73,7 +73,7 @@ export function synthesisPrompt(
     return [
       `### ${a.branch} — ${a.outcome}`,
       `intent: ${a.analysis.intent}`,
-      `metrics: ${m.toolCalls} tool calls (${m.failedToolCalls} failed), ${m.prompts} developer prompts, ${m.tokens} tokens, ${m.costUsd ?? '?'} USD`,
+      `metrics: ${m.toolCalls} tool calls (${m.failedToolCalls} failed), ${m.prompts} developer prompts, ${m.tokens ?? '?'} tokens, ${m.costUsd ?? '?'} USD`,
       `first prompt: ${a.firstPrompt}`,
       `elements present: ${present.join(', ') || 'none'}; missing: ${missing.join(', ') || 'none'}`,
       `needed but not given up front:`,

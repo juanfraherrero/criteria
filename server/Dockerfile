@@ -14,6 +14,7 @@ COPY --from=build /app/package.json /app/package-lock.json ./
 # drizzle-kit is a dev dependency, and migrations need it: keep everything.
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
+COPY --from=build /app/.workspace ./.workspace
 COPY --from=build /app/drizzle ./drizzle
 COPY --from=build /app/drizzle.config.ts ./
 COPY --from=build /app/src/db ./src/db

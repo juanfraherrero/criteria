@@ -1,0 +1,105 @@
+// Provider measurements only. Snapshot events are cumulative, and content
+// blocks can repeat the same usage. A missing reading is never a measured zero.
+export interface Reading {
+  tokens: number | null;
+  costUsd: number | null;
+  synthetic: boolean;
+}
+
+const object = (x: unknown): Record<string, unknown> =>
+  x && typeof x === 'object' ? (x as Record<string, unknown>) : {};
+const valid = (v: unknown): v is number =>
+  typeof v === 'number' && Number.isFinite(v) && v >= 0;
+const integer = (v: unknown): v is number =>
+  valid(v) && Number.isSafeInteger(v);
+const count = (v: unknown) => (integer(v) ? v : 0);
+
+export class SessionUsage {
+  private readonly messages = new Set<string>();
+  private responses = 0;
+  private snapshot: number | null = null;
+  private cost: number | null = null;
+  private synthetic = false;
+  readonly parts = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+
+  record(source: string, type: string, data: unknown) {
+    const line = object(data);
+    if (line.synthetic === true) this.synthetic = true;
+    if (source === 'claude.transcript' && type === 'cost-state') {
+      if (valid(line.totalCostUSD))
+        this.cost = Math.max(this.cost ?? 0, line.totalCostUSD);
+      return;
+    }
+    if (source === 'claude.transcript' && type === 'assistant') {
+      const msg = object(line.message),
+        u = object(msg.usage);
+      if (
+        typeof msg.id !== 'string' ||
+        !msg.id ||
+        this.messages.has(msg.id) ||
+        !integer(u.input_tokens) ||
+        !integer(u.output_tokens)
+      )
+        return;
+      this.messages.add(msg.id);
+      const input = count(u.input_tokens),
+        output = count(u.output_tokens);
+      const read = count(u.cache_read_input_tokens),
+        write = count(u.cache_creation_input_tokens);
+      this.parts.input += input;
+      this.parts.output += output;
+      this.parts.cacheRead += read;
+      this.parts.cacheWrite += write;
+      this.responses += input + output + read + write;
+    }
+    if (source !== 'codex.rollout') return;
+    const payload = object(line.payload);
+    if (type === 'event_msg' && payload.type === 'token_count') {
+      const total = object(object(payload.info).total_token_usage).total_tokens;
+      if (integer(total)) this.snapshot = Math.max(this.snapshot ?? 0, total);
+    }
+    if (type !== 'token_usage_record') return;
+    const id = payload.response_id,
+      u = object(payload.usage);
+    if (
+      typeof id !== 'string' ||
+      !id ||
+      this.messages.has(id) ||
+      !integer(u.total_tokens)
+    )
+      return;
+    this.messages.add(id);
+    // Codex includes cached input and reasoning output in the reported total.
+    this.responses += u.total_tokens;
+    this.parts.input += count(u.input_tokens);
+    this.parts.output += count(u.output_tokens);
+    this.parts.cacheRead += count(u.cached_input_tokens);
+    this.parts.cacheWrite += count(u.cache_write_input_tokens);
+  }
+
+  reading(): Reading {
+    const tokens =
+      this.messages.size || this.snapshot !== null
+        ? Math.max(this.responses, this.snapshot ?? 0)
+        : null;
+    return {
+      tokens: this.synthetic ? null : tokens,
+      costUsd: this.synthetic ? null : this.cost,
+      synthetic: this.synthetic,
+    };
+  }
+}
+
+export function usageTotals(values: Reading[]) {
+  function total(key: 'tokens' | 'costUsd') {
+    if (!values.length) return null;
+    let sum = 0;
+    for (const row of values) {
+      const value = row[key];
+      if (value === null) return null;
+      sum += value;
+    }
+    return key === 'costUsd' ? Math.round(sum * 100000000) / 100000000 : sum;
+  }
+  return { tokens: total('tokens'), costUsd: total('costUsd') };
+}

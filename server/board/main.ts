@@ -1,0 +1,394 @@
+/// <reference types="vite/client" />
+import { picker } from './picker.js';
+import {
+  featureUrl,
+  runUrl,
+  address,
+  installNavigation,
+  route,
+} from './routes.js';
+import './style.css';
+import '../src/viewer/client/styles.css';
+import './workspace.css';
+import type { Workspace } from '../src/criteria/workspace.js';
+import type { SessionView } from '../src/viewer/viewer.service.js';
+import { conversationEvents } from '../src/viewer/conversation.js';
+import { searchSessions } from '../src/viewer/search.js';
+import { createTraces } from '../src/viewer/client/traces.js';
+import { createAnalysis } from '../src/viewer/client/features.js';
+import { createPlayer } from '../src/viewer/client/player.js';
+import { read, viewerWorkspace, signIn } from './live.js';
+import { boardView } from './board.js';
+import { compareView } from './compare.js';
+import { contributorView } from './contributors.js';
+import { traceView } from './trace.js';
+import { homeView } from './home.js';
+import { analysisView } from './analysis.js';
+import { categoryLabel, relatedFeatures } from './model.js';
+import { GraphMotion } from './motion.js';
+import { installSearch } from './search.js';
+import {
+  ArrowLeft,
+  LogOut,
+  Activity,
+  Bot,
+  User,
+  ChevronRight,
+  ChevronsUpDown,
+  Terminal,
+  Play,
+  Pause,
+  RotateCcw,
+  X,
+  ArrowUpRight,
+  CircleCheck,
+  CircleX,
+  CircleMinus,
+  Search,
+  Layers,
+} from 'lucide';
+import { el, icon, link } from './ui.js';
+
+const $ = (id: string) => document.getElementById(id)!;
+const view = $('view');
+const crumbs = $('crumbs');
+const icons = {
+  user: User,
+  assistant: Bot,
+  tool: Terminal,
+  event: Activity,
+  next: ChevronRight,
+  picker: ChevronsUpDown,
+  play: Play,
+  pause: Pause,
+  restart: RotateCcw,
+  close: X,
+  open: ArrowUpRight,
+  pass: CircleCheck,
+  failed: CircleX,
+  minus: CircleMinus,
+};
+const ui = {
+  $,
+  categoryLabel,
+  picker,
+  el,
+  icon: (key: keyof typeof icons) => icon(icons[key]),
+  api: (path: string, options?: { signal?: AbortSignal }) =>
+    read(path, options?.signal),
+};
+const usd = (v: number | null) =>
+  v == null ? '–' : '$' + Number(v).toFixed(3);
+const player = createPlayer(ui, usd);
+
+function workspace(ws: Workspace) {
+  let boardOffset = 0;
+  let motion: GraphMotion;
+  let request: AbortController;
+  const analysis = createAnalysis(ui, usd, player.open, runUrl);
+  const traces = createTraces(
+    {
+      ...ui,
+      runUrl,
+      update: (sessions: SessionView[]) => {
+        ws.recent = sessions;
+      },
+      context: (id: string) => {
+        const features = relatedFeatures(ws, id);
+        const box = el('div', 'trace-context');
+        for (const f of features) {
+          const a = link(
+            featureUrl(f.code),
+            '',
+            icon(Layers),
+            el('span', '', f.title),
+            icon(ChevronRight),
+          );
+          a.title = f.description;
+          box.append(a);
+        }
+        if (!features.length) box.append(el('small', '', 'No linked feature'));
+        return box;
+      },
+      turns: () => traceView(ws, motion),
+    },
+    conversationEvents,
+    searchSessions,
+  );
+  $('back').prepend(icon(ArrowLeft));
+  document.querySelector('.trace-search')!.prepend(icon(Search));
+  installSearch(ws);
+  function stop() {
+    motion?.dispose();
+    request?.abort();
+    player.close();
+  }
+  window.addEventListener(
+    'session-expired',
+    (event) => {
+      stop();
+      traces.clear();
+      signIn((event as CustomEvent).detail, view);
+    },
+    { once: true },
+  );
+
+  function render() {
+    stop();
+    motion = new GraphMotion();
+    request = new AbortController();
+    const { signal } = request;
+    const lanes = view.querySelector<HTMLElement>('.lanes');
+    if (lanes) boardOffset = lanes.scrollLeft;
+    const parts = route().split('/');
+    const [page, id, child, mode] = parts;
+    const params = new URLSearchParams(location.search);
+    const isHome = page === 'features' && (!id || id === 'launched') && !child;
+    const f = ws.features.find((item) => item.code === id);
+    const root = link(
+      address('features'),
+      'crumb',
+      icon(ArrowLeft),
+      'Features',
+    );
+    const trail: HTMLElement[] =
+      !isHome && ['features', 'board', 'compare'].includes(page) ? [root] : [];
+    const section =
+      page === 'traces'
+        ? 'tab-traces'
+        : page === 'insights'
+          ? 'insights'
+          : 'features';
+    for (const tab of document.querySelectorAll('.topbar nav a')) {
+      if (tab.id === section) tab.setAttribute('aria-current', 'page');
+      else tab.removeAttribute('aria-current');
+    }
+    function showTrace(session?: SessionView) {
+      view.replaceChildren();
+      view.hidden = true;
+      crumbs.replaceChildren();
+      crumbs.hidden = true;
+      $('traces').hidden = false;
+      document.title =
+        (child === 'events'
+          ? 'All events · '
+          : child === 'turns'
+            ? 'Turns · '
+            : '') + 'Traces · Thought';
+      traces.show(ws.recent, session, child);
+      window.scrollTo(0, 0);
+    }
+    const tracePath =
+      page === 'traces' &&
+      (parts.length <= 2 ||
+        (parts.length === 3 && ['turns', 'events'].includes(child)));
+    if (tracePath) {
+      const session = ws.recent.find((s) => s.id === id);
+      if (!id || session) {
+        showTrace(session);
+        return;
+      }
+    }
+    if (!$('traces').hidden) traces.clear();
+    view.hidden = false;
+    $('traces').hidden = true;
+    let content: HTMLElement | undefined;
+    if (tracePath && id && /^[0-9a-f-]{36}$/i.test(id)) {
+      const loading = el(
+        'section',
+        'detail-page',
+        el('h1', '', 'Loading trace…'),
+      );
+      content = loading;
+      void read<SessionView>('sessions/' + id, signal)
+        .then((session) => {
+          if (!signal.aborted) showTrace(session);
+        })
+        .catch(() => {
+          if (signal.aborted) return;
+          const retry = el('button', 'button', 'Try again');
+          retry.onclick = render;
+          document.title = 'Trace unavailable · Thought';
+          loading.replaceChildren(
+            el('h1', '', 'Trace unavailable'),
+            link(address('traces'), 'text-link', 'All traces'),
+            retry,
+          );
+        });
+    }
+    if (isHome) content = homeView(ws, id === 'launched', motion, view, signal);
+    if (page === 'features' && f) {
+      if (
+        parts.length === 2 ||
+        (parts.length === 3 &&
+          ['insights', 'attempts', 'replays'].includes(child))
+      )
+        content = analysisView(
+          ws,
+          f,
+          child ?? 'overview',
+          params,
+          analysis,
+          signal,
+        );
+      if (
+        child === 'contributors' &&
+        (parts.length === 3 || (parts.length === 4 && mode === 'traces'))
+      ) {
+        trail.push(link(featureUrl(f.code), 'crumb', f.title));
+        content = contributorView(
+          ws,
+          f,
+          mode === 'traces' ? 'trace' : 'agent',
+          params,
+          motion,
+        );
+      }
+    }
+    if (
+      page === 'insights' &&
+      (parts.length === 1 ||
+        (parts.length === 2 && ['attempts', 'replays'].includes(id)))
+    )
+      content = analysisView(
+        ws,
+        undefined,
+        id ?? 'insights',
+        params,
+        analysis,
+        signal,
+      );
+    if (page === 'board' && parts.length === 1) content = boardView(ws, motion);
+    if (page === 'compare' && (parts.length === 1 || parts.length === 3)) {
+      const ordered = ws.features
+        .filter((f) => f.stage !== 'Unlinked')
+        .sort(
+          (a, b) => Number(b.stage === 'Done') - Number(a.stage === 'Done'),
+        );
+      const left = id ? ws.features.find((f) => f.code === id) : ordered[0];
+      const right = child
+        ? ws.features.find((f) => f.code === child)
+        : ordered[1];
+      if (left && right && left !== right)
+        content = compareView(ws, left, right, motion, view);
+    }
+    if (!content)
+      content = el(
+        'section',
+        'detail-page',
+        el('h1', '', 'Page not found'),
+        link(address('features'), 'text-link', 'Return to features'),
+      );
+    const previousPicker = view.querySelector<HTMLElement>(
+      '.picker:focus-within',
+    )?.dataset.label;
+    view.replaceChildren(content);
+    const newLanes = view.querySelector<HTMLElement>('.lanes');
+    if (newLanes) newLanes.scrollLeft = boardOffset;
+    crumbs.replaceChildren(...trail);
+    crumbs.hidden = !trail.length;
+    const title = view.querySelector('h1')!;
+    const sectionName = view.querySelector(
+      '.analysis-nav [aria-current]',
+    )?.textContent;
+    const detail = mode === 'traces' ? 'Traces' : sectionName;
+    document.title = [
+      ...new Set(
+        [
+          detail,
+          id === 'launched' ? 'Launched' : '',
+          title.textContent,
+          'Thought',
+        ].filter(Boolean),
+      ),
+    ].join(' · ');
+    if (previousPicker) {
+      const next = [...view.querySelectorAll<HTMLElement>('.picker')].find(
+        (p) => p.dataset.label === previousPicker,
+      );
+      if (next) {
+        next.querySelector('button')!.focus({ preventScroll: true });
+        return;
+      }
+    }
+    title.tabIndex = -1;
+    title.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }
+
+  render();
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let transition: ViewTransition | undefined;
+  let displayedPath = route();
+  reduced.addEventListener('change', () => {
+    if (reduced.matches) transition?.skipTransition();
+  });
+  installNavigation(() => {
+    if (view.querySelector('.viewer-login')) return;
+    const href = location.href;
+    const path = route();
+    const home = (p: string) => p === 'features' || p === 'features/launched';
+    const sameView =
+      displayedPath === path ||
+      (home(displayedPath) && home(path)) ||
+      displayedPath.startsWith('traces') ||
+      path.startsWith('traces') ||
+      (displayedPath.startsWith('compare') && path.startsWith('compare'));
+    transition?.skipTransition();
+    const update = () => {
+      if (href !== location.href) return;
+      render();
+      displayedPath = path;
+    };
+    if (sameView || reduced.matches || !document.startViewTransition) {
+      update();
+      return;
+    }
+    const next = document.startViewTransition(update);
+    transition = next;
+    // A newer navigation can skip the snapshot before it is ready.
+    void next.ready.catch((error: unknown) => {
+      if (!(error instanceof DOMException && error.name === 'AbortError'))
+        throw error;
+    });
+    void next.finished.then(() => {
+      if (transition === next) transition = undefined;
+    });
+  });
+}
+
+async function start() {
+  try {
+    const ws = await viewerWorkspace();
+    const logout = $('logout');
+    logout.append(icon(LogOut));
+    logout.onclick = async () => {
+      try {
+        const result = await fetch(address('logout'), { method: 'POST' });
+        if (!result.ok) throw new Error();
+        location.reload();
+      } catch {
+        logout.firstElementChild!.textContent = 'Retry sign out';
+        logout.setAttribute('aria-label', 'Retry sign out');
+      }
+    };
+    document.querySelector<HTMLElement>('.topbar')!.hidden = false;
+    workspace(ws);
+  } catch (error) {
+    if (signIn(error, view)) return;
+    const retry = el('button', 'button', 'Try again');
+    retry.onclick = () => void start();
+    view.replaceChildren(
+      el(
+        'section',
+        'detail-page',
+        el('h1', '', 'Could not load the workspace'),
+        retry,
+      ),
+    );
+  }
+}
+if (!route()) history.replaceState(null, '', address('features'));
+for (const a of document.querySelectorAll<HTMLAnchorElement>('a[data-page]'))
+  a.href = address(a.dataset.page!);
+void start();

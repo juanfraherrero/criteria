@@ -21,7 +21,6 @@ import { ENV, type Env } from '../env/env.js';
 import {
   LoginLimiter,
   SESSION_COOKIE,
-  SESSION_TTL_MS,
   issueSession,
   verifyPassword,
 } from './auth.js';
@@ -34,6 +33,7 @@ import {
   loginSchema,
   type RepoQuery,
   repoQuerySchema,
+  ownerParam,
   seqParam,
   type SessionsQuery,
   sessionsQuerySchema,
@@ -55,14 +55,33 @@ export class ViewerController {
     return { hash, secret };
   }
 
-  @Get()
+  @Get([
+    '',
+    'features',
+    'features/:code',
+    'features/:code/insights',
+    'features/:code/attempts',
+    'features/:code/replays',
+    'features/:code/contributors',
+    'features/:code/contributors/traces',
+    'traces',
+    'traces/:id',
+    'traces/:id/turns',
+    'traces/:id/events',
+    'insights',
+    'insights/attempts',
+    'insights/replays',
+    'board',
+    'compare',
+    'compare/:left/:right',
+  ])
   index(@Res() res: Response): void {
     this.enabled();
     const nonce = randomBytes(16).toString('base64');
     res
       .set({
         'Content-Type': 'text/html; charset=utf-8',
-        'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`,
+        'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; font-src data:; connect-src 'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`,
         'X-Content-Type-Options': 'nosniff',
         'Referrer-Policy': 'no-referrer',
         'Cache-Control': 'no-store',
@@ -90,11 +109,12 @@ export class ViewerController {
       throw new UnauthorizedException('Wrong password');
     }
     limiter.reset(ip);
-    res.cookie(SESSION_COOKIE, issueSession(secret), {
+    const { token, maxAge } = issueSession(secret, body.rememberMe);
+    res.cookie(SESSION_COOKIE, token, {
       httpOnly: true,
       sameSite: 'strict',
       path: '/ui',
-      maxAge: SESSION_TTL_MS,
+      maxAge,
     });
   }
 
@@ -116,6 +136,11 @@ export class ViewerApiController {
     return this.viewer.sessions(q.limit);
   }
 
+  @Get('sessions/:id')
+  session(@Param('id', { schema: uuidParam }) id: string) {
+    return this.viewer.session(id);
+  }
+
   @Get('sessions/:id/events')
   events(
     @Param('id', { schema: uuidParam }) id: string,
@@ -132,6 +157,22 @@ export class ViewerApiController {
   @Get('repos')
   repos() {
     return this.viewer.repos();
+  }
+
+  @Get('avatars/:owner')
+  async avatar(
+    @Param('owner', { schema: ownerParam }) owner: string,
+    @Res() res: Response,
+  ) {
+    const image = await this.viewer.avatar(owner);
+    if (!image) throw new NotFoundException();
+    res
+      .set({
+        'Content-Type': image.type,
+        'Cache-Control': 'private, max-age=3600',
+        'X-Content-Type-Options': 'nosniff',
+      })
+      .send(image.data);
   }
 
   @Get('features')

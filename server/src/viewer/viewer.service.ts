@@ -3,6 +3,7 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { type SQL, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { QueryResult } from 'pg';
+import { attemptViews } from './attempts.js';
 import { type Playback, playback } from './playback.js';
 import { type Role, summarize } from './summarize.js';
 
@@ -33,6 +34,7 @@ export interface EventView {
   text: string;
   conversation: boolean;
   replyHash?: string;
+  interim?: boolean;
 }
 
 type Row = Record<string, unknown>;
@@ -54,7 +56,13 @@ export class ViewerService {
     return Array.isArray(result) ? (result[0]?.rows ?? []) : result.rows;
   }
 
-  async sessions(limit: number): Promise<SessionView[]> {
+  async session(id: string) {
+    const [session] = await this.sessions(1, id);
+    if (!session) throw new NotFoundException('Session not found');
+    return session;
+  }
+
+  async sessions(limit: number, id?: string): Promise<SessionView[]> {
     const rows = await this.rows(sql`
       select s.id, s.agent, s.external_id, s.started_at, s.parent_session_id,
              i.data->>'host' as host, i.data->>'osUser' as os_user,
@@ -68,6 +76,7 @@ export class ViewerService {
         select count(*)::int as events, count(distinct subagent_id)::int as subagents, max(captured_at) as last_at
         from events where session_id = s.id
       ) st on true
+      ${id ? sql`where s.id = ${id}` : sql``}
       order by st.last_at desc nulls last
       limit ${limit}`);
     return rows.map((r) => ({
@@ -114,8 +123,7 @@ export class ViewerService {
     });
   }
 
-  // The demo view (page.ts → Features): repos, their features with each
-  // attempt's outcome and metrics, the active insights, the replays.
+  // Repository-level data for Features and Insights.
   async repos(): Promise<string[]> {
     const rows = await this.rows(sql`
       select repo from attempts union select repo from features union select repo from replay_runs
@@ -123,10 +131,39 @@ export class ViewerService {
     return rows.map((r) => String(r.repo));
   }
 
+  // Only request public owner photos. Never send a repository path or machine account.
+  async avatar(owner: string) {
+    const repos = await this.repos();
+    if (!repos.some((repo) => repo.startsWith(owner + '/'))) return null;
+    try {
+      const response = await fetch(
+        'https://avatars.githubusercontent.com/' + owner + '?s=96',
+        {
+          redirect: 'error',
+          signal: AbortSignal.timeout(4000),
+        },
+      );
+      const type = response.headers.get('content-type');
+      if (
+        !response.ok ||
+        !type ||
+        !['image/png', 'image/jpeg', 'image/webp'].includes(type)
+      )
+        return null;
+      const data = Buffer.from(await response.arrayBuffer());
+      return data.length && data.length <= 256 * 1024 ? { type, data } : null;
+    } catch {
+      return null;
+    }
+  }
+
   async features(repo: string) {
     const rows = await this.rows(sql`
-      select a.id, a.branch, a.outcome, a.data->'metrics' as metrics,
-             f.pr_number, f.title, f.state, f.data->>'url' as url,
+      select a.id, a.branch, a.outcome, (a.data->'metrics') - 'failedCommands' as metrics,
+             f.pr_number, f.title, f.state, f.data->>'url' as url, f.data->'files' as files,
+             (select array_agg(distinct i.category) from insights i
+                where i.repo=a.repo and i.active and
+                  i.evidence @> jsonb_build_array(jsonb_build_object('attempt',a.branch))) as categories,
              aa.category, aa.output->>'intent' as intent,
              (select json_agg(json_build_object('id', s.id, 'agent', s.agent, 'externalId', s.external_id,
                         'startedAt', s.started_at) order by s.started_at)
@@ -138,24 +175,29 @@ export class ViewerService {
                           where attempt_id = a.id order by created_at desc limit 1) aa on true
       where a.repo = ${repo}
       order by f.pr_number nulls last, a.branch`);
-    return rows.map((r) => ({
-      id: String(r.id),
-      branch: String(r.branch),
-      outcome: String(r.outcome),
-      metrics: r.metrics ?? null,
-      pr:
-        r.pr_number == null
-          ? null
-          : {
-              number: Number(r.pr_number),
-              title: text(r.title),
-              state: text(r.state),
-              url: text(r.url),
-            },
-      category: text(r.category),
-      intent: text(r.intent),
-      sessions: (r.sessions as unknown[] | null) ?? [],
-    }));
+    if (!rows.length) return [];
+    // Read provider counters in one batch. Do not fetch prompts, tool output
+    // or full transcripts. Session usage can arrive after the last branch sync.
+    const measurements = await this.rows(sql`
+      select e.session_id,e.source,e.type,
+        jsonb_build_object(
+          'synthetic', e.data->'synthetic',
+          'totalCostUSD',e.data->'totalCostUSD',
+          'message',jsonb_build_object('id',e.data#>'{message,id}','usage',e.data#>'{message,usage}'),
+          'payload',jsonb_build_object(
+            'type', e.data#>'{payload,type}', 'response_id',e.data#>'{payload,response_id}',
+            'usage',e.data#>'{payload,usage}',
+            'info',jsonb_build_object('total_token_usage',e.data#>'{payload,info,total_token_usage}')
+          )
+        ) as reading
+      from events e
+      where e.session_id in (select x.session_id from attempt_sessions x
+        join attempts a on a.id=x.attempt_id where a.repo=${repo})
+      and (e.type in ('UserPromptSubmit','SessionStart')
+        or (e.source='claude.transcript' and e.type in ('assistant','cost-state'))
+        or (e.source='codex.rollout' and (e.type='token_usage_record'
+          or (e.type='event_msg' and e.data#>>'{payload,type}'='token_count'))))`);
+    return attemptViews(rows, measurements);
   }
 
   async insights(repo: string) {

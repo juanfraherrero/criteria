@@ -123,12 +123,62 @@ TLS yet, so open it only on a test server with test data: prompts, file
 contents and secrets would travel in the clear. Rocky/RHEL with firewalld also
 needs `firewall-cmd --permanent --add-port=3000/tcp && firewall-cmd --reload`.
 
-## The trace viewer
+## Thought workspace
 
-`http://<server>:<THOUGHT_API_PORT>/ui`: the sessions thought sent, each one's
-events as a timeline (prompts, answers, reasoning, tool calls, subagents),
-the raw JSON of any event, refreshed every 3 seconds. It signs in with one
-master password and is off until it has one.
+The API serves the workspace at `/ui`. The optional proxy in `deploy/criteria`
+serves the same page at `http://127.0.0.1:4183/criteria/`. It forwards the
+viewer routes and scopes the cookie to `/criteria/`. Sign in once at each
+address. Both use the same master password. The viewer is off until configured.
+
+Each workspace link starts with `/ui` or `/criteria`. Open a link directly or
+use the browser's Back and Forward controls. A refresh keeps the current page.
+
+| Section | Path after the workspace prefix |
+|---|---|
+| Features | `/features`, `/features/launched` |
+| Feature details | `/features/:code` and its `/attempts`, `/insights`, `/replays`, `/contributors` and `/contributors/traces` pages |
+| Traces | `/traces`, `/traces/:id`, `/traces/:id/turns`, `/traces/:id/events` |
+| Repository insights | `/insights`, `/insights/attempts`, `/insights/replays` with the repository in the `repo` query parameter |
+| Board and comparison | `/board`, `/compare`, `/compare/:left/:right` |
+
+Circle size shows the number of traces. Hover over a circle or focus it with
+the keyboard to highlight the corresponding feature in the list. Select a
+count to open the trace links. Traces refresh every three seconds.
+On Replays, drag the slider to pause and inspect both recordings.
+
+The server requests public GitHub photos for repository owners from
+`avatars.githubusercontent.com`. Only the account name and image size go
+in the request. Photos identify repository owners. Developer names come
+from the recorded machine accounts.
+
+Search with Cmd+K or Ctrl+K. Search includes features, the 200 most recent
+sessions and identifiers of older sessions linked to attempts.
+
+**How to record attempt metrics**
+
+1. Use a repository with a Git remote and [Thought hooks](../README.md).
+   Start a live agent session on a feature branch. The default branch and
+   detached HEAD do not create attempts. Use a private connection for traces.
+2. Let the hooks send the records. Run `thought flush` to send pending events.
+   Sync the repository through the authenticated `POST /v1/analysis/sync`
+   endpoint with a JSON body such as `{"repo":"owner/name"}`.
+3. Open Insights → Attempts, select the repository and expand a row.
+   Check the linked traces for provider readings. Reload after the last
+   usage events arrive. Sync again to update activity metrics or branch links.
+
+Claude Code reports token counts in assistant message usage and USD cost in
+`cost-state` events. Codex reports tokens in its rollout. The workspace does
+not convert token counts into prices. When a trace has no reading, its cost
+or token count stays unknown. The summary counts each trace once. A shared
+trace can appear under multiple attempts, so do not add their totals.
+
+The category comes from the saved attempt analysis or a single active
+insight category that cites the branch. The viewer labels categories inferred
+from changed paths. It does not call an external model. A sample trace cannot
+supply missing provider measurements. Record a new run to measure that work.
+
+Run `npm run build` in `server/` to build the API and the local bundle.
+Deploy the API image to update both pages. The proxy needs no static files.
 
 Turn it on (on the server, as `deploy`). The password is shown once and never
 stored: only its scrypt hash goes in `.env`.
@@ -145,8 +195,10 @@ echo "$PASSWORD"   # save it now
 
 - A new password: replace both lines in `.env` the same way and restart
   `api`. A new `THOUGHT_UI_SESSION_SECRET` signs everyone out.
-- Sign-in sets an `HttpOnly`, `SameSite=Strict` cookie for 12 hours. Five
-  wrong passwords from one address lock it out for 15 minutes.
+- Sign-in sets an `HttpOnly`, `SameSite=Strict` cookie for 12 hours by default.
+  With `rememberMe: true`, the cookie and its signed session expire after 30 days.
+  Sign-out clears the cookie in that browser. Five wrong passwords from one
+  address lock it out for 15 minutes.
 - Without TLS the password and the cookie travel in the clear, like
   everything else on the test server.
 
