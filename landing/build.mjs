@@ -1,5 +1,6 @@
 import {readFileSync,writeFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
+import {setupPrompt} from './setup.mjs'
 process.chdir(fileURLToPath(new URL('.',import.meta.url)))
 const trials=JSON.parse(readFileSync('trials.json','utf8'))
 const origin='https://criteria.ar'
@@ -23,6 +24,8 @@ const paths={
   pause:'<path d="M8 5v14M16 5v14" stroke-width="3.3"/>',
   globe:'<circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.2" ry="9.5"/><path d="M2.6 12h18.8"/>',
   plus:'<path d="M4 12h16M12 4v16"/>',
+  copy:'<rect x="8.5" y="8.5" width="12.5" height="12.5" rx="2.5"/><path d="M15.5 5.5A2.5 2.5 0 0 0 13 3H5.5A2.5 2.5 0 0 0 3 5.5V13a2.5 2.5 0 0 0 2.5 2.5"/>',
+  down:'<path d="m6 9 6 6 6-6"/>',
   x:'<path d="m6 6 12 12M6 18 18 6"/>',
   check:'<path d="m4 12 5 5L20 6"/>',
   menu:'<path d="M3 8h18M3 16h18"/>',
@@ -49,7 +52,50 @@ for(const lang of ['en','es']){
   const accessButton=(cl='',label=access,purpose='access',arrow='arrow')=>`<button class="btn primary ${cl}" data-access="${purpose}">${label}${icon(arrow)}</button>`
   const demoButton=`<button class="btn secondary" data-demo>${icon('play')}${l('Watch demo','Ver demo')} <span class="time">1:30</span></button>`
   const links=[['how-it-works',l('How it works','Cómo funciona')],['results',l('Results','Resultados')],['enterprise',l('Enterprise','Empresas')],['faq',l('FAQ','Preguntas')]]
-  const nav=links.map(([key,n])=>`<a href="#${key}">${n}</a>`).join('')
+  const nav=[['install',l('Install','Instalar')],...links].map(([key,n])=>`<a href="#${key}">${n}</a>`).join('')
+  const agents=[['claude','Claude Code'],['codex','Codex']]
+  const setup=`<section class="setup" id="install" aria-labelledby="setup-title">
+    <div class="wrap">
+      <div class="setup-bar">
+        <div class="setup-intro">
+          <div class="setup-key" aria-hidden="true">
+            <svg viewBox="0 0 32 32" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 8 8-8 8"/><path class="caret" d="M16 24h11"/></svg>
+          </div>
+          <div>
+            <h2 id="setup-title">${l('Install Criteria with one prompt.','Instalá Criteria con un prompt.')}</h2>
+            <p class="setup-hint">${l('Open your project in','Abrí tu proyecto en')} <span data-destination>Claude Code</span> ${l('and paste the prompt.','y pegá el prompt.')}</p>
+          </div>
+        </div>
+        <div class="setup-controls">
+          <div class="setup-picker" role="radiogroup" aria-label="${l('Coding agent','Agente de programación')}">
+            ${agents.map(([id,name],i)=>`<label><input type="radio" name="agent" value="${id}"${i===0?' checked':''}><span>${mark(id)}${name}</span></label>`).join('')}
+          </div>
+          <button class="btn primary setup-copy" type="button">
+            <span class="copy-mark">${icon('copy')}${icon('check')}</span>
+            <span data-copy-label>${l('Copy prompt','Copiar prompt')}</span>
+          </button>
+          <div class="setup-notes">
+            <button type="button" class="setup-access" data-access="access">${mark('github')}${l('Private repo · Request access','Repo privado · Pedir acceso')} ${icon('ne')}</button>
+            <button type="button" class="setup-preview" aria-controls="setup-text" aria-expanded="false"><span>${l('View prompt','Ver prompt')}</span> ${icon('down')}</button>
+          </div>
+        </div>
+      </div>
+      <div id="setup-text" hidden>
+        <div class="setup-detail">
+          <div class="setup-summary">
+            <h3>${l('What this sets up','Qué se instala')}</h3>
+            <p>${l('Criteria records prompts, tool results and transcripts locally for this project. Sharing lessons requires a team server.','Criteria guarda los prompts, resultados de herramientas y transcripciones de este proyecto en tu equipo. Para compartir aprendizajes necesitás un servidor.')}</p>
+            <p data-restart></p>
+          </div>
+          <div class="setup-prompt">
+            <div class="prompt-head">${icon('branch')}<span data-file></span></div>
+            ${agents.map(([id,name],i)=>`<pre data-prompt="${id}" tabindex="0" aria-label="${l('Setup prompt for','Prompt de instalación para')} ${name}"${i?' hidden':''}>${escapeHTML(setupPrompt(id,lang))}</pre>`).join('')}
+          </div>
+        </div>
+      </div>
+      <div class="setup-status visually-hidden" role="status" aria-live="polite"></div>
+    </div>
+  </section>`
   const locale=`<a href="${es?'./':'./es.html'}" class="locale" lang="${es?'en':'es'}" title="${es?'English':'Español'}" aria-label="${es?'English':'Español'}">${icon('globe')}${es?'EN':'ES'}</a>`
   const steps=[
     [l('Capture the work','Registrar el trabajo'),l('Connect Claude Code and Codex. Criteria groups their sessions by the change your team was trying to ship.','Conectá Claude Code y Codex. Criteria reúne las sesiones según el cambio que tu equipo intentaba implementar.')],
@@ -145,12 +191,7 @@ for(const lang of ['en','es']){
       <button class="motion icon-btn" type="button" data-play="${l('Play animation','Reproducir animación')}" data-pause="${l('Pause animation','Pausar animación')}" aria-label="${l('Pause animation','Pausar animación')}">${icon('pause')}${icon('play')}</button>
     </div>
   </section>
-  <div class="integrations">
-    <div class="wrap integrations-row">
-      <p>${l('Works with','Se integra con')}</p>
-      <div class="tools"><span>${mark('claude')}Claude Code</span><span>${mark('codex')}Codex</span><span>${mark('github')}GitHub</span></div>
-    </div>
-  </div>
+  ${setup}
   <section id="how-it-works" class="wrap split how section">
     <div class="story">
       ${caps(links[0][1])}

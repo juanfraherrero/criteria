@@ -1,11 +1,13 @@
 import {initWaitlist} from './waitlist.js'
 import {createField} from './field.js'
 import {initDemo} from './player.js'
+import {initSetup} from './setup.js'
 const $=s=>document.querySelector(s)
 const all=s=>Array.from(document.querySelectorAll(s))
 const lang=document.documentElement.lang
 const l=(en,es)=>lang==='es'?es:en
 createField($('.art'))
+initSetup($('#install'),l)
 
 const menu=$('#toggle-nav')
 function menuState(open){

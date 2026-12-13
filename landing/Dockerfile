@@ -1,6 +1,6 @@
 FROM node:24-slim AS build
 WORKDIR /site
-COPY build.mjs trials.json ./
+COPY build.mjs setup.mjs trials.json ./
 COPY public/ public/
 RUN node build.mjs
 

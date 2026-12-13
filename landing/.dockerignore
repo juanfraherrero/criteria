@@ -1,5 +1,6 @@
 *
 !build.mjs
+!setup.mjs
 !trials.json
 !server.mjs
 !leads.mjs

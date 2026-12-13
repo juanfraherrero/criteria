@@ -85,6 +85,28 @@ test('local landing, both languages and the two contact flows',async t=>{
   assert.equal(pilots.length,2)
   assert.match(pilots[1],/^"qa@example.com","Example","en"/)
 })
+test('agent setup matches the selected CLI, project and language',()=>{
+  for(const file of ['index.html','es.html']){
+    const html=readFileSync(join('public',file),'utf8')
+    const setup=html.match(/<section class="setup"[^>]*>([\s\S]*?)<\/section>/)[1]
+    assert.ok(setup.includes(file==='es.html'?'Copiar prompt':'Copy prompt'))
+    assert.ok(setup.includes('data-access="access"'))
+    const prompts=[...setup.matchAll(/<pre data-prompt="(\w+)"[^>]*>([^<]+)<\/pre>/g)]
+    assert.deepEqual(prompts.map(m=>m[1]),['claude','codex'])
+    for(const [,agent,text] of prompts){
+      assert.ok(setup.includes('type="radio" name="agent" value="'+agent+'"'))
+      assert.ok(text.startsWith(file==='es.html'?'Instalá Criteria':'Install Criteria'))
+      assert.ok(text.includes('https://github.com/juanfraherrero/criteria/releases/tag/v0.1.0'))
+      assert.match(text,/checksums\.txt[\s\S]+SHA-256/)
+      assert.ok(text.includes(agent==='claude'?'.claude/settings.json':'.codex/hooks.json'))
+      assert.ok(text.includes('criteria install --agent '+agent+' --scope project'))
+      assert.ok(text.includes('criteria status --agent '+agent+' --scope project'))
+      assert.equal(text.includes(' in /hooks')||text.includes(' en /hooks'),agent==='codex')
+      assert.doesNotMatch(text,/--server|--token|--scope user|sudo /)
+    }
+  }
+})
+
 test('fifty saved queries, five pairs, outcomes derived from matches',()=>{
   const trials=JSON.parse(readFileSync('trials.json','utf8'))
   assert.equal(trials.length,5)

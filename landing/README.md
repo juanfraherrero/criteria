@@ -13,6 +13,12 @@ npm start
 
 Open [English](http://127.0.0.1:4188/) or [Spanish](http://127.0.0.1:4188/es.html). Edit copy in `build.mjs`. Run `npm run build` to regenerate the HTML, sitemap and robots.txt. The startup script runs this step too. The payment retry is an illustrative example. The five pairs in `trials.json` describe a separate search experiment. The scores refer only to those ten sessions.
 
+## Agent onboarding
+
+Open `/#install` or `/es.html#install`. Choose Claude Code or Codex and copy the prompt into a chat for the target project. The expanded preview contains exactly the text copied. If clipboard access is unavailable, the page selects it for manual copying.
+
+The release requires access to the Criteria GitHub repository. The setup prompt uses project scope and asks the agent to check for an existing configuration first. Server enrollment is separate. Update the pinned release in `setup.mjs` and its test when changing versions. When downloads become public, update the access link in `build.mjs`.
+
 ## Production on Cloudflare
 
 The production landing runs on Cloudflare Workers. Only `public/` and the Worker bundle ship. The waitlist is stored in D1. The app at `app.criteria.ar` uses a separate Cloudflare Tunnel to the workspace proxy on the VPS. The Workers deployment is independent from the app's deployment job.
