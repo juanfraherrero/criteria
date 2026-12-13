@@ -3,7 +3,7 @@ import { getDrizzleToken } from '@nestjs/drizzle';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
@@ -166,6 +166,36 @@ describe('App (e2e)', () => {
         commit: 'abc123',
       }),
     ]);
+  });
+
+  it('stores a payload with U+0000 in it, replaced', async () => {
+    const res = await post({
+      installation,
+      events: [
+        {
+          seq: 50,
+          agent: 'claude',
+          kind: 'hook',
+          sessionId: 'e2e-session',
+          readAt,
+          payload: {
+            session_id: 'e2e-session',
+            hook_event_name: 'PostToolUse',
+            tool_response: { stdout: 'bin\u0000ary' },
+          },
+        },
+      ],
+    }).expect(200);
+    expect(res.body).toMatchObject({ accepted: 1 });
+    const [row] = await db
+      .select()
+      .from(events)
+      .where(
+        and(eq(events.installationId, installation.id), eq(events.seq, 50)),
+      );
+    expect(row.data).toMatchObject({
+      tool_response: { stdout: 'bin\uFFFDary' },
+    });
   });
 
   it('stores nothing twice when thought retries', async () => {

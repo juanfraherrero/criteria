@@ -204,6 +204,13 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `ingestBatchSchema > rejects a repeated seq` | `seq` is unique within a batch. |
 | `ingestBatchSchema > rejects a payload that is not JSON` | `payload` is JSON. |
 
+### Server unit: `server/src/ingest/sanitize.spec.ts`
+
+| Test | Guarantees |
+|---|---|
+| `withoutNul > replaces U+0000 in strings and keys, at any depth` | Postgres jsonb can't hold U+0000: it becomes U+FFFD anywhere in a payload, nothing else changes. |
+| `withoutNul > leaves the text "\u0000" (a backslash, then u0000) alone` | Only the real character is replaced, not text that spells it. |
+
 ### Server unit: `server/src/ingest/sources.spec.ts` (payloads, per source)
 
 | Test | Guarantees |
@@ -230,6 +237,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `App (e2e) > refuses a missing or wrong token with 401` | No token or a wrong one: 401. |
 | `App (e2e) > refuses a malformed envelope with 400, saying where` | A malformed envelope: 400 naming the field. |
 | `App (e2e) > stores the valid events, and where the session stood in git, and reports the invalid one` | A batch with one invalid event stores the others with their extracted columns, creates the session with its earliest `captured_at`, stores the hook's `git` in `session_refs`, and reports the invalid one with its issue. |
+| `App (e2e) > stores a payload with U+0000 in it, replaced` | A tool output with a NUL character is stored (as U+FFFD) instead of failing the whole batch with a 500. |
 | `App (e2e) > stores nothing twice when thought retries` | Resending a batch stores nothing: `accepted: 0`, all `duplicates`. |
 | `App (e2e) > refuses a body over 10 MB with 413` | A body over 10 MB: 413. |
 
