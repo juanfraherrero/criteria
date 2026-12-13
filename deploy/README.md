@@ -42,66 +42,72 @@ Start over (deletes the data): `docker compose -f deploy/compose.yaml down -v`.
 
 ## Deploy
 
-`.github/workflows/deploy.yml` runs after CI passes on `main` (or by hand,
-from the Actions tab). It copies `server/` and `deploy/` to the server with
-rsync over SSH, then runs `up -d --wait db`, `run --rm --build migrate` and
-`up -d --wait api` there. The server needs no access to GitHub.
+GitHub Actions deploys the current `main` commit after the push CI run passes.
+The [Deploy workflow](../.github/workflows/deploy.yml) uses repository secrets.
+It needs no GitHub environment. Running **Deploy** by hand checks the current
+main commit and the VPS without changing a service. To retry a deployment,
+rerun the automatic Deploy job for that commit.
 
-### Set up the server once
+The SSH key can only call [receive.sh](receive.sh). The VPS checks the commit
+and CI status directly with GitHub and downloads that commit. It uses the
+job's temporary read-only token over SSH. It stores no GitHub credential.
+A stale run skips deployment. A lock prevents overlapping updates.
 
-On the VPS (Ubuntu/Debian):
+[apply.sh](apply.sh) syncs only `server/` and `deploy/`, excluding `.env` and
+the separate proxy files. It starts Postgres, checks Nginx in a temporary
+container, builds the image, runs migrations and waits for a healthy API.
+It then copies the two Criteria files, starts the proxy, reloads Nginx and
+checks the workspace. The database volume and backups stay in place.
 
-1. Install Docker Engine with the compose plugin
-   (https://docs.docker.com/engine/install/).
-2. A user for deploys, allowed to use Docker, and the folder it deploys to:
+### Set up the VPS once
 
-   ```sh
-   sudo adduser --disabled-password --gecos "" deploy
-   sudo usermod -aG docker deploy
-   sudo install -d -o deploy -g deploy /opt/thought/deploy
-   ```
+The current server already has these directories and both environment
+files. On a new Linux server, install Bash, Docker Engine with Compose,
+curl, jq, rsync, tar, flock and OpenSSH. Create a dedicated `deploy` account
+with Docker access. Docker access grants control of the host. Restrict who
+can change `main` and review changes to the deployment files.
 
-3. The passwords, before the first deploy (the workflow never touches this
-   file):
-
-   ```sh
-   sudo -u deploy sh -c 'umask 077; cat > /opt/thought/deploy/.env' <<EOF
-   THOUGHT_ADMIN_PASSWORD=$(openssl rand -hex 24)
-   THOUGHT_WRITER_PASSWORD=$(openssl rand -hex 24)
-   THOUGHT_READER_PASSWORD=$(openssl rand -hex 24)
-   THOUGHT_INGEST_TOKEN=$(openssl rand -hex 32)
-   THOUGHT_DB_PORT=5432
-   THOUGHT_API_BIND=127.0.0.1
-   THOUGHT_API_PORT=3000
-   EOF
-   ```
-
-4. A key pair only for this workflow. On your machine:
+1. Install the SSH entry point from a reviewed checkout as root. Repeat
+   the first command if the entry point changes. The application script
+   comes from the tested commit on each deployment.
 
    ```sh
-   ssh-keygen -t ed25519 -N "" -C thought-deploy -f thought-deploy
-   ssh-copy-id -i thought-deploy.pub deploy@<server>
-   ssh-keyscan <server>                # the known_hosts line(s) for step 5
+   sudo install -o root -g root -m 755 deploy/receive.sh /usr/local/bin/thought-deploy
+   sudo install -d -o deploy -g deploy /opt/thought /opt/thought/{server,deploy}
+   sudo install -d /opt/thought-criteria-live
+   sudo install -o deploy -g deploy -m 644 deploy/criteria/{compose.yaml,default.conf} /opt/thought-criteria-live/
    ```
 
-5. In GitHub, Settings → Environments → `production`:
+2. On a new server only, create the two environment files. Use
+   `deploy/.env.example` for `/opt/thought/deploy/.env`. Set unique database
+   passwords and an ingest token. Set the viewer password hash and session
+   secret as described [below](#thought-workspace). The proxy health
+   check requires the viewer. Set `CRITERIA_IMAGE` in
+   `/opt/thought-criteria-live/.env` to the Nginx image digest tested in
+   [CI](../.github/workflows/ci.yml). Keep both files readable by the
+   deployment account and out of Git.
+
+3. Generate a dedicated Ed25519 key on a trusted machine. Add its public
+   key to the deploy account's `~/.ssh/authorized_keys` on one line with
+   this exact prefix. Keep any existing keys.
+
+   ```text
+   restrict,command="/usr/local/bin/thought-deploy" ssh-ed25519 <public-key> thought-actions-deploy
+   ```
+
+4. In **Settings → Secrets and variables → Actions**, set these values
+   at repository level. Verify the host key through a trusted connection.
+   Remove the temporary private key from the setup machine after testing.
 
    | Kind | Name | Value |
    |---|---|---|
-   | secret | `DEPLOY_SSH_KEY` | contents of `thought-deploy` (the private key) |
-   | secret | `DEPLOY_KNOWN_HOSTS` | the `ssh-keyscan` output |
-   | variable | `DEPLOY_HOST` | the server's host or IP |
-   | variable | `DEPLOY_USER` | `deploy` |
-   | variable | `DEPLOY_PATH` | `/opt/thought` (the default) |
+   | Secret | `DEPLOY_SSH_KEY` | Dedicated SSH private key |
+   | Secret | `DEPLOY_KNOWN_HOSTS` | Verified OpenSSH host key line for the VPS |
+   | Variable | `THOUGHT_VPS` | Matching host name or IP address |
 
-   Then delete the local private key. Until `DEPLOY_HOST` is set, the workflow
-   skips.
-
-6. Run **Deploy** from the Actions tab and check it on the server:
-
-   ```sh
-   cd /opt/thought && docker compose -f deploy/compose.yaml --env-file deploy/.env ps
-   ```
+5. Run **Deploy** by hand to check the setup. A successful check prints
+   the verified commit ID. An automatic run prints the deployed ID only
+   after both services pass their checks.
 
 ### Reaching the database
 

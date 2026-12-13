@@ -1,51 +1,44 @@
 name: Deploy
 
-# After CI passes on main, copies server/ and deploy/ to the server over SSH and
-# brings Postgres up, migrates it, and (re)starts the API. Does nothing until the repository has the
-# DEPLOY_* variables and secrets: see deploy/README.md.
 on:
   workflow_run:
     workflows: [CI]
     types: [completed]
     branches: [main]
+  # Manual runs check the connection and configuration without deploying.
   workflow_dispatch:
 
-concurrency:
-  group: deploy
-  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: read
 
 jobs:
   deploy:
     if: >-
-      vars.DEPLOY_HOST != '' &&
-      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_sha == github.sha)
     runs-on: ubuntu-latest
-    environment: production
-    env:
-      TARGET: ${{ vars.DEPLOY_USER }}@${{ vars.DEPLOY_HOST }}
-      DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/opt/thought' }}
+    timeout-minutes: 20
+    concurrency:
+      group: thought-${{ github.event_name }}
+      cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-      - name: SSH key and known host
+      - name: Check or deploy the tested main commit
         env:
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          HOST: ${{ vars.THOUGHT_VPS }}
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          TOKEN: ${{ github.token }}
+          REQUEST: ${{ github.event.workflow_run.head_sha || 'check' }}
         run: |
-          install -m 700 -d ~/.ssh
-          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
-          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
-      # .env is excluded, so the server's deploy/.env (its passwords) is never
-      # overwritten or deleted.
-      - name: copy server/ and deploy/
-        run: >-
-          rsync -az --delete -e "ssh -i ~/.ssh/deploy"
-          --exclude node_modules --exclude dist --exclude .env
-          server deploy "$TARGET:$DEPLOY_PATH/"
-      - name: start Postgres, migrate, start the API
-        run: |
-          ssh -i ~/.ssh/deploy "$TARGET" "cd '$DEPLOY_PATH' && \
-            docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --wait db && \
-            docker compose -f deploy/compose.yaml --env-file deploy/.env run --rm --build migrate && \
-            docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --wait api"
+          set -eu
+          umask 077
+          key="$RUNNER_TEMP/deploy"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$RUNNER_TEMP/known_hosts"
+          printf '%s\n' "$TOKEN" | ssh -T -i "$key" -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" \
+            -o ConnectTimeout=15 "deploy@${HOST:?set THOUGHT_VPS}" "$REQUEST"

@@ -15,7 +15,6 @@ Last reviewed: 2026-12-13.
 | `thought install` with no `--agent` always picks Claude | Same root as above, for the CLI | `cmd/thought/main.go` |
 | First release | `install.sh` downloads a release and none exists; the repo is private, so it can't download without auth either. Until then installs are `go install` / `make install`. Publishing needs the team's OK | AGENTS.md → Build, test, release |
 | TLS for the ingest API | The test server takes events over plain HTTP: prompts, file contents and secrets travel in the clear. Fine for test data only. Needs a domain (Caddy + DNS-01, or Cloudflare Tunnel; 80/443 are IceWarp's on the test server) | [deploy/README.md](../deploy/README.md#reaching-the-api) |
-| Automatic deploy | The Deploy workflow has never run: the `production` environment's secrets need a repo admin. Deploys so far were by hand | [deploy/README.md](../deploy/README.md#deploy) |
 
 ## Advice (context for a prompt)
 

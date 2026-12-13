@@ -32,7 +32,7 @@ guarantees, the checks that were run by hand, and what isn't tested yet.
 | Migrations | `server/drizzle/` | `npm run db:migrate` twice | `server` | Postgres, as `thought_admin` |
 | Database smoke | `deploy/smoke.sh` | see [deploy/README.md](../deploy/README.md) | `server` | a migrated Postgres, `psql` |
 | Lint and build (server) | `server/` | `npm run lint && npm run build` | `server` | Node 24 |
-| Image build | `server/Dockerfile` | `docker build server` | `server` | Docker |
+| Deployment | `deploy/apply.sh` | Isolated CI runner | `server` | Docker Compose, rsync |
 | Catalog | this file | `node scripts/test-catalog.mjs` | `test-catalog` | Go, Node 24, `server/` deps |
 
 Running the server suites locally against the compose Postgres:
@@ -365,7 +365,8 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `release-snapshot` | Every release binary builds; the Linux archive's binary runs; `install.sh` and `install.ps1` parse. |
 | Migrations twice | Every migration applies on an empty database, and applying again changes nothing (each deploy re-runs them). |
 | `deploy/smoke.sh` | The fifteen tables exist, the `default` workspace is there, `events.data` is lz4; `thought_writer` appends and a retry is a no-op, but it can't update, delete or create a workspace; pgvector is installed; the writer can update and delete derived tables, and a cosine search returns the nearest vector; the migrations are recorded. |
-| `npm run lint`, `npm run build`, `docker build` | The server lints, compiles, and its image builds. |
+| `npm run lint`, `npm run build` | The server lints and compiles. |
+| `deploy/apply.sh` | An isolated runner builds the API, migrates an empty Postgres database and serves Criteria through Nginx. Both environment files stay intact. Session data requires sign-in. |
 
 ## Checks run by hand
 
@@ -374,6 +375,7 @@ and add it to the PR's test plan.
 
 | Date | What | How | Versions | Result |
 |---|---|---|---|---|
+| 2026-12-13 | Automatic deployment | Ran the release twice on the VPS with separate Compose projects, ports, test credentials and a new database. Changed a response header on the second run. Tried an unrelated command with the restricted Actions SSH key. | Rocky Linux 9.9, Docker 29.10, Compose 5.8, PostgreSQL 18 | All 14 migrations applied. The API and proxy were healthy. Nginx returned the new header. Session requests without a cookie returned 401. Both environment files stayed identical. SSH refused the unrelated command. |
 | 2026-12-13 | Trace chat thread | Checked stacked messages, activity expansion, playback and view changes across both paths at nine widths from 320 to 1360 px. Simulated a live 31-turn session to check scroll position, open activity and late replies. | Chromium 148 and 158, PostgreSQL 18, Node 24 | All 94 unit tests and 24 end-to-end tests passed. Both live routes served the tested build. Protected API endpoints required sign-in. |
 | 2026-12-13 | Feature map, menus and direct links | Used 42 sample features at nine widths from 320 to 1440 px. Checked both themes, reduced motion, keyboard menus, synced highlighting, trace expansion, zoom, drag and fit. Tested reload, Back, Forward, and the tab icon. Verified both mounts using a separate test database and proxy. | Chromium 148 and 158, Node 24, PostgreSQL 18 | 93 unit tests and 24 end-to-end tests passed. Both live addresses returned the tested HTML for Features, Traces, Insights, Attempts, Replays, and Launched. Protected API requests required sign-in. |
 | 2026-12-13 | Insights, GitHub photos and replays | Used sample records on both routes at nine widths from 320 to 1360 px. Tested category filters, source expansion, keyboard navigation in the repository menu, shared playback, seeking, switching runs, no cost data, both themes and reduced motion. Checked both owner photos in the release container and ran the API tests with an isolated database. | Chromium 148 and 158, Node 24, PostgreSQL 18 | All 91 unit tests and 24 end-to-end tests passed. Both live pages matched the tested build. The API required a session for all data and photos on both routes. |
@@ -415,7 +417,6 @@ THOUGHT_HOME="$H/thought" claude -p --settings "$H/settings.json" --thinking-dis
 | Codex's Go code (`internal/agent/codex`: install, inventory, context) has no unit tests, and Codex has never run for real against thought | Codex support rests on its docs and one synthetic test |
 | `internal/agent/hooks` (shared hooks-file editing) has no tests of its own | Covered only through the Claude tests |
 | PR #2's end-to-end suite (`e2e/`: the built binary in a fake HOME, parallel hooks, installers on several OSes) isn't ported | Agreed to port it onto `main` (see AGENTS.md) |
-| The Deploy workflow has never run on GitHub | Needs the `production` environment's secrets; deploys so far were by hand |
 | Codex subagents | `codex exec` doesn't delegate; needs an interactive session that spawns one |
 | How long Codex waits on thought's hooks | Codex runs every hook synchronously; the detached sender keeps them short, but no one has measured it |
 | Ephemeral machines (CI runners, sandboxes) | The sender runs detached after each hook; a machine destroyed right after the last one may lose the unsent tail (see storage-design.md) |
