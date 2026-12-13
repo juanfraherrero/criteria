@@ -78,6 +78,7 @@ export class AnalysisService {
           baseBranch: p.base.ref,
           baseSha: p.base.sha,
           headSha: p.head.sha,
+          mergeCommit: p.merge_commit_sha ?? null, // in jsonb: no migration
           updatedAt: p.updated_at,
           files,
         },

@@ -30,6 +30,7 @@ on `v*` tags, CI on the three OSes.
 
 ```
 cmd/thought/main.go        CLI: install | uninstall | status | hook | version; agent registry init
+cmd/thought/eval.go        `thought eval`: flag wiring only (docs/eval.md)
 cmd/thought/hook.go        `thought hook <agent>`: stdin → event.Record (+ transcript lines) → store;
                            for codex also codex.RecordTurn
 internal/agent/agent.go    Agent interface (SettingsPath, Install, Uninstall, Installed,
@@ -55,14 +56,18 @@ internal/gitref/           repo (owner/name of origin), branch, commit of a dire
                            SessionStart and UserPromptSubmit hooks (server: session_refs)
 internal/advise/           Claude UserPromptSubmit: asks POST /v1/advise (5 s max) what the agent
                            should know, printed as additionalContext (docs/advise-api.md)
+internal/eval/             `thought eval`: seed client, worktrees at the base commit, shadow runner
+                           (injectable executor), hidden tests, upload to /v1/analysis/replays
 internal/settings/         JSON object that keeps key order (never reorder the user's files)
 internal/lock/             cross-process file lock (hooks of one session run in parallel)
 server/                    NestJS service in front of Postgres: owns the schema (Drizzle,
                            server/drizzle/), POST /v1/events (ingest, Zod-validated),
                            POST /v1/analysis/sync (GitHub PRs → features, sessions → attempts),
+                           GET /v1/eval/seed/:sessionId (what `thought eval` replays),
                            GET /health. Has its own AGENTS.md
 docs/ingest-api.md         the ingest API contract thought's client follows
 docs/advise-api.md         the advise API contract (context for a prompt)
+docs/eval.md               `thought eval`: shadow runs with and without advice, env vars, cost
 docs/insight-pipeline.md   the insight pipeline: stages (group, complexity, extract, deliver), their pure cores
 docs/testing.md            test rules for every PR, the catalog of every test, checks run by hand
 docs/backlog.md            everything pending: fixes, checks, decisions

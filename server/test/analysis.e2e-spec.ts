@@ -38,6 +38,7 @@ const pull = (
   merged_at: merged ? '2026-12-13T12:00:00Z' : null,
   closed_at: state === 'closed' ? '2026-12-13T12:00:00Z' : null,
   updated_at: '2026-12-13T12:00:00Z',
+  merge_commit_sha: merged ? 'm'.repeat(40) : null,
   head: { ref: branch, sha: 'h', repo: { full_name: repo } },
   base: { ref: 'main', sha: 'b' },
 });
@@ -286,6 +287,7 @@ describe('Analysis sync (e2e)', () => {
     expect(feature.data).toMatchObject({
       files: [{ path: 'src/table.tsx', additions: 3 }],
       baseBranch: 'main',
+      mergeCommit: 'm'.repeat(40),
     });
   });
 
