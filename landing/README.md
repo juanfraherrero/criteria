@@ -13,6 +13,12 @@ npm start
 
 Open [English](http://127.0.0.1:4188/) or [Spanish](http://127.0.0.1:4188/es.html). Edit copy in `build.mjs`. Run `npm run build` to regenerate the HTML, sitemap and robots.txt. The startup script runs this step too. The payment retry is an illustrative example. The five pairs in `trials.json` describe a separate search experiment. The scores refer only to those ten sessions.
 
+## Animated use cases
+
+Open [English](http://127.0.0.1:4188/#use-cases) or [Spanish](http://127.0.0.1:4188/es.html#use-cases). The three payment examples illustrate how guidance travels across sessions, developers and teams. Each diagram plays once for four seconds when scrolled into view. Use the comparison buttons to inspect either state or the controls on each card to pause and replay it. With reduced motion, the controls switch states immediately.
+
+Edit the copy and SVG diagrams in `use-cases.mjs`. The animations and layout live in `public/use-cases.js` and `public/use-cases.css`.
+
 ## Agent onboarding
 
 Open `/#install` or `/es.html#install`. Choose Claude Code or Codex and copy the prompt into a chat for the target project. The expanded preview contains exactly the text copied. If clipboard access is unavailable, the page selects it for manual copying.

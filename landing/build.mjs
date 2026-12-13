@@ -1,6 +1,7 @@
 import {readFileSync,writeFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {setupPrompt} from './setup.mjs'
+import {useCases} from './use-cases.mjs'
 process.chdir(fileURLToPath(new URL('.',import.meta.url)))
 const trials=JSON.parse(readFileSync('trials.json','utf8'))
 const origin='https://criteria.ar'
@@ -166,6 +167,7 @@ for(const lang of ['en','es']){
 <link rel="icon" href="./assets/criteria.svg">
 <link rel="preload" as="font" type="font/woff2" crossorigin href="./assets/geist.woff2">
 <link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./use-cases.css">
 <script type="module" src="./app.js"></script>
 </head>
 <body id="top">
@@ -192,7 +194,9 @@ for(const lang of ['en','es']){
     </div>
   </section>
   ${setup}
-  <section id="how-it-works" class="wrap split how section">
+  <div id="how-it-works">
+  ${useCases(l,caps,icon,mark)}
+  <section class="wrap split how section">
     <div class="story">
       ${caps(links[0][1])}
       <h2>${l('The next agent starts a step ahead.','El próximo agente arranca con ventaja.')}</h2>
@@ -202,6 +206,7 @@ for(const lang of ['en','es']){
     </div>
     ${workflow}
   </section>
+  </div>
   <section id="results" class="evidence">
     <div class="wrap split section">
       <div class="story">${caps(l('A controlled replay','Prueba controlada'))}<h2>${resultTitle}</h2><p>${methodText}</p>

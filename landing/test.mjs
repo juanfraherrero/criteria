@@ -9,6 +9,7 @@ import {once} from 'node:events'
 import {get as httpGet} from 'node:http'
 import {fileURLToPath} from 'node:url'
 import './build.mjs'
+import {animateCase} from './public/use-cases.js'
 import worker from './worker.mjs'
 process.chdir(fileURLToPath(new URL('.',import.meta.url)))
 
@@ -84,6 +85,41 @@ test('local landing, both languages and the two contact flows',async t=>{
   const pilots=exportList('--pilots')
   assert.equal(pilots.length,2)
   assert.match(pilots[1],/^"qa@example.com","Example","en"/)
+})
+test('three use cases connect agents, developers and the company in four seconds',()=>{
+  for(const [file,comparison] of [['index.html','Without Criteria'],['es.html','Sin Criteria']]){
+    const html=readFileSync(join('public',file),'utf8')
+    const section=html.match(/id="use-cases"([\s\S]*?)<\/section>/)[1]
+    assert.ok(section.includes('data-side="before">'+comparison))
+    const cards=section.split('<article class="case"').slice(1)
+    const count=(card,name)=>card.split('class="case-'+name+'"').length-1
+    assert.deepEqual(cards.map(card=>count(card,'link')),[3,3,2])
+    assert.deepEqual(cards.map(card=>count(card,'branch')),[0,0,6])
+    assert.equal(cards[0].split('<image ').length-1,3)
+    for(const name of ['Juan','Nico','Pedro'])assert.ok(cards[1].includes('>'+name+'</text>'))
+    for(const role of ['Sec','UX','API'])assert.equal(cards[2].split('>'+role+'</text>').length-1,2)
+    for(const card of cards){
+      assert.ok(count(card,'boundary')>0)
+      for(const name of ['layer','before','after'])assert.equal(count(card,name),1)
+    }
+  }
+  // Inspect the Web Animations keyframes without a browser or a wall-clock delay.
+  const tracks=new Map()
+  animateCase({querySelectorAll(selector){
+    return [{animate(frames,options){
+      assert.equal(options.duration,4000)
+      tracks.set(selector,frames)
+      return {pause(){}}
+    }}]
+  }})
+  for(const [selector,from,to] of [
+    ['.case-boundary',1,0],['.case-port',0,1],['.case-received',0,1],
+    ['.case-before',1,0],['.case-after',0,1]
+  ]){
+    const frames=tracks.get(selector)
+    assert.deepEqual([frames[0].offset,frames[0].opacity],[0,from])
+    assert.deepEqual([frames.at(-1).offset,frames.at(-1).opacity],[1,to])
+  }
 })
 test('agent setup matches the selected CLI, project and language',()=>{
   for(const file of ['index.html','es.html']){

@@ -2,12 +2,14 @@ import {initWaitlist} from './waitlist.js'
 import {createField} from './field.js'
 import {initDemo} from './player.js'
 import {initSetup} from './setup.js'
+import {initUseCases} from './use-cases.js'
 const $=s=>document.querySelector(s)
 const all=s=>Array.from(document.querySelectorAll(s))
 const lang=document.documentElement.lang
 const l=(en,es)=>lang==='es'?es:en
 createField($('.art'))
 initSetup($('#install'),l)
+initUseCases($('#use-cases'),l)
 
 const menu=$('#toggle-nav')
 function menuState(open){
@@ -38,7 +40,7 @@ function currentSection(){
 currentSection()
 window.addEventListener('scroll',currentSection,{passive:true})
 document.querySelector('.locale').addEventListener('click',e=>{
-  if(location.hash&&sections.some(s=>s.id===location.hash.slice(1)))e.currentTarget.hash=location.hash
+  if(location.hash==='#use-cases'||(location.hash&&sections.some(s=>s.id===location.hash.slice(1))))e.currentTarget.hash=location.hash
 })
 
 const steps=all('[data-step]')
