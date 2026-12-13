@@ -6,6 +6,7 @@ import { ENV, type Env } from './env/env.js';
 import { EnvModule } from './env/env.module.js';
 import { HealthController } from './health.controller.js';
 import { IngestModule } from './ingest/ingest.module.js';
+import { ViewerModule } from './viewer/viewer.module.js';
 
 // The app connects as thought_writer (DATABASE_URL). Migrations aren't run here:
 // they're a release step (`npm run db:migrate`, the `migrate` service in
@@ -19,6 +20,7 @@ import { IngestModule } from './ingest/ingest.module.js';
       useFactory: (env: Env) => ({ drizzle, connection: env.DATABASE_URL }),
     }),
     IngestModule,
+    ViewerModule,
   ],
   controllers: [HealthController],
   // Every parameter that declares a Zod schema is validated: 400 when it doesn't match.

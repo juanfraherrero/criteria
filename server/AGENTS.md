@@ -34,6 +34,12 @@ it, [../deploy/README.md](../deploy/README.md).
   repository: queries; `ingest.schemas.ts`: the envelope; `sources.ts`: the
   payloads). `src/setup.ts` holds what `main.ts` and the e2e test both apply
   (body limit, shutdown hooks).
+- `src/viewer/` is the trace viewer (`/ui`): one page (`page.ts`, no build,
+  no third-party code, every value through `textContent`, a nonce CSP), its
+  sign-in (scrypt hash of one master password, an HMAC-signed cookie, 5
+  failures per IP per 15 min) and read-only endpoints under `/ui/api`
+  (`UiSessionGuard`). `summarize.ts` turns each source's payload into one
+  line; a new source or type gets a case and a test there.
 - Never log request bodies.
 - The data is sensitive (prompts, file contents, secrets): no telemetry to
   third-party services. The scaffold's `@nestjs/observe` was removed on purpose.

@@ -123,6 +123,33 @@ TLS yet, so open it only on a test server with test data: prompts, file
 contents and secrets would travel in the clear. Rocky/RHEL with firewalld also
 needs `firewall-cmd --permanent --add-port=3000/tcp && firewall-cmd --reload`.
 
+## The trace viewer
+
+`http://<server>:<THOUGHT_API_PORT>/ui`: the sessions thought sent, each one's
+events as a timeline (prompts, answers, reasoning, tool calls, subagents),
+the raw JSON of any event, refreshed every 3 seconds. It signs in with one
+master password and is off until it has one.
+
+Turn it on (on the server, as `deploy`). The password is shown once and never
+stored: only its scrypt hash goes in `.env`.
+
+```sh
+cd /opt/thought
+PASSWORD=$(openssl rand -base64 33 | tr -d '/+=' | cut -c1-32)
+HASH=$(printf %s "$PASSWORD" | docker compose -f deploy/compose.yaml --env-file deploy/.env \
+  run --rm -T --no-deps --entrypoint node api dist/viewer/hash-password.js)
+printf 'THOUGHT_UI_PASSWORD_HASH=%s\nTHOUGHT_UI_SESSION_SECRET=%s\n' "$HASH" "$(openssl rand -hex 32)" >> deploy/.env
+docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --wait api
+echo "$PASSWORD"   # save it now
+```
+
+- A new password: replace both lines in `.env` the same way and restart
+  `api`. A new `THOUGHT_UI_SESSION_SECRET` signs everyone out.
+- Sign-in sets an `HttpOnly`, `SameSite=Strict` cookie for 12 hours. Five
+  wrong passwords from one address lock it out for 15 minutes.
+- Without TLS the password and the cookie travel in the clear, like
+  everything else on the test server.
+
 ## Not done yet
 
 - Backups. Until then, on the server:

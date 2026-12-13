@@ -128,6 +128,13 @@ else. A subagent id in the payload that contradicts the envelope's is an issue.
 All as `thought_writer`, which can't update or delete. Request bodies are
 never logged.
 
+## Reading it back
+
+The trace viewer (`/ui`, deploy/README.md) reads the same tables through
+`/ui/api/sessions`, `/ui/api/sessions/:id/events?after=<seq>` (polled every
+3 s) and `/ui/api/events/:installationId/:seq` (one raw payload), behind a
+master-password sign-in.
+
 ## Not yet
 
 - A token per installation (`installations.write_token_hash`, through

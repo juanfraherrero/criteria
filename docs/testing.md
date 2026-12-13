@@ -112,7 +112,27 @@ test by its function, a Vitest test by its `describe > it` names. The
 | Test | Guarantees |
 |---|---|
 | `loadEnv > reads a valid environment, PORT defaulting to 3000` | A valid environment loads, with `PORT` defaulting to 3000. |
+| `loadEnv, viewer settings > turns the viewer on with both settings, and treats empty values as unset` | `UI_PASSWORD_HASH` + `UI_SESSION_SECRET` turn the viewer on; empty values (as compose passes them) mean off. |
+| `loadEnv, viewer settings > refuses one without the other, a short secret, or a hash it did not make` | The app won't start half-configured, with a short secret, or with a plain password where the hash goes. |
 | `loadEnv > stops on a short token or a non-Postgres URL, saying which` | The app refuses to start with a token under 32 characters or a `DATABASE_URL` that isn't Postgres, naming the variable. |
+
+### Server unit: `server/src/viewer/auth.spec.ts` (the viewer's sign-in)
+
+| Test | Guarantees |
+|---|---|
+| `master password > verifies the right password against its hash and refuses others` | The master password is checked against its scrypt hash; a near miss or a malformed hash is refused; the hash has no `$` (safe in `.env` and compose). |
+| `viewer session > accepts a cookie it signed until it expires` | A session cookie is valid until its 12 hours are up. |
+| `viewer session > refuses a cookie signed with another secret, tampered with, or missing` | A forged, extended or missing cookie doesn't open the viewer. |
+| `LoginLimiter > blocks an address after 5 failures, until the window passes` | Five wrong passwords lock one address out for the window; others aren't affected. |
+
+### Server unit: `server/src/viewer/summarize.spec.ts` (one line per event)
+
+| Test | Guarantees |
+|---|---|
+| `summarize > reads Claude hooks: prompt, tool call, answer, subagent` | Claude hooks read as prompt, tool + input, answer, subagent start. |
+| `summarize > reads Claude transcript lines: text, thinking, tool use and result, and hides meta lines` | Transcript lines read as user/assistant text, reasoning, tool use, tool result; meta lines and non-message lines stay out of the conversation view. |
+| `summarize > reads Codex rollout items and turn records` | Codex messages, tool calls and turn records (prompt, answer) read right. |
+| `summarize > keeps long text to one line of at most 400 characters` | Summaries are one line, capped. |
 
 ### Server unit: `server/src/health.controller.spec.ts`
 
@@ -173,6 +193,18 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `App (e2e) > stores nothing twice when thought retries` | Resending a batch stores nothing: `accepted: 0`, all `duplicates`. |
 | `App (e2e) > refuses a body over 10 MB with 413` | A body over 10 MB: 413. |
 
+### Server e2e: `server/test/viewer.e2e-spec.ts` (the viewer over real Postgres)
+
+| Test | Guarantees |
+|---|---|
+| `Viewer (e2e) > serves the page with a strict, nonce-based CSP` | `/ui` is HTML with `default-src 'none'` and a per-request script nonce that matches the page. |
+| `Viewer (e2e) > keeps the API closed without a session, and refuses a wrong password` | No cookie: 401; wrong password: 401; no password: 400. |
+| `Viewer (e2e) > signs in with the master password: an HttpOnly, SameSite=Strict cookie` | The right password sets the session cookie, `HttpOnly` and `SameSite=Strict`. |
+| `Viewer (e2e) > lists the session with its first prompt` | Sessions list with agent, host, event count and first prompt. |
+| `Viewer (e2e) > returns a session’s events after a seq, summarized, so the page polls only what is new` | Events come summarized and in order; `after=<last seq>` returns only new ones; a bad session ID is 400. |
+| `Viewer (e2e) > returns one event’s raw payload, and 404 for one that does not exist` | Clicking an event loads its raw JSON; a missing one is 404. |
+| `Viewer (e2e) > signs out` | Sign-out clears the cookie. |
+
 <!-- catalog:end -->
 
 ### Checks in CI that aren't test functions
@@ -192,6 +224,7 @@ and add it to the PR's test plan.
 
 | Date | What | How | Versions | Result |
 |---|---|---|---|---|
+| 2026-12-13 | Trace viewer on the test server, over the internet | deployed with the README's steps (password generated on the server, only its hash in `.env`); `curl` from a laptop: the page, the API without a session, a wrong and the right password, the session list, one session's events | server at the viewer PR | page 200 with its CSP; API 401 without a session; wrong password 401; sign-in 204 with the cookie; 3 sessions listed (2 Codex, 1 Claude with a subagent); the Claude session's 101 events, 16 in the conversation view (prompt, tool calls, results, reasoning, the subagent's lane) |
 | 2026-12-13 | Codex sends real sessions to the test server | On a developer's Mac: `thought install --agent codex --server http://189.12.111.83:3000` (Claude untouched, checked by hash); the user trusted the hooks in Codex's `/hooks`; two `codex exec` runs (read a file; read two files and try a subagent); the server's database queried as `thought_reader` | codex-cli 0.174.0-alpha.17 (ChatGPT app), thought at #8 + the turn fix | both runs answered right; every hook "Completed"; the spool emptied itself, no errors; 80 events, seq 1–80, none missing or repeated, 2 sessions, `codex.hook` + `codex.rollout` + `codex.turn` (prompt and answer); rollout lines with a turn 9/25 before the fix, 34/35 after (the one left is `session_meta`, before any turn). Codex didn't spawn a subagent: `codex exec` has delegation off |
 | 2026-12-13 | Reinstalling thought for Codex | `thought install --agent codex --server …` run twice, the second without a token | thought at #8 | first try failed without a token (fixed in #9); after the fix: `hooks.json` identical (11 events, 11 handlers), `config.json` unchanged, `~/.claude/settings.json` untouched |
 | 2026-12-13 | thought sends a real session to the test server | `thought install --server http://189.12.111.83:3000` (token from `THOUGHT_TOKEN`) in a temp HOME; `claude -p` with one subagent through those hooks; then the server's database queried as `thought_reader` | Claude Code 2.1.326, thought at the client PR, server at #6 | the spool emptied itself (background `thought flush`), no errors; 101 events on the server, seq 1–101, none missing or repeated; one session, the subagent's 4 hooks and 28 transcript lines; `turn_id` on every line after the first prompt |

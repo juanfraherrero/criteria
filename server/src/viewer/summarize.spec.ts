@@ -1,0 +1,116 @@
+import { summarize } from './summarize.js';
+
+describe('summarize', () => {
+  it('reads Claude hooks: prompt, tool call, answer, subagent', () => {
+    expect(
+      summarize('claude.hook', 'UserPromptSubmit', { prompt: 'hola' }),
+    ).toMatchObject({ role: 'user', text: 'hola' });
+    expect(
+      summarize('claude.hook', 'PreToolUse', {
+        tool_name: 'Bash',
+        tool_input: { command: 'ls -la' },
+      }),
+    ).toMatchObject({
+      role: 'tool',
+      text: 'Bash · ls -la',
+    });
+    expect(
+      summarize('claude.hook', 'Stop', { last_assistant_message: 'listo' }),
+    ).toMatchObject({ role: 'assistant', text: 'listo' });
+    expect(
+      summarize('claude.hook', 'SubagentStart', {
+        agent_type: 'general-purpose',
+      }),
+    ).toMatchObject({
+      role: 'subagent',
+      conversation: true,
+    });
+  });
+
+  it('reads Claude transcript lines: text, thinking, tool use and result, and hides meta lines', () => {
+    const line = (type: string, content: unknown, extra = {}) => ({
+      type,
+      message: { content },
+      ...extra,
+    });
+    expect(
+      summarize('claude.transcript', 'user', line('user', 'sumá esto')),
+    ).toMatchObject({ role: 'user', conversation: true });
+    expect(
+      summarize(
+        'claude.transcript',
+        'assistant',
+        line('assistant', [{ type: 'thinking', thinking: 'pienso' }]),
+      ),
+    ).toMatchObject({
+      role: 'reasoning',
+    });
+    expect(
+      summarize(
+        'claude.transcript',
+        'assistant',
+        line('assistant', [
+          { type: 'tool_use', name: 'Read', input: { file_path: '/a.txt' } },
+        ]),
+      ),
+    ).toMatchObject({ role: 'tool', text: 'Read · /a.txt' });
+    expect(
+      summarize(
+        'claude.transcript',
+        'user',
+        line('user', [{ type: 'tool_result', content: 'alpha: 3' }]),
+      ),
+    ).toMatchObject({ role: 'result', text: 'alpha: 3' });
+    expect(
+      summarize(
+        'claude.transcript',
+        'user',
+        line('user', 'x', { isMeta: true }),
+      ),
+    ).toMatchObject({ conversation: false });
+    expect(summarize('claude.transcript', 'attachment', {})).toMatchObject({
+      role: 'system',
+      conversation: false,
+    });
+  });
+
+  it('reads Codex rollout items and turn records', () => {
+    const item = (payload: object) => ({ type: 'response_item', payload });
+    expect(
+      summarize(
+        'codex.rollout',
+        'response_item',
+        item({
+          type: 'message',
+          role: 'assistant',
+          content: [{ type: 'output_text', text: '10' }],
+        }),
+      ),
+    ).toMatchObject({ role: 'assistant', text: '10', conversation: true });
+    expect(
+      summarize(
+        'codex.rollout',
+        'response_item',
+        item({
+          type: 'custom_tool_call',
+          name: 'exec',
+          input: 'cat numbers.txt',
+        }),
+      ),
+    ).toMatchObject({ role: 'tool', text: 'exec · cat numbers.txt' });
+    expect(
+      summarize('codex.turn', 'prompt-submitted', { hook: { prompt: 'sumá' } }),
+    ).toMatchObject({ role: 'user', text: 'sumá' });
+    expect(
+      summarize('codex.turn', 'prompt-answer', { answer: '10' }),
+    ).toMatchObject({ role: 'assistant', text: '10' });
+  });
+
+  it('keeps long text to one line of at most 400 characters', () => {
+    const s = summarize('claude.hook', 'UserPromptSubmit', {
+      prompt: 'a\n'.repeat(1000),
+    });
+    expect(s.text.length).toBeLessThanOrEqual(401);
+    expect(s.text).not.toContain('\n');
+  });
+});

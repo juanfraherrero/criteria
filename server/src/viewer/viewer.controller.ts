@@ -1,0 +1,132 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpException,
+  HttpStatus,
+  Inject,
+  NotFoundException,
+  Param,
+  Post,
+  Query,
+  Req,
+  Res,
+  UnauthorizedException,
+  UseGuards,
+} from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
+import type { Request, Response } from 'express';
+import { ENV, type Env } from '../env/env.js';
+import {
+  LoginLimiter,
+  SESSION_COOKIE,
+  SESSION_TTL_MS,
+  issueSession,
+  verifyPassword,
+} from './auth.js';
+import { page } from './page.js';
+import { UiSessionGuard } from './ui-session.guard.js';
+import {
+  type EventsQuery,
+  eventsQuerySchema,
+  type Login,
+  loginSchema,
+  seqParam,
+  type SessionsQuery,
+  sessionsQuerySchema,
+  uuidParam,
+} from './viewer.schemas.js';
+import { ViewerService } from './viewer.service.js';
+
+const limiter = new LoginLimiter();
+
+// The page and its sign-in. Off (404) unless UI_PASSWORD_HASH and
+// UI_SESSION_SECRET are set.
+@Controller('ui')
+export class ViewerController {
+  constructor(@Inject(ENV) private readonly env: Env) {}
+
+  private enabled(): { hash: string; secret: string } {
+    const { UI_PASSWORD_HASH: hash, UI_SESSION_SECRET: secret } = this.env;
+    if (!hash || !secret) throw new NotFoundException();
+    return { hash, secret };
+  }
+
+  @Get()
+  index(@Res() res: Response): void {
+    this.enabled();
+    const nonce = randomBytes(16).toString('base64');
+    res
+      .set({
+        'Content-Type': 'text/html; charset=utf-8',
+        'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`,
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'no-referrer',
+        'Cache-Control': 'no-store',
+      })
+      .send(page(nonce));
+  }
+
+  @Post('login')
+  @HttpCode(204)
+  async login(
+    @Body({ schema: loginSchema }) body: Login,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const { hash, secret } = this.enabled();
+    const ip = req.ip ?? 'unknown';
+    if (limiter.blocked(ip)) {
+      throw new HttpException(
+        'Too many failed sign-ins: wait 15 minutes',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    if (!(await verifyPassword(body.password, hash))) {
+      limiter.fail(ip);
+      throw new UnauthorizedException('Wrong password');
+    }
+    limiter.reset(ip);
+    res.cookie(SESSION_COOKIE, issueSession(secret), {
+      httpOnly: true,
+      sameSite: 'strict',
+      path: '/ui',
+      maxAge: SESSION_TTL_MS,
+    });
+  }
+
+  @Post('logout')
+  @HttpCode(204)
+  logout(@Res({ passthrough: true }) res: Response): void {
+    res.clearCookie(SESSION_COOKIE, { path: '/ui' });
+  }
+}
+
+// What the page reads, behind the session cookie.
+@Controller('ui/api')
+@UseGuards(UiSessionGuard)
+export class ViewerApiController {
+  constructor(private readonly viewer: ViewerService) {}
+
+  @Get('sessions')
+  sessions(@Query({ schema: sessionsQuerySchema }) q: SessionsQuery) {
+    return this.viewer.sessions(q.limit);
+  }
+
+  @Get('sessions/:id/events')
+  events(
+    @Param('id', { schema: uuidParam }) id: string,
+    @Query({ schema: eventsQuerySchema }) q: EventsQuery,
+  ) {
+    return this.viewer.events(id, q.after, q.limit);
+  }
+
+  @Get('events/:installationId/:seq')
+  event(
+    @Param('installationId', { schema: uuidParam }) installationId: string,
+    @Param('seq', { schema: seqParam }) seq: number,
+  ) {
+    return this.viewer.event(installationId, seq);
+  }
+}

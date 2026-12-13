@@ -1,0 +1,56 @@
+import {
+  LoginLimiter,
+  SESSION_TTL_MS,
+  hashPassword,
+  isPasswordHash,
+  issueSession,
+  sessionIsValid,
+  verifyPassword,
+} from './auth.js';
+
+const secret = 's'.repeat(32);
+
+describe('master password', () => {
+  it('verifies the right password against its hash and refuses others', async () => {
+    const hash = await hashPassword('correct horse battery staple');
+    expect(isPasswordHash(hash)).toBe(true);
+    expect(hash).not.toContain('$'); // survives .env files and compose interpolation
+    await expect(
+      verifyPassword('correct horse battery staple', hash),
+    ).resolves.toBe(true);
+    await expect(
+      verifyPassword('correct horse battery stapler', hash),
+    ).resolves.toBe(false);
+    await expect(verifyPassword('x', 'not-a-hash')).resolves.toBe(false);
+  });
+});
+
+describe('viewer session', () => {
+  it('accepts a cookie it signed until it expires', () => {
+    const now = 1_000_000;
+    const token = issueSession(secret, now);
+    expect(sessionIsValid(secret, token, now + 1)).toBe(true);
+    expect(sessionIsValid(secret, token, now + SESSION_TTL_MS + 1)).toBe(false);
+  });
+
+  it('refuses a cookie signed with another secret, tampered with, or missing', () => {
+    const token = issueSession(secret);
+    expect(sessionIsValid('o'.repeat(32), token)).toBe(false);
+    const [, mac] = token.split('.');
+    expect(
+      sessionIsValid(secret, `${Date.now() + 10 * SESSION_TTL_MS}.${mac}`),
+    ).toBe(false);
+    expect(sessionIsValid(secret, undefined)).toBe(false);
+    expect(sessionIsValid(secret, 'garbage')).toBe(false);
+  });
+});
+
+describe('LoginLimiter', () => {
+  it('blocks an address after 5 failures, until the window passes', () => {
+    const l = new LoginLimiter(5, 1000);
+    for (let i = 0; i < 5; i++) l.fail('a', 0);
+    expect(l.blocked('a', 10)).toBe(true);
+    expect(l.blocked('b', 10)).toBe(false);
+    expect(l.blocked('a', 1001)).toBe(false);
+  });
+});

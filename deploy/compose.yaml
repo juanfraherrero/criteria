@@ -36,6 +36,9 @@ services:
     environment:
       DATABASE_URL: postgres://thought_writer:${THOUGHT_WRITER_PASSWORD}@db:5432/thought
       INGEST_TOKEN: ${THOUGHT_INGEST_TOKEN:?set it in deploy/.env}
+      # The trace viewer at /ui: off unless both are set (deploy/README.md).
+      UI_PASSWORD_HASH: ${THOUGHT_UI_PASSWORD_HASH:-}
+      UI_SESSION_SECRET: ${THOUGHT_UI_SESSION_SECRET:-}
       PORT: "3000"
     ports:
       - "${THOUGHT_API_BIND:-127.0.0.1}:${THOUGHT_API_PORT:-3000}:3000"

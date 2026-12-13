@@ -1,0 +1,173 @@
+import { INestApplication } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { Test } from '@nestjs/testing';
+import { randomUUID } from 'node:crypto';
+import request from 'supertest';
+import { App } from 'supertest/types.js';
+import { AppModule } from './../src/app.module.js';
+import { configureApp } from './../src/setup.js';
+import { hashPassword } from './../src/viewer/auth.js';
+
+// The viewer over a real database: sign-in, the session list, polling a
+// session's events, and one event's raw payload. Needs DATABASE_URL (as
+// thought_writer) and INGEST_TOKEN, like app.e2e-spec.ts.
+const password = 'e2e master password, long enough';
+
+describe('Viewer (e2e)', () => {
+  let app: INestApplication<App>;
+  let cookie: string;
+  const installation = {
+    id: randomUUID(),
+    host: 'viewer-e2e',
+    osUser: 'ci',
+    thoughtVersion: 'test',
+  };
+  const session = `viewer-${randomUUID()}`;
+  const readAt = new Date().toISOString();
+
+  beforeAll(async () => {
+    process.env.UI_PASSWORD_HASH = await hashPassword(password);
+    process.env.UI_SESSION_SECRET = 'v'.repeat(48);
+    const module = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+    app = configureApp(
+      module.createNestApplication<NestExpressApplication>(),
+    ) as INestApplication<App>;
+    await app.init();
+    await request(app.getHttpServer())
+      .post('/v1/events')
+      .set('Authorization', `Bearer ${process.env.INGEST_TOKEN}`)
+      .send({
+        installation,
+        events: [
+          {
+            seq: 1,
+            agent: 'claude',
+            kind: 'hook',
+            sessionId: session,
+            readAt,
+            payload: {
+              session_id: session,
+              hook_event_name: 'UserPromptSubmit',
+              prompt: 'sum <b>these</b>',
+              prompt_id: 'p1',
+            },
+          },
+          {
+            seq: 2,
+            agent: 'claude',
+            kind: 'transcript',
+            sessionId: session,
+            turnId: 'p1',
+            readAt,
+            payload: {
+              type: 'assistant',
+              message: { content: [{ type: 'text', text: 'the total is 21' }] },
+            },
+          },
+        ],
+      })
+      .expect(200);
+  });
+
+  afterAll(async () => {
+    delete process.env.UI_PASSWORD_HASH;
+    delete process.env.UI_SESSION_SECRET;
+    await app.close();
+  });
+
+  const server = () => request(app.getHttpServer());
+
+  it('serves the page with a strict, nonce-based CSP', async () => {
+    const res = await server().get('/ui').expect(200);
+    expect(res.headers['content-type']).toContain('text/html');
+    const csp = res.headers['content-security-policy'];
+    expect(csp).toMatch(/script-src 'nonce-[^']+'/);
+    expect(csp).toContain("default-src 'none'");
+    expect(res.text).toContain(csp.match(/nonce-([^']+)/)[1]);
+  });
+
+  it('keeps the API closed without a session, and refuses a wrong password', async () => {
+    await server().get('/ui/api/sessions').expect(401);
+    await server().post('/ui/login').send({ password: 'wrong' }).expect(401);
+    await server().post('/ui/login').send({}).expect(400);
+  });
+
+  it('signs in with the master password: an HttpOnly, SameSite=Strict cookie', async () => {
+    const res = await server().post('/ui/login').send({ password }).expect(204);
+    const set = String(res.headers['set-cookie']);
+    expect(set).toMatch(/thought_ui=[^;]+/);
+    expect(set).toContain('HttpOnly');
+    expect(set).toContain('SameSite=Strict');
+    cookie = set.split(';')[0];
+  });
+
+  it('lists the session with its first prompt', async () => {
+    const res = await server()
+      .get('/ui/api/sessions?limit=200')
+      .set('Cookie', cookie)
+      .expect(200);
+    const s = res.body.find(
+      (x: { externalId: string }) => x.externalId === session,
+    );
+    expect(s).toMatchObject({
+      agent: 'claude',
+      host: 'viewer-e2e',
+      events: 2,
+      firstPrompt: 'sum <b>these</b>',
+    });
+  });
+
+  it('returns a session’s events after a seq, summarized, so the page polls only what is new', async () => {
+    const list = await server()
+      .get('/ui/api/sessions?limit=200')
+      .set('Cookie', cookie);
+    const id = list.body.find(
+      (x: { externalId: string }) => x.externalId === session,
+    ).id;
+    const all = await server()
+      .get(`/ui/api/sessions/${id}/events?after=0`)
+      .set('Cookie', cookie)
+      .expect(200);
+    expect(
+      all.body.map((e: { seq: number; role: string; text: string }) => [
+        e.seq,
+        e.role,
+        e.text,
+      ]),
+    ).toEqual([
+      [1, 'user', 'sum <b>these</b>'],
+      [2, 'assistant', 'the total is 21'],
+    ]);
+    const none = await server()
+      .get(`/ui/api/sessions/${id}/events?after=2`)
+      .set('Cookie', cookie)
+      .expect(200);
+    expect(none.body).toEqual([]);
+    await server()
+      .get('/ui/api/sessions/not-a-uuid/events')
+      .set('Cookie', cookie)
+      .expect(400);
+  });
+
+  it('returns one event’s raw payload, and 404 for one that does not exist', async () => {
+    const res = await server()
+      .get(`/ui/api/events/${installation.id}/2`)
+      .set('Cookie', cookie)
+      .expect(200);
+    expect(res.body).toMatchObject({ type: 'assistant' });
+    await server()
+      .get(`/ui/api/events/${installation.id}/999`)
+      .set('Cookie', cookie)
+      .expect(404);
+  });
+
+  it('signs out', async () => {
+    const res = await server()
+      .post('/ui/logout')
+      .set('Cookie', cookie)
+      .expect(204);
+    expect(String(res.headers['set-cookie'])).toMatch(/thought_ui=;/);
+  });
+});
