@@ -71,6 +71,8 @@ export class ViewerController {
     'insights',
     'insights/attempts',
     'insights/replays',
+    'insights/groups',
+    'insights/impact',
     'board',
     'compare',
     'compare/:left/:right',
@@ -183,6 +185,16 @@ export class ViewerApiController {
   @Get('insights')
   insights(@Query({ schema: repoQuerySchema }) q: RepoQuery) {
     return this.viewer.insights(q.repo);
+  }
+
+  @Get('groups')
+  groups(@Query({ schema: repoQuerySchema }) q: RepoQuery) {
+    return this.viewer.groups(q.repo);
+  }
+
+  @Get('impact')
+  impact(@Query({ schema: repoQuerySchema }) q: RepoQuery) {
+    return this.viewer.impact(q.repo);
   }
 
   @Get('replays')

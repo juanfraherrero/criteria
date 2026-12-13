@@ -1,11 +1,20 @@
 import { INestApplication } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
+import { getDrizzleToken } from '@nestjs/drizzle';
 import { randomUUID } from 'node:crypto';
+import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
 import { configureApp } from './../src/setup.js';
+import {
+  categoryModels,
+  EMBEDDING_DIMENSIONS,
+  groups,
+  insights,
+} from './../src/db/schema.js';
+import { DEFAULT_WORKSPACE } from './../src/ingest/ingest.repository.js';
 import { hashPassword } from './../src/viewer/auth.js';
 
 // The viewer over a real database: sign-in, the session list, polling a
@@ -99,6 +108,8 @@ describe('Viewer (e2e)', () => {
       'features/a/contributors/traces',
       'insights/attempts',
       'insights/replays',
+      'insights/groups',
+      'insights/impact',
       'traces/' + randomUUID() + '/turns',
       'traces',
       'compare/a/b',
@@ -273,6 +284,199 @@ describe('Viewer (e2e)', () => {
       .get('/ui/api/features?repo=nope')
       .set('Cookie', cookie)
       .expect(400);
+  });
+
+  it('serves the repo’s groups tree with its insights, and the impact of its replays', async () => {
+    const repo = `acme/groups-${randomUUID().slice(0, 8)}`;
+    const db: NodePgDatabase = app.get(getDrizzleToken());
+    const id = (n: string) => `${repo}#${n}`;
+    const centroid = Array<number>(EMBEDDING_DIMENSIONS).fill(0);
+    const node = (
+      n: string,
+      over: Partial<typeof groups.$inferInsert> = {},
+    ) => ({
+      id: id(n),
+      repo,
+      category: 'ux',
+      depth: 0,
+      centroid,
+      members: 8,
+      version: 1,
+      ...over,
+    });
+    await db.insert(groups).values(node('root', { name: 'UI work' }));
+    await db.insert(groups).values([
+      node('forms', {
+        parentId: id('root'),
+        depth: 1,
+        members: 5,
+        name: 'Forms',
+        noFit: ['a1', 'a2'],
+      }),
+      node('icons', { parentId: id('root'), depth: 1, members: 3 }),
+    ]);
+    await db.insert(categoryModels).values({
+      repo,
+      model: {},
+      labels: ['ux'],
+      unsureRate: 0.4,
+    });
+    const insight = (over: Partial<typeof insights.$inferInsert>) => ({
+      workspaceId: DEFAULT_WORKSPACE,
+      repo,
+      category: 'ux',
+      kind: 'repo',
+      text: 'Run make check',
+      appliesWhen: '',
+      evidence: [],
+      savings: '',
+      model: 'test',
+      promptVersion: 'test',
+      nodeId: id('forms'),
+      ...over,
+    });
+    await db.insert(insights).values([
+      insight({ source: 'friction', deliverKind: 'fact', evidenceCount: 3 }),
+      insight({
+        source: 'pattern',
+        deliverKind: 'playbook',
+        text: 'Add a form field',
+        steps: ['read the form', 'edit it', 'run the check'],
+        savingUsd: 0.25,
+      }),
+      insight({ nodeId: null, text: 'legacy, no node' }),
+      insight({ active: false, text: 'replaced' }),
+    ]);
+
+    await server().get(`/ui/api/groups?repo=${repo}`).expect(401);
+    await server().get(`/ui/api/impact?repo=${repo}`).expect(401);
+    await server()
+      .get('/ui/api/groups?repo=nope')
+      .set('Cookie', cookie)
+      .expect(400);
+    await server()
+      .get('/ui/api/impact?repo=nope')
+      .set('Cookie', cookie)
+      .expect(400);
+
+    const res = await server()
+      .get(`/ui/api/groups?repo=${repo}`)
+      .set('Cookie', cookie)
+      .expect(200);
+    expect(res.body).toHaveLength(1);
+    expect(res.body[0]).toMatchObject({
+      category: 'ux',
+      unsureRate: 0.4,
+      newCategoryAlarm: true,
+      root: {
+        id: id('root'),
+        name: 'UI work',
+        depth: 0,
+        members: 8,
+        insights: [],
+      },
+    });
+    const [forms, icons] = res.body[0].root.children;
+    expect(icons).toMatchObject({
+      name: 'ux',
+      members: 3,
+      noFit: [],
+      children: [],
+    });
+    expect(forms).toMatchObject({
+      name: 'Forms',
+      depth: 1,
+      noFit: ['a1', 'a2'],
+    });
+    expect(forms.insights).toEqual([
+      {
+        id: expect.any(String),
+        kind: 'fact',
+        source: 'friction',
+        text: 'Run make check',
+        steps: [],
+        evidenceCount: 3,
+        savingUsd: null,
+      },
+      expect.objectContaining({
+        kind: 'playbook',
+        steps: ['read the form', 'edit it', 'run the check'],
+        savingUsd: 0.25,
+      }),
+    ]);
+    await server()
+      .get(`/ui/api/groups?repo=acme/none-${randomUUID().slice(0, 8)}`)
+      .set('Cookie', cookie)
+      .expect(200, []);
+
+    const run = (side: 'with' | 'without', n: number, over = {}) => ({
+      task: '9',
+      side,
+      run: n,
+      prompt: 'Add a field',
+      sessionId: null,
+      costUsd: 1,
+      turns: 4,
+      durationS: 20,
+      checkPassed: true,
+      patchLines: 10,
+      ...over,
+    });
+    await server()
+      .post('/v1/analysis/replays')
+      .set('Authorization', `Bearer ${process.env.INGEST_TOKEN}`)
+      .send({
+        repo,
+        experiment: 'e2e',
+        model: 'claude-sonnet-5-5',
+        runs: [
+          run('without', 1, { costUsd: 2 }),
+          run('without', 2, { costUsd: 2, checkPassed: false }),
+          run('with', 1, {
+            evaluation: {
+              hiddenPassed: 2,
+              hiddenTotal: 2,
+              testsRun: true,
+              judge: 'win',
+            },
+          }),
+          run('with', 2, {
+            costUsd: 3,
+            evaluation: {
+              hiddenPassed: 1,
+              hiddenTotal: 2,
+              testsRun: false,
+              judge: 'loss',
+            },
+          }),
+        ],
+      })
+      .expect(200);
+    const impact = await server()
+      .get(`/ui/api/impact?repo=${repo}`)
+      .set('Cookie', cookie)
+      .expect(200);
+    expect(impact.body.without).toMatchObject({
+      runs: 2,
+      successes: 1,
+      totalCostUsd: 4,
+      costPerSuccessUsd: 4,
+      medianCostUsd: 2,
+    });
+    expect(impact.body.with).toMatchObject({
+      runs: 2,
+      successes: 1,
+      costPerSuccessUsd: 4,
+      hiddenPassRate: 0.75,
+      testsRunRate: 0.5,
+      judge: { win: 1, loss: 1, tie: 0 },
+    });
+    expect(impact.body.experiments).toHaveLength(1);
+    expect(impact.body.experiments[0].tasks[0]).toMatchObject({
+      task: '9',
+      prompt: 'Add a field',
+      with: { runs: 2 },
+    });
   });
 
   it('lists the session with its first prompt', async () => {
