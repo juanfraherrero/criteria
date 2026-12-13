@@ -13,13 +13,16 @@ import {
 } from './extract/extract.repository.js';
 import { ExtractService } from './extract/extract.service.js';
 import { PipelineController } from './pipeline.controller.js';
+import { PipelineService } from './pipeline.service.js';
 
 // The insight pipeline's stages that run on the server
 // (docs/insight-pipeline.md). Stages B (grouping) and C (extract) are wired.
 @Module({
   imports: [EnvModule, AnalysisModule],
   controllers: [PipelineController],
+  exports: [PipelineService],
   providers: [
+    PipelineService,
     GroupingService,
     ExtractService,
     ExtractRepository,

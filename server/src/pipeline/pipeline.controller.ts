@@ -9,16 +9,15 @@ import { ExtractService } from './extract/extract.service.js';
 import {
   type GroupingRequest,
   groupingRequestSchema,
-  type GroupingResult,
 } from './grouping/grouping.schemas.js';
-import { GroupingService } from './grouping/grouping.service.js';
+import { type PipelineResult, PipelineService } from './pipeline.service.js';
 
 // Pipeline jobs, run on demand. Same token as ingest for the POC.
 @Controller('v1/analysis')
 @UseGuards(IngestTokenGuard)
 export class PipelineController {
   constructor(
-    private readonly grouping: GroupingService,
+    private readonly pipeline: PipelineService,
     private readonly extract: ExtractService,
   ) {}
 
@@ -26,18 +25,10 @@ export class PipelineController {
   // then extracts the insights of every node.
   @Post('pipeline')
   @HttpCode(200)
-  async run(
+  run(
     @Body({ schema: groupingRequestSchema }) req: GroupingRequest,
-  ): Promise<GroupingResult & { extract: ExtractResult }> {
-    const grouped = await this.grouping.run(req);
-    return {
-      ...grouped,
-      extract: await this.extract.run({
-        repo: req.repo,
-        minCount: req.minCount,
-        force: req.force,
-      }),
-    };
+  ): Promise<PipelineResult> {
+    return this.pipeline.run(req);
   }
 
   // Extraction alone, over the tree already stored.

@@ -206,6 +206,22 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `Group trees > nests nodes under their parents, biggest first, with their insights and no-fit attempts` | One root per category, children ordered by member count, each node holds its own insights and only string no-fit ids; a node with no name shows its category. |
 | `Group trees > raises the new-category alarm only above 30% unsure` | An unsure rate of 0.3 is quiet, above it raises the alarm; no groups give no trees. |
 | `Group trees > reads playbook steps from strings or action and target, and drops anything else` | Steps stored as strings, `{text}` or `{action, target}` become text lines; other values are dropped. |
+| `Engine trees > puts attempts on leaves only and the category legacy insights on its tree` | Only leaves carry attempts (with their sessions, cost and outcome); each category tree carries its node-less insights as legacy. |
+
+### Server unit: `server/src/viewer/engine.runs.spec.ts` (the Engine's actions)
+
+| Test | Guarantees |
+|---|---|
+| `SingleFlight > refuses a second run of the same action and repo while one runs, with the running state` | A second call while one runs is a 409 carrying the running action, repo and start time, and the job does not start. |
+| `SingleFlight > lets another repo or another action run meanwhile, and the same one again after it ends` | The guard is per repo and action, and frees the slot when the run ends. |
+| `SingleFlight > frees the slot when the job fails` | A failed run does not block the next one. |
+| `EngineRuns > calls the existing services with the repo and the pipeline thresholds, one run at a time` | Sync, insights and pipeline call the existing services in process with the request defaults; the pipeline gets the thresholds. |
+
+### Server unit: `server/src/pipeline/pipeline.service.spec.ts`
+
+| Test | Guarantees |
+|---|---|
+| `PipelineService > groups first, then extracts with the same repo and minCount, and returns both` | Grouping runs before extraction, extraction gets the repo, minCount and force, and the result carries both. |
 
 ### Server unit: `server/src/viewer/impact.spec.ts` (cost per success)
 
@@ -640,6 +656,17 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `Pipeline grouping (e2e) > skips unchanged nodes on a second run, and extracts alone what changed` | A second run skips all 4 nodes (the hash survives the tree rebuild); after one analysis changes, POST /v1/analysis/pipeline/extract redoes only its leaf and root, reports usage per model and replaces rather than accumulates. |
 | `Pipeline grouping (e2e) > validates the extract request` | POST /v1/analysis/pipeline/extract needs the token and a strict `{repo}` body. |
 
+### Server e2e: `server/test/engine.e2e-spec.ts` (the Engine view over real Postgres, fake LLM, embedder and GitHub)
+
+| Test | Guarantees |
+|---|---|
+| `Engine (e2e) > serves the page at /ui/engine with the nonce CSP` | The engine path serves the page with the nonce CSP and the Engine navigation entry. |
+| `Engine (e2e) > keeps the API and the actions closed without a session, and validates the repo` | The data and the three actions are 401 without a session; a bad repo, a missing repo or an unknown field is 400. |
+| `Engine (e2e) > answers an empty list for a repo with no groups` | A repo without groups gets an empty list. |
+| `Engine (e2e) > runs sync in process and returns the service result` | The sync action returns the analysis sync's own JSON. |
+| `Engine (e2e) > runs grouping then extraction, one run at a time, and then shows the tree` | The pipeline action groups then extracts and returns both; a second call while it runs is 409 with the running state, another action is not blocked. |
+| `Engine (e2e) > returns the tree with attempts on leaves and the category legacy insights` | The data endpoint returns categories with the root node, leaf attempts (intent, outcome, cost, sessions) and the legacy insights. |
+
 ### Server e2e: `server/test/advise.e2e-spec.ts` (the first-prompt path over real Postgres)
 
 | Test | Guarantees |
@@ -711,6 +738,27 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `Impact view > shows the cost change with Thought, lower or higher, and a dash without a baseline` | The change is relative to the run without Thought, with no value when there is no baseline. |
 | `Impact view > formats money, rates and judge counts` | Money, percentages and judge counts read as the view shows them. |
 | `Impact view > offers the side-by-side player only when both sides have a session` | A task row links to the player only when both sides recorded a session. |
+| `Engine expand and collapse > shows the children of an expanded group only, one level at a time` | Expanding a group shows its children; the deepest level on screen follows the expanded ones. |
+| `Engine expand and collapse > collapsing folds everything below, so opening again shows one level` | Collapsing removes the group and its descendants from the open set, without changing the old set. |
+| `Engine expand and collapse > counts the levels below a node and what can expand` | A leaf has no levels below; a group with children or a leaf with traces can expand. |
+| `Engine expand and collapse > finds a node in any tree, else falls back to the first root` | The selected node comes from the URL, else the first category's root. |
+| `Engine level breadcrumb > goes category → level 1 → level 2 down to the selected node` | The breadcrumb names each step from the category to the selected node as Category, Level 1, Level 2. |
+| `Engine level breadcrumb > falls back to the category for an unknown node` | An unknown node id shows the category alone. |
+| `Engine changes after a run > marks new nodes and nodes whose members, no-fit or insights changed` | The refresh diff finds new groups and groups whose member count, no-fit bucket or insights moved. |
+| `Engine changes after a run > marks nothing on the first load or when nothing moved` | No earlier tree, or an equal one, highlights nothing. |
+| `Engine changes after a run > shows a change under a collapsed group on the group that is on screen` | A change inside a collapsed group is highlighted on the nearest group that is visible. |
+| `Engine actions > lowers the pipeline thresholds under 50 attempts and keeps the defaults above` | Under 50 attempts the view sends minSplit 3, minLeaf 2 and minCount 3; otherwise it sends none. |
+| `Engine actions > summarises each action with counts and merges the LLM usage per model` | Sync, Insights and Pipeline results become labelled counts, and usage is summed per model across grouping and extraction. |
+| `Engine actions > reads durations and error responses as one line` | Durations read in s and min; a 409 names the running action and start time; validation messages join into one line. |
+| `Engine drag maths > follows the pointer from where the group already was` | The drag offset is the previous offset plus the pointer's movement, after a 5 px threshold. |
+| `Engine drag maths > keeps a group inside the canvas` | A dragged group is clamped to the canvas, and a group wider than the canvas stays in place. |
+| `Engine drag maths > makes neighbours give way, more the closer they are, and not at all when far` | Neighbours move away from the dragged group in proportion to how close it is, up to a cap, and not beyond the reach. |
+| `Engine drag maths > measures the release velocity over the last moments only` | Release velocity uses the last 80 ms of pointer samples. |
+| `Engine drag maths > settles a spring to zero with a small overshoot` | The settle spring ends within about a second and overshoots only a few pixels. |
+| `Engine reduced motion > jumps to the end without a single frame when motion is reduced` | With reduced motion the settle applies its end value at once and requests no frame. |
+| `Engine reduced motion > runs frames only until settled, then stops by itself` | The spring schedules frames only while moving; nothing runs when idle. |
+| `Engine reduced motion > does nothing when there is nothing to settle` | A zero displacement with no velocity requests no frame. |
+| `Engine reduced motion > staggers children one after another and finishes them all together` | Children come out in order, and a finished (reduced) animation shows them all. |
 <!-- catalog:end -->
 | `Groups view > lists the nodes depth first and hides what a collapsed node holds` | The tree shows nodes in depth-first order; collapsing a node hides its descendants and flags it as collapsed. |
 | `Groups view > selects the node in the URL, else the first category’s root` | A `node` query selects that node in any category; an unknown or missing one falls back to the first root; no trees select nothing. |

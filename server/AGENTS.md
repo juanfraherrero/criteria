@@ -64,6 +64,7 @@ it, [../deploy/README.md](../deploy/README.md).
   comparisons, insights, attempts) and `/ui/api/sessions/:id/playback`
   (`playback.ts`, pure: a session as timed lines for the side-by-side player).
   Groups and Impact read `/ui/api/{groups,impact}?repo=` (`groups.ts`: tree per category with its insights and the new-category alarm; `impact.ts`: cost per success and test rates from `replay_runs`; both pure, shaped by the service from read-only SQL).
+- The Engine view reads `GET /ui/api/engine?repo=` (`engineTrees` in `groups.ts`) and runs `POST /ui/api/engine/{sync,insights,pipeline}` in process through `engine.runs.ts` (`SingleFlight`: one run per repo and action, 409 with the running state; `PipelineService` is shared with `POST /v1/analysis/pipeline`). The Criteria proxy allows those three POSTs with a long read timeout.
 - Never log request bodies.
 - The data is sensitive (prompts, file contents, secrets): no telemetry to
   third-party services. The scaffold's `@nestjs/observe` was removed on purpose.
