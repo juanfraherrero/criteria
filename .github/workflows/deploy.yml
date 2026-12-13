@@ -22,12 +22,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     concurrency:
-      group: thought-${{ github.event_name }}
+      group: criteria-${{ github.event_name }}
       cancel-in-progress: false
     steps:
       - name: Check or deploy the tested main commit
         env:
-          HOST: ${{ vars.THOUGHT_VPS }}
+          HOST: ${{ vars.CRITERIA_VPS }}
           SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
           TOKEN: ${{ github.token }}
@@ -41,4 +41,4 @@ jobs:
           printf '%s\n' "$KNOWN_HOSTS" > "$RUNNER_TEMP/known_hosts"
           printf '%s\n' "$TOKEN" | ssh -T -i "$key" -o BatchMode=yes -o IdentitiesOnly=yes \
             -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" \
-            -o ConnectTimeout=15 "deploy@${HOST:?set THOUGHT_VPS}" "$REQUEST"
+            -o ConnectTimeout=15 "deploy@${HOST:?set CRITERIA_VPS}" "$REQUEST"

@@ -11,7 +11,7 @@ import { AppModule } from './../src/app.module.js';
 import { events, sessionRefs, sessions } from './../src/db/schema.js';
 import { configureApp } from './../src/setup.js';
 
-// Needs a migrated database at DATABASE_URL, as thought_writer (deploy/compose.yaml,
+// Needs a migrated database at DATABASE_URL, as criteria_writer (deploy/compose.yaml,
 // or CI's service), and INGEST_TOKEN. Each run uses a new installation, so runs
 // don't see each other's rows; the writer can't delete them, by design.
 const token = process.env.INGEST_TOKEN!;
@@ -200,7 +200,7 @@ describe('App (e2e)', () => {
     });
   });
 
-  it('stores nothing twice when thought retries', async () => {
+  it('stores nothing twice when Criteria retries', async () => {
     const res = await post(batch).expect(200);
     expect(res.body).toMatchObject({ accepted: 0, duplicates: 2 });
   });

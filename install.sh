@@ -1,29 +1,29 @@
 #!/bin/sh
-# Installs the latest thought release on macOS or Linux and registers its hooks:
-#   curl -fsSL https://raw.githubusercontent.com/Joaco-gavernet/thought/main/install.sh | sh
-# THOUGHT_VERSION=v0.1.0 pins a release; THOUGHT_INSTALL_DIR picks the directory;
-# THOUGHT_NO_HOOKS=1 installs the binary without touching agent settings.
+# Installs the latest criteria release on macOS or Linux and registers its hooks:
+#   curl -fsSL https://raw.githubusercontent.com/juanfraherrero/criteria/main/install.sh | sh
+# CRITERIA_VERSION=v0.1.0 pins a release; CRITERIA_INSTALL_DIR picks the directory;
+# CRITERIA_NO_HOOKS=1 installs the binary without touching agent settings.
 set -eu
 
-repo=Joaco-gavernet/thought
+repo=juanfraherrero/criteria
 
 case "$(uname -s)" in
   Linux) os=linux ;;
   Darwin) os=darwin ;;
-  *) echo "thought: unsupported OS $(uname -s); on Windows use install.ps1" >&2; exit 1 ;;
+  *) echo "criteria: unsupported OS $(uname -s); on Windows use install.ps1" >&2; exit 1 ;;
 esac
 case "$(uname -m)" in
   x86_64 | amd64) arch=amd64 ;;
   arm64 | aarch64) arch=arm64 ;;
-  *) echo "thought: unsupported CPU $(uname -m); build from source: go install github.com/$repo/cmd/thought@latest" >&2; exit 1 ;;
+  *) echo "criteria: unsupported CPU $(uname -m); build from source: go install github.com/$repo/cmd/criteria@latest" >&2; exit 1 ;;
 esac
 
-if [ -n "${THOUGHT_VERSION:-}" ]; then
-  base="https://github.com/$repo/releases/download/$THOUGHT_VERSION"
+if [ -n "${CRITERIA_VERSION:-}" ]; then
+  base="https://github.com/$repo/releases/download/$CRITERIA_VERSION"
 else
   base="https://github.com/$repo/releases/latest/download"
 fi
-archive="thought_${os}_${arch}.tar.gz"
+archive="criteria_${os}_${arch}.tar.gz"
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -37,26 +37,26 @@ else
   got=$(shasum -a 256 "$tmp/$archive" | cut -d' ' -f1)
 fi
 if [ -z "$want" ] || [ "$want" != "$got" ]; then
-  echo "thought: checksum mismatch for $archive, not installing" >&2
+  echo "criteria: checksum mismatch for $archive, not installing" >&2
   exit 1
 fi
-tar -xzf "$tmp/$archive" -C "$tmp" thought
+tar -xzf "$tmp/$archive" -C "$tmp" criteria
 
-dir=${THOUGHT_INSTALL_DIR:-}
+dir=${CRITERIA_INSTALL_DIR:-}
 if [ -z "$dir" ]; then
   if [ -w /usr/local/bin ]; then dir=/usr/local/bin; else dir="$HOME/.local/bin"; fi
 fi
 mkdir -p "$dir"
-mv "$tmp/thought" "$dir/thought"
-echo "installed $("$dir/thought" version) to $dir/thought"
+mv "$tmp/criteria" "$dir/criteria"
+echo "installed $("$dir/criteria" version) to $dir/criteria"
 
 # The hooks point at this binary's absolute path, so they work even when
 # $dir isn't on PATH.
-if [ -z "${THOUGHT_NO_HOOKS:-}" ]; then
-  "$dir/thought" install
+if [ -z "${CRITERIA_NO_HOOKS:-}" ]; then
+  "$dir/criteria" install
 fi
 
 case ":$PATH:" in
   *":$dir:"*) ;;
-  *) echo "add $dir to your PATH to run thought yourself, e.g.: echo 'export PATH=\"$dir:\$PATH\"' >> ~/.profile" ;;
+  *) echo "add $dir to your PATH to run criteria yourself, e.g.: echo 'export PATH=\"$dir:\$PATH\"' >> ~/.profile" ;;
 esac

@@ -31,7 +31,7 @@ describe('adviceText', () => {
     }));
     const text = adviceText('ux', many);
     const lines = text.split('\n');
-    expect(lines[0]).toMatch(/^\[thought\] What earlier ux tasks/);
+    expect(lines[0]).toMatch(/^\[criteria\] What earlier ux tasks/);
     expect(lines).toHaveLength(1 + 8);
     expect(lines[1]).toBe('- insight 1');
     expect(text).not.toContain('insight 0'); // the 12th item fell past the cap

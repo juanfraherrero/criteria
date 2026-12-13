@@ -1,6 +1,6 @@
 import { defineConfig } from 'drizzle-kit';
 
-// Migrations run as the database owner (thought_admin), never as the writer the
+// Migrations run as the database owner (criteria_admin), never as the writer the
 // app connects with. drizzle-kit reads .env from this directory.
 export default defineConfig({
   dialect: 'postgresql',

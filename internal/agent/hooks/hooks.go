@@ -11,11 +11,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Joaco-gavernet/thought/internal/agent"
-	"github.com/Joaco-gavernet/thought/internal/settings"
+	"github.com/juanfraherrero/criteria/internal/agent"
+	"github.com/juanfraherrero/criteria/internal/settings"
 )
 
-// Event is one hook event and how thought listens to it.
+// Event is one hook event and how Criteria listens to it.
 type Event struct {
 	Name    string
 	Matcher string // empty matches all events of this type
@@ -47,14 +47,14 @@ type Config struct {
 }
 
 func (a Config) Command(exe string) string { return `"` + filepath.ToSlash(exe) + `" hook ` + a.Name }
-func (a Config) IsThoughtCommand(cmd string) bool {
+func (a Config) IsCriteriaCommand(cmd string) bool {
 	path, ok := strings.CutSuffix(strings.TrimSpace(cmd), " hook "+a.Name)
 	if !ok {
 		return false
 	}
 	path = strings.Trim(path, `"`)
 	base := strings.ToLower(filepath.Base(filepath.FromSlash(path)))
-	return base == "thought" || base == "thought.exe"
+	return base == "criteria" || base == "criteria.exe"
 }
 func (a Config) Install(path, exe string, opts agent.InstallOptions) error {
 	return edit(path, func(o *settings.Object) error {
@@ -98,7 +98,7 @@ type group struct {
 	Hooks   []map[string]any `json:"hooks"`
 }
 
-// Merge removes thought's earlier hooks from o and adds one per Event running
+// Merge removes Criteria's earlier hooks from o and adds one per Event running
 // command. Every other key, event and hook stays as it was, in order.
 func (a Config) Merge(o *settings.Object, command string) error {
 	if err := a.Unmerge(o); err != nil {
@@ -131,7 +131,7 @@ func (a Config) Merge(o *settings.Object, command string) error {
 	return o.SetValue("hooks", hooks)
 }
 
-// Unmerge removes every hook thought installed, then any matcher group or
+// Unmerge removes every hook criteria installed, then any matcher group or
 // event left empty by that, and "hooks" itself if nothing remains.
 func (a Config) Unmerge(o *settings.Object) error {
 	raw, ok := o.Get("hooks")
@@ -167,7 +167,7 @@ func (a Config) Unmerge(o *settings.Object) error {
 				var c struct {
 					Command string `json:"command"`
 				}
-				if json.Unmarshal(h, &c) == nil && a.IsThoughtCommand(c.Command) {
+				if json.Unmarshal(h, &c) == nil && a.IsCriteriaCommand(c.Command) {
 					changed = true
 					continue
 				}
@@ -201,7 +201,7 @@ func (a Config) Unmerge(o *settings.Object) error {
 	return o.SetValue("hooks", hooks)
 }
 
-// InstalledEvents lists the events that have a thought hook in o.
+// InstalledEvents lists the events that have a criteria hook in o.
 func (a Config) InstalledEvents(o *settings.Object) ([]string, error) {
 	raw, ok := o.Get("hooks")
 	if !ok {
@@ -216,7 +216,7 @@ func (a Config) InstalledEvents(o *settings.Object) ([]string, error) {
 		for _, g := range hooks[ev.Name] {
 			found := false
 			for _, h := range g.Hooks {
-				if c, _ := h["command"].(string); a.IsThoughtCommand(c) {
+				if c, _ := h["command"].(string); a.IsCriteriaCommand(c) {
 					found = true
 				}
 			}
@@ -251,7 +251,7 @@ func edit(path string, fn func(*settings.Object) error) error {
 	}
 	o, err := settings.Parse(data)
 	if err != nil {
-		return fmt.Errorf("%s is not valid JSON (%v); fix it first, thought won't overwrite it", path, err)
+		return fmt.Errorf("%s is not valid JSON (%v); fix it first, criteria won't overwrite it", path, err)
 	}
 	if err := fn(o); err != nil {
 		return err
@@ -268,7 +268,7 @@ func edit(path string, fn func(*settings.Object) error) error {
 		if st, err := os.Stat(path); err == nil {
 			mode = st.Mode().Perm()
 		}
-		backup := path + ".thought-backup-" + time.Now().UTC().Format("20060102T150405Z")
+		backup := path + ".criteria-backup-" + time.Now().UTC().Format("20060102T150405Z")
 		if err := os.WriteFile(backup, data, mode); err != nil {
 			return fmt.Errorf("backing up %s: %w", path, err)
 		}

@@ -19,7 +19,7 @@ import { hashPassword } from './../src/viewer/auth.js';
 
 // The viewer over a real database: sign-in, the session list, polling a
 // session's events, and one event's raw payload. Needs DATABASE_URL (as
-// thought_writer) and INGEST_TOKEN, like app.e2e-spec.ts.
+// criteria_writer) and INGEST_TOKEN, like app.e2e-spec.ts.
 const password = 'e2e master password, long enough';
 
 describe('Viewer (e2e)', () => {
@@ -99,8 +99,12 @@ describe('Viewer (e2e)', () => {
     expect(res.text).toContain(`<style nonce="${nonce}">`);
     expect(res.text).toContain('data-page="traces"');
     expect(res.text).toContain('data-page="insights"');
-    expect(res.text).toContain('data-page="impact" aria-label="Thought home"');
-    expect(res.text).toContain('<title>Impact · Thought</title>');
+    expect(res.text).toContain('data-page="impact" aria-label="Criteria home"');
+    expect(res.text).toContain('<title>Impact · Criteria</title>');
+    expect(res.text).toContain('name="application-name" content="Criteria"');
+    expect(res.text).toContain('Sign in to Criteria');
+    expect(res.text).toContain('With Criteria');
+    expect(res.text).toContain('Without Criteria');
     expect(res.text).not.toContain('data-page="engine"');
     const dock = res.text
       .split('<footer id="dock" hidden>')[1]
@@ -157,7 +161,7 @@ describe('Viewer (e2e)', () => {
   it('signs in with the master password: an HttpOnly, SameSite=Strict cookie', async () => {
     const res = await server().post('/ui/login').send({ password }).expect(204);
     const set = String(res.headers['set-cookie']);
-    expect(set).toMatch(/thought_ui=[^;]+/);
+    expect(set).toMatch(/criteria_ui=[^;]+/);
     expect(set).toContain('HttpOnly');
     expect(set).toContain('SameSite=Strict');
     expect(set).toContain('Max-Age=43200;');
@@ -599,6 +603,6 @@ describe('Viewer (e2e)', () => {
       .post('/ui/logout')
       .set('Cookie', cookie)
       .expect(204);
-    expect(String(res.headers['set-cookie'])).toMatch(/thought_ui=;/);
+    expect(String(res.headers['set-cookie'])).toMatch(/criteria_ui=;/);
   });
 });

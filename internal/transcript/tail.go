@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Joaco-gavernet/thought/internal/lock"
+	"github.com/juanfraherrero/criteria/internal/lock"
 )
 
 // File is one transcript file with its new lines.

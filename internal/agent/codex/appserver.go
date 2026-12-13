@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/Joaco-gavernet/thought/internal/event"
 	"github.com/gorilla/websocket"
+	"github.com/juanfraherrero/criteria/internal/event"
 )
 
 // The local app server is optional. One deadline covers the handshake and
@@ -49,7 +49,7 @@ func connectAppServer(timeout time.Duration) *appServer {
 	conn.SetWriteDeadline(deadline)
 	server := &appServer{Conn: conn}
 	var init json.RawMessage
-	if !server.call("initialize", map[string]any{"clientInfo": map[string]string{"name": "thought", "version": "1"}}, &init) ||
+	if !server.call("initialize", map[string]any{"clientInfo": map[string]string{"name": "criteria", "version": "1"}}, &init) ||
 		conn.WriteJSON(map[string]any{"method": "initialized", "params": struct{}{}}) != nil {
 		conn.Close()
 		return nil

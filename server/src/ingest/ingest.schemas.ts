@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-// The envelope thought sends: strict, so a typo or an unknown field is a 400
+// The envelope Criteria sends: strict, so a typo or an unknown field is a 400
 // for the whole request. What each event carries in `payload` is checked
 // separately, per source (sources.ts), event by event.
 
@@ -10,19 +10,19 @@ export const installationSchema = z.strictObject({
   id: z.uuid(),
   host: z.string().max(255),
   osUser: z.string().max(255),
-  thoughtVersion: z.string().max(64),
+  thoughtVersion: z.string().max(64), // Fixed wire key for /v1/events.
 });
 
 export const ingestEventSchema = z.strictObject({
-  // Assigned by thought, increasing per installation: (installation, seq) is
+  // Assigned by Criteria, increasing per installation: (installation, seq) is
   // the event's identity, so a retry stores nothing twice.
   seq: z.int().nonnegative(),
   agent: z.enum(['claude', 'codex']),
   kind: z.enum(['hook', 'transcript', 'turn', 'usage']),
   sessionId: id, // the agent's own session_id
   subagentId: id.optional(), // set for a subagent's transcript lines
-  turnId: id.optional(), // hint: the last prompt id thought saw in this transcript
-  readAt: z.iso.datetime({ offset: true }), // when thought read it; captured_at falls back to it
+  turnId: id.optional(), // hint: the last prompt id Criteria saw in this transcript
+  readAt: z.iso.datetime({ offset: true }), // when Criteria read it; captured_at falls back to it
   file: z.string().max(1024).optional(), // the transcript a line came from
   // Where the session stood in git (SessionStart and prompt hooks): session_refs.
   git: z

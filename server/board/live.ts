@@ -190,7 +190,7 @@ export function signIn(error: unknown, target: HTMLElement) {
   for (const dialog of document.querySelectorAll('dialog[open]'))
     (dialog as HTMLDialogElement).close();
   document.querySelector<HTMLElement>('#crumbs')!.hidden = true;
-  document.title = 'Sign in to Thought';
+  document.title = 'Sign in to Criteria';
   const password = el('input', '');
   password.name = password.id = 'password';
   password.setAttribute('aria-describedby', 'login-err');
@@ -223,7 +223,7 @@ export function signIn(error: unknown, target: HTMLElement) {
     'form',
     'viewer-login',
     dock.querySelector('.brand-mark')!.cloneNode(true),
-    el('h1', '', 'Sign in to Thought'),
+    el('h1', '', 'Sign in to Criteria'),
     label,
     el('div', 'password-field', password, reveal),
     el('label', 'remember-login', remember, 'Keep me signed in for 30 days'),

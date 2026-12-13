@@ -18,7 +18,7 @@ import { EMBEDDER, type Embedder } from './../src/analysis/voyage.js';
 import { adviceLog } from './../src/db/schema.js';
 import { configureApp } from './../src/setup.js';
 
-// Needs a migrated database, as thought_writer (see app.e2e-spec.ts). GitHub
+// Needs a migrated database, as criteria_writer (see app.e2e-spec.ts). GitHub
 // is a local fake. Each run uses its own repo name, so runs don't collide.
 const token = process.env.INGEST_TOKEN!;
 const repo = `acme/shop-${randomUUID().slice(0, 8)}`;
@@ -489,7 +489,7 @@ describe('Analysis sync (e2e)', () => {
       prompt: 'add a CSV export to the table',
     });
     expect(similar.body.additionalContext).toMatch(
-      /^\[thought\] What earlier ux tasks/,
+      /^\[criteria\] What earlier ux tasks/,
     );
     expect(similar.body.additionalContext).toContain(
       '- Run the tests with make check',

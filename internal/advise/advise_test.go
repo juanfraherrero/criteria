@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Joaco-gavernet/thought/internal/config"
+	"github.com/juanfraherrero/criteria/internal/config"
 )
 
 const token = "0123456789abcdef0123456789abcdef"
@@ -28,10 +28,10 @@ func TestAskSendsThePromptAndReturnsTheContext(t *testing.T) {
 			t.Errorf("%s %s auth %q", r.Method, r.URL.Path, r.Header.Get("Authorization"))
 		}
 		json.NewDecoder(r.Body).Decode(&got)
-		w.Write([]byte(`{"additionalContext":"  [thought] tests: make test-unit  "}`))
+		w.Write([]byte(`{"additionalContext":"  [criteria] tests: make test-unit  "}`))
 	})
 	text, err := Ask(context.Background(), nil, cfg, Request{InstallationID: "i", Agent: "claude", SessionID: "s", Repo: "o/r", Branch: "b", Prompt: "add a button"})
-	if err != nil || text != "[thought] tests: make test-unit" {
+	if err != nil || text != "[criteria] tests: make test-unit" {
 		t.Fatalf("got %q, %v", text, err)
 	}
 	if got.Prompt != "add a button" || got.Repo != "o/r" || got.Branch != "b" || got.SessionID != "s" {
@@ -124,13 +124,13 @@ func TestCodexOutput(t *testing.T) {
 }
 
 func TestEnabledAndWorth(t *testing.T) {
-	t.Setenv("THOUGHT_ADVISE", "")
+	t.Setenv("CRITERIA_ADVISE", "")
 	if !Enabled() {
 		t.Error("on by default")
 	}
-	t.Setenv("THOUGHT_ADVISE", "0")
+	t.Setenv("CRITERIA_ADVISE", "0")
 	if Enabled() {
-		t.Error("THOUGHT_ADVISE=0 turns it off")
+		t.Error("CRITERIA_ADVISE=0 turns it off")
 	}
 	if !Worth("add a button") || Worth("  ") || Worth("<task-notification>done</task-notification>") {
 		t.Error("only the developer's prompts are worth advice")
@@ -139,9 +139,9 @@ func TestEnabledAndWorth(t *testing.T) {
 
 func TestModeDefaultsToAskAndSendsTheMode(t *testing.T) {
 	for env, want := range map[string]string{"": "ask", "ask": "ask", "assume": "assume", " assume ": "assume", "bogus": "ask"} {
-		t.Setenv("THOUGHT_ADVISE_MODE", env)
+		t.Setenv("CRITERIA_ADVISE_MODE", env)
 		if got := Mode(); got != want {
-			t.Errorf("THOUGHT_ADVISE_MODE=%q: got %q, want %q", env, got, want)
+			t.Errorf("CRITERIA_ADVISE_MODE=%q: got %q, want %q", env, got, want)
 		}
 	}
 	var got Request

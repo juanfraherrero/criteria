@@ -16,7 +16,7 @@ import { adviceLog, groups, insights } from './../src/db/schema.js';
 import { DEFAULT_WORKSPACE } from './../src/ingest/ingest.repository.js';
 import { configureApp } from './../src/setup.js';
 
-// Needs a migrated database, as thought_writer (see app.e2e-spec.ts). Groups
+// Needs a migrated database, as criteria_writer (see app.e2e-spec.ts). Groups
 // and insights are inserted directly; the LLM and the embedder are fakes.
 const token = process.env.INGEST_TOKEN!;
 const repo = `acme/adv-${randomUUID().slice(0, 8)}`;

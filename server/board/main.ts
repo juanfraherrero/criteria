@@ -192,7 +192,7 @@ function workspace(repos: string[]) {
           ? 'All events · '
           : child === 'turns'
             ? 'Turns · '
-            : '') + 'Traces · Thought';
+            : '') + 'Traces · Criteria';
       traces.show(ws.recent, session, child);
       window.scrollTo(0, 0);
     }
@@ -226,7 +226,7 @@ function workspace(repos: string[]) {
           if (signal.aborted) return;
           const retry = el('button', 'button', 'Try again');
           retry.onclick = render;
-          document.title = 'Trace unavailable · Thought';
+          document.title = 'Trace unavailable · Criteria';
           loading.replaceChildren(
             el('h1', '', 'Trace unavailable'),
             link(address('traces'), 'text-link', 'All traces'),
@@ -322,7 +322,7 @@ function workspace(repos: string[]) {
           detail,
           id === 'launched' ? 'Launched' : '',
           title.textContent,
-          'Thought',
+          'Criteria',
         ].filter(Boolean),
       ),
     ].join(' · ');

@@ -8,7 +8,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/Joaco-gavernet/thought/internal/config"
+	"github.com/juanfraherrero/criteria/internal/config"
 )
 
 // saveServer validates and saves where records go, then checks the server
@@ -20,7 +20,7 @@ func saveServer(out io.Writer, server, token string) error {
 		return err
 	}
 	if token == "" {
-		token = os.Getenv("THOUGHT_TOKEN")
+		token = os.Getenv("CRITERIA_TOKEN")
 	}
 	if token == "" {
 		// Reinstalling (a new binary, the same server): keep the saved token

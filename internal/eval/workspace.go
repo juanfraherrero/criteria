@@ -34,7 +34,7 @@ type WorkspaceOptions struct {
 // checked out, cloning the repo into a temp dir unless RepoDir is set. Close
 // it even when Prepare fails.
 func Prepare(ctx context.Context, ex Executor, seed Seed, o WorkspaceOptions) (*Workspace, error) {
-	tmp, err := os.MkdirTemp("", "thought-eval-")
+	tmp, err := os.MkdirTemp("", "criteria-eval-")
 	if err != nil {
 		return nil, err
 	}

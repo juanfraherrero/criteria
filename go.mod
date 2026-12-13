@@ -1,4 +1,4 @@
-module github.com/Joaco-gavernet/thought
+module github.com/juanfraherrero/criteria
 
 go 1.27.4
 

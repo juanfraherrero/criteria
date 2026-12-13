@@ -29,7 +29,7 @@ import { ViewerService } from './../src/viewer/viewer.service.js';
 
 // Codex attempts through the whole pipeline: Codex rollout lines in, an
 // estimated cost on the attempt's digest and a playbook out of its steps.
-// Needs a migrated database, as thought_writer (see app.e2e-spec.ts).
+// Needs a migrated database, as criteria_writer (see app.e2e-spec.ts).
 const token = process.env.INGEST_TOKEN!;
 const repo = `acme/codex-${randomUUID().slice(0, 8)}`;
 

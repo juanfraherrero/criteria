@@ -44,11 +44,11 @@ func TestReadOutsideARepository(t *testing.T) {
 
 func TestRepoName(t *testing.T) {
 	for url, want := range map[string]string{
-		"git@github.com:Joaco-gavernet/thought.git":       "Joaco-gavernet/thought",
-		"https://github.com/Joaco-gavernet/thought":       "Joaco-gavernet/thought",
-		"https://github.com/Joaco-gavernet/thought.git\n": "Joaco-gavernet/thought",
-		"ssh://git@github.com/o/r.git":                    "o/r",
-		"":                                                "",
+		"git@github.com:juanfraherrero/criteria.git":       "juanfraherrero/criteria",
+		"https://github.com/juanfraherrero/criteria":       "juanfraherrero/criteria",
+		"https://github.com/juanfraherrero/criteria.git\n": "juanfraherrero/criteria",
+		"ssh://git@github.com/o/r.git":                     "o/r",
+		"":                                                 "",
 	} {
 		if got := RepoName(url); got != want {
 			t.Errorf("RepoName(%q) = %q, want %q", url, got, want)

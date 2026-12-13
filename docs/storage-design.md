@@ -1,17 +1,17 @@
 # Storage design
 
-How thought stores traces in Postgres, why, and what is still open.
-Status: implemented (server/drizzle/, the ingest API, thought's sender);
+How Criteria stores traces in Postgres, why, and what is still open.
+Status: implemented (server/drizzle/, the ingest API, Criteria's sender);
 channels are still empty. Written 2026-12-13.
 
 ## Decision
 
-**The session is the unit.** thought stores every Claude Code and Codex
+**The session is the unit.** Criteria stores every Claude Code and Codex
 session as a log of events, with its subagents inside it. That is the full
 trace.
 
-thought can't know which Vercel Board channel or Orca workspace an agent is
-working in: the orchestrator knows that, the hooks don't. What thought does see
+Criteria can't know which Vercel Board channel or Orca workspace an agent is
+working in: the orchestrator knows that, the hooks don't. What Criteria does see
 is the session's events, its subagents, and the hints the orchestrator leaves
 in the environment. Grouping sessions into channels comes later, from whoever
 knows them, without coupling the schema to any orchestrator.
@@ -21,14 +21,14 @@ knows them, without coupling the schema to any orchestrator.
 | Concept | What it is | In the POC |
 |---|---|---|
 | Workspace | Owner of the data. Later: users, roles, access. | One fixed row, `default`. |
-| Installation | Who writes: one thought on one machine. Gives provenance and idempotency. | thought registers it itself, no token. |
+| Installation | Who writes: one Criteria installation on one machine. Gives provenance and idempotency. | Criteria registers it itself, no token. |
 | Session | One run of Claude Code or Codex, subagents included. The unit of a trace. | Used. |
 | Event | Anything that happened, raw JSONB, read through `source` + `type` + `version`. | Used. |
 | Channel | A group of sessions that worked together, as an orchestrator (Board, Orca) defines it. | Table exists, stays empty until phase 4. |
 
 - **A subagent** is part of its session: its events carry `subagent_id`.
   Checked on Claude Code 2.1.326 (a `claude -p` run with two parallel
-  subagents): thought stored every line of the main and both subagent
+  subagents): Criteria stored every line of the main and both subagent
   transcripts exactly once, and the subagents' hooks carry `agent_id`.
   `SubagentStart` has no `tool_use_id`; the link to the Agent call that
   launched it is in that call's `PostToolUse`: `tool_use_id` plus
@@ -49,8 +49,8 @@ knows them, without coupling the schema to any orchestrator.
 - **An agent launched by another agent** (e.g. `claude -p` from Bash) is a
   session of its own, with `parent_session_id` pointing at the one that
   launched it, when that can be observed.
-- **Orchestrator context:** on SessionStart thought keeps an allowlist of
-  environment variables (`ORCA_*`, `BOARD_*`, `THOUGHT_*`, …) in
+- **Orchestrator context:** on SessionStart Criteria keeps an allowlist of
+  environment variables (`ORCA_*`, `BOARD_*`, `CRITERIA_*`, …) in
   `sessions.data`, never one whose name contains `TOKEN`, `KEY` or `SECRET`.
   Orca, for one, puts tokens in the agent's environment.
 
@@ -64,13 +64,13 @@ create table workspaces (
   created_at  timestamptz not null default now()
 );
 
--- Who writes: one thought on one machine. Registers itself.
+-- Who writes: one Criteria installation on one machine. Registers itself.
 create table installations (
   id                uuid primary key,
   workspace_id      uuid not null references workspaces,
   write_token_hash  bytea unique,                  -- null in the POC: no auth
   created_at        timestamptz not null default now(),
-  data              jsonb not null default '{}'    -- host, os_user, thought version
+  data              jsonb not null default '{}'    -- host, os_user, criteria version
 );
 
 -- One Claude Code or Codex session. The unit of a trace.
@@ -89,7 +89,7 @@ create table sessions (
 -- The log.
 create table events (
   installation_id  uuid not null references installations,
-  seq              bigint not null,                -- assigned by thought: retries don't duplicate
+  seq              bigint not null,                -- assigned by Criteria: retries don't duplicate
   session_id       uuid not null references sessions,
   subagent_id      text,                           -- null = the main agent
   turn_id          text,                           -- prompt + tools + answer
@@ -97,7 +97,7 @@ create table events (
   source           text not null,                  -- claude.hook | claude.transcript | codex.hook | codex.rollout | codex.turn
   type             text not null,                  -- within its source
   version          integer not null,               -- format version of that source
-  captured_at      timestamptz not null,           -- the agent's timestamp; else when thought read it
+  captured_at      timestamptz not null,           -- the agent's timestamp; else when Criteria read it
   received_at      timestamptz not null default now(),
   data             jsonb not null,
   primary key (installation_id, seq)
@@ -116,7 +116,7 @@ create table channels (
 create table channel_sessions (
   channel_id  uuid not null references channels,
   session_id  uuid not null references sessions,
-  source      text not null,                       -- board | orca | thought_env | parent …
+  source      text not null,                       -- board | orca | criteria_env | parent …
   data        jsonb not null default '{}',
   primary key (channel_id, session_id)
 );
@@ -126,8 +126,8 @@ create table channel_sessions (
 
 - **Every event raw, in JSONB.** What we extract can change without a
   migration; `source` + `type` + `version` say how to read `data`.
-- **thought generates the IDs** (session: uuid v5; installation: generated once
-  and kept in `$THOUGHT_HOME`), so writing never needs a round trip.
+- **Criteria generates the IDs** (session: uuid v5; installation: generated once
+  and kept in `$CRITERIA_HOME`), so writing never needs a round trip.
 - **`(installation_id, seq)` is the key.** It is the only thing that can
   deduplicate: in a real Claude Code transcript, 178 of ~345 lines had no
   `uuid`, and hook payloads carry no ID at all.
@@ -144,10 +144,10 @@ create table channel_sessions (
 
 ### Writing: the ingest API
 
-thought doesn't write to Postgres: it sends raw events to `POST /v1/events`
+Criteria doesn't write to Postgres: it sends raw events to `POST /v1/events`
 on `server/`, which validates them with Zod, derives `source`, `type`,
 `version`, `turn_id`, `call_id` and `captured_at`, and inserts them as
-`thought_writer`. Contract: [ingest-api.md](ingest-api.md).
+`criteria_writer`. Contract: [ingest-api.md](ingest-api.md).
 
 ### Reading a session
 
@@ -168,7 +168,7 @@ A channel (phase 4) is the same over every session in `channel_sessions`.
 Tables computed from `events` and from GitHub, to analyse finished features:
 which sessions worked on which pull request, how much each try cost, and what
 the agent needed to know. They can be recomputed at any time, so unlike
-`events` the app (`thought_writer`) may update and delete them.
+`events` the app (`criteria_writer`) may update and delete them.
 
 | Table | One row per | Key |
 |---|---|---|
@@ -258,7 +258,7 @@ and the files touched. Re-uploading replaces.
 The viewer's **Features** tab (`/ui`) shows, per repo: the comparisons
 (medians; runs that wrote no code don't count, and each run opens its trace),
 the active insights per category with their evidence (a **Side by side** player
-replays a run without and a run with thought on one clock, like two terminal
+replays a run without and a run with Criteria on one clock, like two terminal
 panes, then shows each outcome and the savings), and every pull request
 with its attempts, outcome, metrics and traces. pgvector comes with the
 database image (`pgvector/pgvector:pg18`) and is enabled by a migration.
@@ -269,7 +269,7 @@ database image (`pgvector/pgvector:pg18`) and is enabled by a migration.
 |---|---|---|
 | 1. Session trace | Capture Claude Code and Codex into Postgres, subagents inside the session. | Any session reads end to end: prompts, reasoning, tools, subagents, result. |
 | 2. Session insights | Where time and tokens go, failing tools, retries, loops, denied permissions, missing context, prompt quality. Output: better prompts, CLAUDE.md, skills. | The analysis of a session is useful to whoever ran it. If this isn't, a channel's won't be either. |
-| 3. More harnesses | Remote machines running Claude or Codex (thought in the image) and harnesses of their own like `pi` (an installer or adapter per harness, writing with its own `source`). | When needed. |
+| 3. More harnesses | Remote machines running Claude or Codex (Criteria in the image) and harnesses of their own like `pi` (an installer or adapter per harness, writing with its own `source`). | When needed. |
 | 4. Channels | Group the sessions of several people and agents that worked in one Board channel. | A channel reads whole, across its sessions. |
 
 ### Why a channel's trace matters
@@ -294,12 +294,12 @@ in.
 **Linking to Board may not need a PR there.** Agents use Board through `vb post`
 and `vb read`, which pass through our hooks: we see the channel and the message
 ID it returns, so session ↔ channel ↔ message can be built on our side. A PR to
-Board would make it explicit, e.g. a `thought.session=<id>` label on each
+Board would make it explicit, e.g. a `criteria.session=<id>` label on each
 message.
 
 ## Where agents run
 
-| Kind | Example | thought? |
+| Kind | Example | criteria? |
 |---|---|---|
 | Local orchestrator | Orca, Claude Code subagents, several terminals | Works today: real Claude and Codex on the machine. |
 | Remote machine running the CLI | GitHub Actions with Claude Code, a sandbox with `claude`, Claude Code in the cloud | Yes, when we control the image or setup. Mind ephemeral machines (below). |
@@ -312,16 +312,16 @@ blocks the POC.
 
 | Topic | What happens | What to do |
 |---|---|---|
-| Ephemeral machines | thought writes a local JSONL spool and uploads later. A sandbox or CI runner destroyed at the end loses whatever wasn't uploaded, and Claude's async hooks may not have finished when the machine dies. | A direct-write mode (to Postgres or an endpoint) for ephemeral machines, and a flush on `SessionEnd`/`Stop` that waits for the upload. |
+| Ephemeral machines | Criteria writes a local JSONL spool and uploads later. A sandbox or CI runner destroyed at the end loses whatever wasn't uploaded, and Claude's async hooks may not have finished when the machine dies. | A direct-write mode (to Postgres or an endpoint) for ephemeral machines, and a flush on `SessionEnd`/`Stop` that waits for the upload. |
 | `/clear` | Starts a new `session_id` (`SessionStart` with `source: clear`) in the same terminal: one conversation splits into two sessions. | Check whether `CLAUDE_PID` stays the same, and link the two sessions. |
 | Who is speaking | In a session launched by another agent, the "user prompt" was written by that agent, not a person. And the harness writes some prompts itself: a background subagent's result arrives as a `UserPromptSubmit` holding a `<task-notification>`. | Derive it in the view: harness notifications by their shape; with a parent → the parent; without → the installation's human. |
 | Agent ↔ agent without spawning | Messages between sessions (SendMessage, Board) aren't parent → child and stay unlinked. | Keep it in `data` for the POC. If it's common: a `links` table, event → event. |
 | `claude -p` child | Claude already exports `CLAUDE_CODE_SESSION_ID` to Bash, and `CLAUDE_ENV_FILE` exists (SessionStart can export variables to later Bash commands); unknown what reaches the child's hooks. | One real `claude -p` run from Bash. |
-| Large outputs | Claude stores large tool outputs in `<session>/tool-results/` and the transcript only references them. | Check whether the hook's `tool_response` carries the full output; if not, thought loses them. |
+| Large outputs | Claude stores large tool outputs in `<session>/tool-results/` and the transcript only references them. | Check whether the hook's `tool_response` carries the full output; if not, Criteria loses them. |
 | Subagents without a tool call | The harness starts some subagents without a Task call (`agent_type` empty). | Already supported: `subagent_id` doesn't depend on a tool call. |
-| Codex | No real data: subagent IDs, rollout format, anything like `CLAUDE_ENV_FILE`. | Run it for real against thought. |
+| Codex | No real data: subagent IDs, rollout format, anything like `CLAUDE_ENV_FILE`. | Run it for real against criteria. |
 | Order across machines | `captured_at` depends on each machine's clock. | `seq` is exact within an installation; across installations the clock is enough for now. |
-| `turn_id` on transcript lines | Claude's `user` lines carry `promptId`, `assistant` lines don't. (Each tool call is its own `assistant` line, even in parallel, so one `call_id` per line holds.) | thought carries the last `promptId` it saw in each transcript file forward (kept with the read offset), or the view walks `parentUuid` back to the `user` line. |
+| `turn_id` on transcript lines | Claude's `user` lines carry `promptId`, `assistant` lines don't. (Each tool call is its own `assistant` line, even in parallel, so one `call_id` per line holds.) | Criteria carries the last `promptId` it saw in each transcript file forward (kept with the read offset), or the view walks `parentUuid` back to the `user` line. |
 | Codex's two call IDs | In code mode Codex's model calls `exec` (a JavaScript tool call, `call_…` in the rollout) and that script runs commands, each a hook call with its own `tool_use_id` (`exec-…`). Seen on codex-cli 0.174.0-alpha.17: the hook's call and the rollout's call are different calls, one inside the other, so `call_id` doesn't link them. | Link them in the view by turn and command (the hook's `tool_input.command` appears in the rollout's script), or ask Codex for the parent call ID. |
 | Hook and transcript duplicates | One tool call arrives as a hook and as a transcript line. | Keep both; the view picks one source per thing. |
 | Size and secrets | Hook payloads up to ~44 KB seen; `api-request-blob` lines and base64 images can be much larger. Everything may contain secrets, and orchestrators leave tokens in the environment. | Environment allowlist, retention, access, and blobs outside the database if needed. |

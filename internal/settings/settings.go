@@ -1,6 +1,6 @@
 // Package settings reads and writes JSON objects keeping the order of their
 // keys, so editing an agent's settings file (for example
-// ~/.claude/settings.json) changes only what thought owns and doesn't reorder
+// ~/.claude/settings.json) changes only what Criteria owns and doesn't reorder
 // the rest of the user's file.
 package settings
 

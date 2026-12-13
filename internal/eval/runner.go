@@ -50,13 +50,13 @@ func (r *Runner) claudeArgs() []string {
 // advice off for the without side.
 func (r *Runner) claudeEnv(side string) []string {
 	env := []string{
-		"THOUGHT_EVAL_OF=" + r.Seed.SessionID,
-		"THOUGHT_EVAL_SIDE=" + side,
-		"THOUGHT_ADVISE_MODE=assume",
-		"THOUGHT_ADVISE=1",
+		"CRITERIA_EVAL_OF=" + r.Seed.SessionID,
+		"CRITERIA_EVAL_SIDE=" + side,
+		"CRITERIA_ADVISE_MODE=assume",
+		"CRITERIA_ADVISE=1",
 	}
 	if side == "without" {
-		env[3] = "THOUGHT_ADVISE=0"
+		env[3] = "CRITERIA_ADVISE=0"
 	}
 	return env
 }

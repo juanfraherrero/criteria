@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-// GET /v1/eval/seed/:sessionId: what `thought eval` needs to replay a session
+// GET /v1/eval/seed/:sessionId: what `criteria eval` needs to replay a session
 // in a clean checkout (docs/eval.md).
 export const sessionIdSchema = z.string().min(1).max(200);
 
@@ -9,7 +9,7 @@ export const seedSchema = z.strictObject({
   repo: z.string().nullable(), // owner/name
   baseCommit: z.string().nullable(), // HEAD at the session's first prompt
   prompt: z.string(), // the first developer prompt
-  adviceBlock: z.string().nullable(), // what thought injected on it, if stored
+  adviceBlock: z.string().nullable(), // what Criteria injected on it, if stored
   feature: z
     .strictObject({
       prNumber: z.int(),

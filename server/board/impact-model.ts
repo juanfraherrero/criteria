@@ -21,9 +21,9 @@ export const percent = (v: number | null) =>
   v == null ? '–' : Math.round(v * 100) + '%';
 
 // A recorded zero is a known price. It supports a dollar comparison only.
-export function delta(without: number | null, withThought: number | null) {
-  if (without == null || withThought == null) return null;
-  const change = Number((withThought - without).toFixed(10));
+export function delta(without: number | null, withCriteria: number | null) {
+  if (without == null || withCriteria == null) return null;
+  const change = Number((withCriteria - without).toFixed(10));
   return { change, percent: without ? (change / without) * 100 : null };
 }
 
@@ -34,8 +34,8 @@ export function changeValue(delta: { change: number; percent: number | null }) {
   return pct.toLocaleString('en-US', { maximumFractionDigits: 1 }) + '%';
 }
 
-export function deltaLabel(without: number | null, withThought: number | null) {
-  const d = delta(without, withThought);
+export function deltaLabel(without: number | null, withCriteria: number | null) {
+  const d = delta(without, withCriteria);
   if (!d) return '–';
   if (!d.change) return 'Same cost';
   return changeValue(d) + (d.change < 0 ? ' lower' : ' higher');

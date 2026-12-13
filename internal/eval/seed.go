@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/Joaco-gavernet/thought/internal/config"
+	"github.com/juanfraherrero/criteria/internal/config"
 )
 
 // Seed is what the server knows of a recorded session: GET /v1/eval/seed/:id.
@@ -33,7 +33,7 @@ type Feature struct {
 func FetchSeed(ctx context.Context, client *http.Client, cfg config.Config, session string) (Seed, error) {
 	var s Seed
 	if !cfg.Sends() {
-		return s, fmt.Errorf("no server configured (thought install --server URL --token TOKEN)")
+		return s, fmt.Errorf("no server configured (criteria install --server URL --token TOKEN)")
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, cfg.Server+"/v1/eval/seed/"+url.PathEscape(session), nil)
 	if err != nil {

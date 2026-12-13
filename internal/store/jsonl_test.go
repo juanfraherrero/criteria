@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Joaco-gavernet/thought/internal/event"
+	"github.com/juanfraherrero/criteria/internal/event"
 )
 
 func seqs(t *testing.T, dir string) []int64 {

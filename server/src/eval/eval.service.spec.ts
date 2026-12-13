@@ -68,8 +68,8 @@ describe('EvalService.seed', () => {
   });
 
   it('returns the block injected on the first prompt', async () => {
-    const s = new EvalService(repo({ adviceBlock: async () => '[thought] x' }));
-    expect((await s.seed('sid')).adviceBlock).toBe('[thought] x');
+    const s = new EvalService(repo({ adviceBlock: async () => '[criteria] x' }));
+    expect((await s.seed('sid')).adviceBlock).toBe('[criteria] x');
   });
 
   it('includes the linked pull request', async () => {
