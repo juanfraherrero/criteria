@@ -42,6 +42,23 @@ jobs:
       - name: the archive install.sh downloads works
         run: tar -xzf dist/criteria_linux_amd64.tar.gz -C "$RUNNER_TEMP" criteria && "$RUNNER_TEMP/criteria" version
       - run: sh -n install.sh
+      # The real installer against the snapshot, served locally: download,
+      # checksum, install, hooks in a temp HOME.
+      - name: install.sh installs the snapshot and its hooks
+        run: |
+          set -eu
+          (cd dist && python3 -m http.server 8765 >/dev/null 2>&1 &)
+          sleep 1
+          h="$RUNNER_TEMP/home"; mkdir -p "$h"
+          env -i HOME="$h" PATH=/usr/bin:/bin CRITERIA_BASE_URL=http://127.0.0.1:8765 \
+            CRITERIA_INSTALL_DIR="$h/bin" sh install.sh
+          "$h/bin/criteria" version
+          python3 -c 'import json,sys; h=json.load(open(sys.argv[1]))["hooks"]; n=sum(x["command"].endswith("/criteria\" hook claude") for e in h.values() for g in e for x in g["hooks"]); print(n, "criteria hooks"); sys.exit(n != 15)' "$h/.claude/settings.json"
+          # a corrupt archive is refused
+          printf x >> dist/criteria_linux_amd64.tar.gz
+          if env -i HOME="$h" PATH=/usr/bin:/bin CRITERIA_BASE_URL=http://127.0.0.1:8765 \
+            CRITERIA_INSTALL_DIR="$h/bin2" sh install.sh; then exit 1; fi
+          test ! -e "$h/bin2/criteria"
       - name: install.ps1 parses
         shell: pwsh
         run: |

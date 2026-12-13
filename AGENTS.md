@@ -169,9 +169,13 @@ make install AGENT=codex   # go install + criteria install --agent $(AGENT)
 
 - CI must be green on Linux, macOS and Windows before merging.
 - Release: `git tag vX.Y.Z && git push origin vX.Y.Z` → goreleaser publishes.
-  **No release has been published yet; publishing one needs the team's explicit OK.**
-- The repo is private: `install.sh` / `install.ps1` can't download releases
-  without auth until it's public (`go install` or `gh release download` meanwhile).
+  Each release needs the team's explicit OK. **v0.1.0** (2026-12-13, main at
+  64e46a1) is the first one.
+- The repo is `juanfraherrero/criteria` (renamed from `thought`; same repo ID,
+  so the VPS deploy, which pins the ID, kept working). It is private:
+  `install.sh` / `install.ps1` can't download releases without auth until it's
+  public. Meanwhile fetch the release with `gh release download` and point the
+  installer at it with `CRITERIA_BASE_URL` (CI does this with the snapshot).
 
 ## How we work
 
