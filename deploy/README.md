@@ -145,6 +145,7 @@ use the browser's Back and Forward controls. A refresh keeps the current page.
 | Feature details | `/features/:code` and its `/attempts`, `/insights`, `/replays`, `/contributors` and `/contributors/traces` pages |
 | Traces | `/traces`, `/traces/:id`, `/traces/:id/turns`, `/traces/:id/events` |
 | Repository insights | `/insights`, `/insights/attempts`, `/insights/replays` with the repository in the `repo` query parameter |
+| Groups and impact | `/insights/groups` (tree per category, `node` selects a node; fill it with `POST /v1/analysis/pipeline`) and `/insights/impact` (cost per success, hidden tests, judge wins, side-by-side player), both with `repo` |
 | Board and comparison | `/board`, `/compare`, `/compare/:left/:right` |
 
 Circle size shows the number of traces. Hover over a circle or focus it with

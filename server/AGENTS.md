@@ -61,6 +61,7 @@ it, [../deploy/README.md](../deploy/README.md).
   read `/ui/api/{repos,features,insights,replays}` (
   comparisons, insights, attempts) and `/ui/api/sessions/:id/playback`
   (`playback.ts`, pure: a session as timed lines for the side-by-side player).
+  Groups and Impact read `/ui/api/{groups,impact}?repo=` (`groups.ts`: tree per category with its insights and the new-category alarm; `impact.ts`: cost per success and test rates from `replay_runs`; both pure, shaped by the service from read-only SQL).
 - Never log request bodies.
 - The data is sensitive (prompts, file contents, secrets): no telemetry to
   third-party services. The scaffold's `@nestjs/observe` was removed on purpose.

@@ -248,7 +248,8 @@ function workspace(ws: Workspace) {
     if (
       page === 'insights' &&
       (parts.length === 1 ||
-        (parts.length === 2 && ['attempts', 'replays'].includes(id)))
+        (parts.length === 2 &&
+          ['attempts', 'replays', 'groups', 'impact'].includes(id)))
     )
       content = analysisView(
         ws,
@@ -257,6 +258,7 @@ function workspace(ws: Workspace) {
         params,
         analysis,
         signal,
+        player.open,
       );
     if (page === 'board' && parts.length === 1) content = boardView(ws, motion);
     if (page === 'compare' && (parts.length === 1 || parts.length === 3)) {
