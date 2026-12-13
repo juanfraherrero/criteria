@@ -51,12 +51,15 @@ internal/transcript/       incremental transcript reading: offsets in $THOUGHT_H
 internal/store/            Store interface; jsonl.go = the spool, thought's outbox (seq per record)
 internal/config/           server URL + token (config.json), installation ID
 internal/sender/           `thought flush`: sends the spool to the ingest API in batches, empties it
+internal/gitref/           repo (owner/name of origin), branch, commit of a directory; sent with
+                           SessionStart and UserPromptSubmit hooks (server: session_refs)
 internal/advise/           Claude UserPromptSubmit: asks POST /v1/advise (2 s max) what the agent
                            should know, printed as additionalContext (docs/advise-api.md)
 internal/settings/         JSON object that keeps key order (never reorder the user's files)
 internal/lock/             cross-process file lock (hooks of one session run in parallel)
 server/                    NestJS service in front of Postgres: owns the schema (Drizzle,
                            server/drizzle/), POST /v1/events (ingest, Zod-validated),
+                           POST /v1/analysis/sync (GitHub PRs → features, sessions → attempts),
                            GET /health. Has its own AGENTS.md
 docs/ingest-api.md         the ingest API contract thought's client follows
 docs/advise-api.md         the advise API contract (context for a prompt)

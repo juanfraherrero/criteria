@@ -24,7 +24,8 @@ it, [../deploy/README.md](../deploy/README.md).
   `(installation_id, seq)`: insert with `on conflict do nothing`. A new table the
   writer needs gets its `GRANT` in the same migration. The derived tables
   (`features`, `attempts`, `attempt_sessions`, `embeddings`) are the exception:
-  recomputed from events and GitHub, so the writer may also update and delete them.
+  recomputed from events and GitHub, so the writer may also update and delete
+  them. `session_refs` is not derived that way: insert-only, written at ingest.
 - **Every input is validated with Zod.** The environment at startup
   (`src/env/env.ts`), every request body through `@Body({ schema })` (the
   global `StandardSchemaValidationPipe`, registered as `APP_PIPE`), and each
@@ -36,6 +37,9 @@ it, [../deploy/README.md](../deploy/README.md).
   repository: queries; `ingest.schemas.ts`: the envelope; `sources.ts`: the
   payloads). `src/setup.ts` holds what `main.ts` and the e2e test both apply
   (body limit, shutdown hooks).
+- `src/analysis/` turns events into features: `github.ts` (the REST calls,
+  Zod-read), `link.ts` (pure: sessions on branches → attempts), the
+  repository and service behind `POST /v1/analysis/sync`.
 - `src/viewer/` is the trace viewer (`/ui`): one page (`page.ts`, no build,
   no third-party code, every value through `textContent`, a nonce CSP), its
   sign-in (scrypt hash of one master password, an HMAC-signed cookie, 5

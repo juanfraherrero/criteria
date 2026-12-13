@@ -8,7 +8,7 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
-import { events, sessions } from './../src/db/schema.js';
+import { events, sessionRefs, sessions } from './../src/db/schema.js';
 import { configureApp } from './../src/setup.js';
 
 // Needs a migrated database at DATABASE_URL, as thought_writer (deploy/compose.yaml,
@@ -57,6 +57,7 @@ describe('App (e2e)', () => {
         kind: 'hook',
         sessionId: 'e2e-session',
         readAt,
+        git: { repo: 'acme/shop', branch: 'feat/export', commit: 'abc123' },
         payload: {
           session_id: 'e2e-session',
           hook_event_name: 'SessionStart',
@@ -114,7 +115,7 @@ describe('App (e2e)', () => {
     expect(JSON.stringify(res.body.message)).toContain('seq');
   });
 
-  it('stores the valid events and reports the invalid one', async () => {
+  it('stores the valid events, and where the session stood in git, and reports the invalid one', async () => {
     const res = await post(batch).expect(200);
     expect(res.body).toEqual({
       accepted: 2,
@@ -150,6 +151,21 @@ describe('App (e2e)', () => {
       externalId: 'e2e-session',
     });
     expect(session.startedAt).toEqual(new Date('2026-12-13T01:00:00.000Z')); // the earliest captured_at
+
+    // The hook that carried git left where the session stood.
+    const refs = await db
+      .select()
+      .from(sessionRefs)
+      .where(eq(sessionRefs.installationId, installation.id));
+    expect(refs).toEqual([
+      expect.objectContaining({
+        seq: 1,
+        sessionId: session.id,
+        repo: 'acme/shop',
+        branch: 'feat/export',
+        commit: 'abc123',
+      }),
+    ]);
   });
 
   it('stores nothing twice when thought retries', async () => {

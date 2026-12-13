@@ -163,6 +163,18 @@ THOUGHT_VOYAGE_API_KEY=…      # embeddings
 THOUGHT_GITHUB_TOKEN=…        # read pull requests of the analysed repos
 ```
 
+The GitHub token only needs read access to pull requests (a fine-grained
+token with "Pull requests: read" on the analysed repos). Public repositories
+can be synced without one, at GitHub's anonymous rate limit (60 requests an
+hour: one per page of pull requests and one per changed pull request). Then
+sync a repo:
+
+```sh
+curl -s -X POST http://127.0.0.1:3000/v1/analysis/sync \
+  -H "Authorization: Bearer $THOUGHT_INGEST_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"repo":"owner/name"}'
+```
+
 The database image is `pgvector/pgvector:pg18` (Postgres 18 with pgvector).
 On a server that ran `postgres:18`, the data volume works as is: pull, recreate
 `db`, then migrate as usual.

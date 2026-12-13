@@ -24,6 +24,14 @@ export const ingestEventSchema = z.strictObject({
   turnId: id.optional(), // hint: the last prompt id thought saw in this transcript
   readAt: z.iso.datetime({ offset: true }), // when thought read it; captured_at falls back to it
   file: z.string().max(1024).optional(), // the transcript a line came from
+  // Where the session stood in git (SessionStart and prompt hooks): session_refs.
+  git: z
+    .strictObject({
+      repo: z.string().max(300).optional(), // owner/name
+      branch: z.string().max(300).optional(),
+      commit: z.string().max(64).optional(),
+    })
+    .optional(),
   payload: z.json(), // raw: the hook's stdin, a transcript line, a turn record
 });
 

@@ -1,13 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { events, installations, sessions } from '../db/schema.js';
+import { events, installations, sessionRefs, sessions } from '../db/schema.js';
 
 export const DEFAULT_WORKSPACE = '00000000-0000-0000-0000-000000000000';
 
 export type InstallationRow = typeof installations.$inferInsert;
 export type SessionRow = typeof sessions.$inferInsert;
 export type EventRow = typeof events.$inferInsert;
+export type RefRow = typeof sessionRefs.$inferInsert;
 
 @Injectable()
 export class IngestRepository {
@@ -20,6 +21,7 @@ export class IngestRepository {
     installation: InstallationRow,
     newSessions: SessionRow[],
     rows: EventRow[],
+    refs: RefRow[] = [],
   ): Promise<number> {
     return this.db.transaction(async (tx) => {
       await tx.insert(installations).values(installation).onConflictDoNothing();
@@ -31,6 +33,8 @@ export class IngestRepository {
         .values(rows)
         .onConflictDoNothing()
         .returning({ seq: events.seq });
+      if (refs.length)
+        await tx.insert(sessionRefs).values(refs).onConflictDoNothing();
       return inserted.length;
     });
   }

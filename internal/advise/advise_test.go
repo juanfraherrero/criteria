@@ -121,17 +121,3 @@ func TestEnabledAndWorth(t *testing.T) {
 		t.Error("only the developer's prompts are worth advice")
 	}
 }
-
-func TestRepoName(t *testing.T) {
-	for url, want := range map[string]string{
-		"git@github.com:Joaco-gavernet/thought.git":       "Joaco-gavernet/thought",
-		"https://github.com/Joaco-gavernet/thought":       "Joaco-gavernet/thought",
-		"https://github.com/Joaco-gavernet/thought.git\n": "Joaco-gavernet/thought",
-		"ssh://git@github.com/o/r.git":                    "o/r",
-		"":                                                "",
-	} {
-		if got := RepoName(url); got != want {
-			t.Errorf("RepoName(%q) = %q, want %q", url, got, want)
-		}
-	}
-}

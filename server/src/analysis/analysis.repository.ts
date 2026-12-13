@@ -1,0 +1,136 @@
+import { Injectable } from '@nestjs/common';
+import { InjectDrizzle } from '@nestjs/drizzle';
+import { and, eq, inArray, isNotNull, max, min, sql } from 'drizzle-orm';
+import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import {
+  attempts,
+  attemptSessions,
+  events,
+  features,
+  sessionRefs,
+} from '../db/schema.js';
+import { DEFAULT_WORKSPACE } from '../ingest/ingest.repository.js';
+import type { AttemptPlan, FeatureRef, SessionOnBranch } from './link.js';
+
+export type FeatureRow = typeof features.$inferInsert;
+
+@Injectable()
+export class AnalysisRepository {
+  constructor(@InjectDrizzle() private readonly db: NodePgDatabase) {}
+
+  // What's stored for each pull request of a repo: to skip refetching the
+  // files of one that didn't change.
+  async storedFeatures(
+    repo: string,
+  ): Promise<Map<number, { updatedAt?: string; files?: unknown }>> {
+    const rows = await this.db
+      .select({ prNumber: features.prNumber, data: features.data })
+      .from(features)
+      .where(eq(features.repo, repo));
+    return new Map(
+      rows.map((r) => [
+        r.prNumber,
+        r.data as { updatedAt?: string; files?: unknown },
+      ]),
+    );
+  }
+
+  async upsertFeatures(rows: FeatureRow[]): Promise<FeatureRef[]> {
+    if (!rows.length) return [];
+    const saved = await this.db
+      .insert(features)
+      .values(rows)
+      .onConflictDoUpdate({
+        target: [features.repo, features.prNumber],
+        set: {
+          title: sql`excluded.title`,
+          state: sql`excluded.state`,
+          headBranch: sql`excluded.head_branch`,
+          mergedAt: sql`excluded.merged_at`,
+          closedAt: sql`excluded.closed_at`,
+          data: sql`excluded.data`,
+          updatedAt: sql`now()`,
+        },
+      })
+      .returning({
+        id: features.id,
+        prNumber: features.prNumber,
+        headBranch: features.headBranch,
+        state: features.state,
+      });
+    return saved.map((f) => ({
+      ...f,
+      state: f.state as FeatureRef['state'],
+    }));
+  }
+
+  // Every (session, branch) seen in a repo, with when the session was first
+  // on that branch and its latest event overall.
+  async sessionsOnBranches(repo: string): Promise<SessionOnBranch[]> {
+    const seen = await this.db
+      .select({
+        sessionId: sessionRefs.sessionId,
+        branch: sessionRefs.branch,
+        firstSeen: min(sessionRefs.capturedAt),
+      })
+      .from(sessionRefs)
+      .where(and(eq(sessionRefs.repo, repo), isNotNull(sessionRefs.branch)))
+      .groupBy(sessionRefs.sessionId, sessionRefs.branch);
+    if (!seen.length) return [];
+    const ids = [...new Set(seen.map((s) => s.sessionId))];
+    const last = await this.db
+      .select({ sessionId: events.sessionId, at: max(events.capturedAt) })
+      .from(events)
+      .where(inArray(events.sessionId, ids))
+      .groupBy(events.sessionId);
+    const lastBy = new Map(last.map((l) => [l.sessionId, l.at]));
+    return seen.map((s) => ({
+      sessionId: s.sessionId,
+      branch: s.branch!,
+      firstSeen: s.firstSeen!,
+      lastActivity: lastBy.get(s.sessionId) ?? s.firstSeen!,
+    }));
+  }
+
+  // Attempts are recomputed whole: upsert by (repo, branch), and their
+  // sessions replaced, in one transaction.
+  async saveAttempts(repo: string, plans: AttemptPlan[]): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      for (const p of plans) {
+        const [row] = await tx
+          .insert(attempts)
+          .values({
+            workspaceId: DEFAULT_WORKSPACE,
+            repo,
+            branch: p.branch,
+            featureId: p.featureId,
+            outcome: p.outcome,
+            data: {
+              sessions: p.sessionIds.length,
+              firstActivity: p.firstActivity.toISOString(),
+              lastActivity: p.lastActivity.toISOString(),
+            },
+          })
+          .onConflictDoUpdate({
+            target: [attempts.repo, attempts.branch],
+            set: {
+              featureId: sql`excluded.feature_id`,
+              outcome: sql`excluded.outcome`,
+              // keep what later steps added (metrics, category), refresh the rest
+              data: sql`${attempts.data} || excluded.data`,
+              updatedAt: sql`now()`,
+            },
+          })
+          .returning({ id: attempts.id });
+        await tx
+          .delete(attemptSessions)
+          .where(eq(attemptSessions.attemptId, row.id));
+        await tx
+          .insert(attemptSessions)
+          .values(
+            p.sessionIds.map((sessionId) => ({ attemptId: row.id, sessionId })),
+          );
+      }
+    });
+  }
+}

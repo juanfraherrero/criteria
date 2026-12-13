@@ -57,6 +57,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `TestPromptHookPrintsAdviceAndStillRecords` | On Claude's `UserPromptSubmit`, the server's advice is printed as `hookSpecificOutput.additionalContext` (valid JSON), and the prompt is recorded as before. |
 | `TestPromptHookStaysSilentWithoutAdvice` | No stdout and the event still recorded when advice is off (`THOUGHT_ADVISE=0`), the server lacks the endpoint (404), fails (500), has nothing to say, the prompt is the harness's (`<task-notification>`), or the event isn't a prompt; the server is only asked about prompts. |
 | `TestPromptHookWithTheServerDown` | An unreachable server: exit 0, nothing printed, the failure in `errors.log`. |
+| `TestHookRecordsWhereTheSessionStandsInGit` | `SessionStart` and `UserPromptSubmit` records carry the repo (`owner/name`), branch and commit of `cwd`; other hooks don't run git. |
 | `TestReinstallKeepsTheSavedToken` | Running `thought install --server URL` again without `--token` keeps the saved token instead of failing; a first install without a token is still refused. |
 | `TestCodexTurnRecordsAreSpooled` | Codex turn records also go to the spool (`kind: turn`, with a seq): the prompt once, despite a retried submit, then its answer. |
 
@@ -80,6 +81,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `TestFlushLogsRejectedEventsAndDropsRefusedBatches` | Events the server rejects are logged with their seq; a batch it refuses (400) is logged and dropped, so it can't block the spool. |
 | `TestFlushSplitsABatchTheServerFindsTooLarge` | On a 413 the batch is resent in smaller ones, and everything arrives. |
 | `TestFlushSendsAtMost500PerBatch` | No batch has more than 500 events (the server's limit). |
+| `TestFlushSendsWhereTheSessionStoodInGit` | A hook's git ref goes in the event's `git`; one past the server's limits is left out rather than getting the batch refused. |
 | `TestFlushSkipsLinesItCantSend` | Lines spooled before records had a seq, lines that aren't JSON, and records without a session are skipped instead of sinking a whole batch. |
 | `TestFlushKeepsRecordsWrittenWhileItSends` | A record a hook writes while a batch is in flight isn't lost when the spool is emptied: it's sent too. |
 | `TestFlushCarriesCodexTurnsToRolloutLines` | A Codex rollout line without `payload.turn_id` gets the last turn seen in the same rollout; lines before the first turn get none. |
@@ -104,6 +106,14 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `TestCommand` | The hook command quotes the binary's path (spaces) and uses forward slashes on Windows. |
 | `TestOnlyTheSessionEdgesAndThePromptAreSync` | `SessionStart`, `SessionEnd` and `UserPromptSubmit` are installed sync (only a sync hook can add context to a prompt); every other event stays async. |
 
+### Go: `internal/gitref` (where a directory stands in git)
+
+| Test | Guarantees |
+|---|---|
+| `TestReadARepository` | A repository gives `owner/name` of `origin`, the branch and the 40-char commit; one without commits gives nothing. |
+| `TestReadOutsideARepository` | A plain directory, or none, gives an empty ref. |
+| `TestRepoName` | ssh and https remotes become `owner/name`. |
+
 ### Go: `internal/advise` (asking the server about a prompt)
 
 | Test | Guarantees |
@@ -115,7 +125,6 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `TestAskCapsTheContext` | At most `MaxContext` bytes are added, cut on a character boundary. |
 | `TestClaudeOutput` | The output is the JSON Claude Code reads from a `UserPromptSubmit` hook, with the text escaped. |
 | `TestEnabledAndWorth` | Advice is on unless `THOUGHT_ADVISE=0`; blank prompts and the harness's own (`<…>`) aren't sent. |
-| `TestRepoName` | ssh and https remotes become `owner/name`. |
 
 ### Go: `internal/transcript` (reading transcripts)
 
@@ -181,6 +190,9 @@ test by its function, a Vitest test by its `describe > it` names. The
 | Test | Guarantees |
 |---|---|
 | `ingestBatchSchema > accepts a well-formed batch` | A batch as docs/ingest-api.md describes it passes. |
+| `ingestBatchSchema > accepts where the session stood in git, any part of it` | `git` with any of `repo`, `branch`, `commit` is accepted. |
+| `ingestBatchSchema > rejects an unknown git field` | `git` is strict too. |
+| `ingestBatchSchema > rejects a commit longer than 64 characters` | `git` fields have length limits. |
 | `ingestBatchSchema > rejects an unknown envelope field` | The envelope is strict: an unknown field is refused. |
 | `ingestBatchSchema > rejects an unknown agent` | Only `claude` and `codex`. |
 | `ingestBatchSchema > rejects a negative seq` | `seq` is ≥ 0. |
@@ -217,9 +229,36 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `App (e2e) > GET /health answers ok, without a token` | Health needs no token and reaches the database. |
 | `App (e2e) > refuses a missing or wrong token with 401` | No token or a wrong one: 401. |
 | `App (e2e) > refuses a malformed envelope with 400, saying where` | A malformed envelope: 400 naming the field. |
-| `App (e2e) > stores the valid events and reports the invalid one` | A batch with one invalid event stores the others with their extracted columns, creates the session with its earliest `captured_at`, and reports the invalid one with its issue. |
+| `App (e2e) > stores the valid events, and where the session stood in git, and reports the invalid one` | A batch with one invalid event stores the others with their extracted columns, creates the session with its earliest `captured_at`, stores the hook's `git` in `session_refs`, and reports the invalid one with its issue. |
 | `App (e2e) > stores nothing twice when thought retries` | Resending a batch stores nothing: `accepted: 0`, all `duplicates`. |
 | `App (e2e) > refuses a body over 10 MB with 413` | A body over 10 MB: 413. |
+
+### Server unit: `server/src/analysis/link.spec.ts` (sessions → attempts)
+
+| Test | Guarantees |
+|---|---|
+| `planAttempts > groups sessions by branch and takes the outcome from its pull request` | Sessions on one branch form one attempt, with first and last activity; merged → `merged`, closed → `closed`, open → `in_progress`. |
+| `planAttempts > calls a branch without a pull request abandoned once it has been quiet long enough` | No pull request: `abandoned` after the quiet period, `in_progress` before. |
+| `planAttempts > skips the default branch and a detached HEAD` | Neither is an attempt. |
+| `planAttempts > lets the latest pull request from a branch decide` | A branch reused for several pull requests links to the latest. |
+| `planAttempts > puts a session that switched branches in each attempt` | A session seen on two branches belongs to both attempts. |
+
+### Server unit: `server/src/analysis/github.spec.ts` (the GitHub client)
+
+| Test | Guarantees |
+|---|---|
+| `GithubClient > reads every page of pull requests, with the token` | Pagination until a short page; the token goes as a bearer. |
+| `GithubClient > reads public repositories without a token` | Without `GITHUB_TOKEN` no `Authorization` header is sent. |
+| `GithubClient > reads the default branch and a pull request files` | Default branch and changed files are read and validated. |
+| `GithubClient > fails on an error status, naming the endpoint, and on an unexpected shape` | A non-2xx is an error naming the endpoint (no query, no token); a response of the wrong shape is refused. |
+
+### Server e2e: `server/test/analysis.e2e-spec.ts` (sync over real Postgres, fake GitHub)
+
+| Test | Guarantees |
+|---|---|
+| `Analysis sync (e2e) > links sessions to pull requests by branch` | Sessions sent with `git` become attempts: merged, closed and abandoned (no pull request, quiet), `main` skipped, a fork's pull request ignored; features keep their files and base branch. |
+| `Analysis sync (e2e) > syncs again without duplicating, and without refetching unchanged files` | A second sync updates in place: same attempts and links, no new file requests for unchanged pull requests. |
+| `Analysis sync (e2e) > refuses a bad repo name and a missing token` | 400 for a repo that isn't `owner/name`, 401 without the token. |
 
 ### Server e2e: `server/test/viewer.e2e-spec.ts` (the viewer over real Postgres)
 
@@ -242,7 +281,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `gofmt`, `go vet` | Go code is formatted and vetted. |
 | `release-snapshot` | Every release binary builds; the Linux archive's binary runs; `install.sh` and `install.ps1` parse. |
 | Migrations twice | Every migration applies on an empty database, and applying again changes nothing (each deploy re-runs them). |
-| `deploy/smoke.sh` | The ten tables exist, the `default` workspace is there, `events.data` is lz4; `thought_writer` appends and a retry is a no-op, but it can't update, delete or create a workspace; pgvector is installed; the writer can update and delete derived tables, and a cosine search returns the nearest vector; the migrations are recorded. |
+| `deploy/smoke.sh` | The eleven tables exist, the `default` workspace is there, `events.data` is lz4; `thought_writer` appends and a retry is a no-op, but it can't update, delete or create a workspace; pgvector is installed; the writer can update and delete derived tables, and a cosine search returns the nearest vector; the migrations are recorded. |
 | `npm run lint`, `npm run build`, `docker build` | The server lints, compiles, and its image builds. |
 
 ## Checks run by hand

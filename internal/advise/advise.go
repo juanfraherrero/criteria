@@ -11,8 +11,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"os/exec"
-	"regexp"
 	"strings"
 	"time"
 
@@ -96,36 +94,6 @@ func ClaudeOutput(text string) []byte {
 		},
 	})
 	return append(b, '\n')
-}
-
-// Git returns the repository (owner/name of the origin remote) and branch of
-// dir, or empty strings when it isn't a repository or git takes too long.
-func Git(dir string) (repo, branch string) {
-	if dir == "" {
-		return "", ""
-	}
-	run := func(args ...string) string {
-		ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
-		defer cancel()
-		out, err := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...).Output()
-		if err != nil {
-			return ""
-		}
-		return strings.TrimSpace(string(out))
-	}
-	branch = run("rev-parse", "--abbrev-ref", "HEAD")
-	return RepoName(run("remote", "get-url", "origin")), branch
-}
-
-var remote = regexp.MustCompile(`[:/]([^/:]+)/([^/]+?)(?:\.git)?/?$`)
-
-// RepoName turns a remote URL (ssh or https) into owner/name.
-func RepoName(url string) string {
-	m := remote.FindStringSubmatch(strings.TrimSpace(url))
-	if m == nil {
-		return ""
-	}
-	return m[1] + "/" + m[2]
 }
 
 func clip(s string, n int) string {

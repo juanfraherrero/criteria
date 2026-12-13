@@ -5,6 +5,7 @@ import {
   DEFAULT_WORKSPACE,
   type EventRow,
   IngestRepository,
+  type RefRow,
   type SessionRow,
 } from './ingest.repository.js';
 import { parseEvent } from './sources.js';
@@ -19,6 +20,7 @@ export class IngestService {
     const { installation } = batch;
     const rejected: IngestResult['rejected'] = [];
     const rows: EventRow[] = [];
+    const refs: RefRow[] = [];
     const sessionsById = new Map<string, SessionRow>();
 
     for (const event of batch.events) {
@@ -54,6 +56,18 @@ export class IngestService {
         capturedAt: p.capturedAt,
         data: event.payload,
       });
+      const git = event.git;
+      if (git && (git.repo || git.branch || git.commit)) {
+        refs.push({
+          installationId: installation.id,
+          seq: event.seq,
+          sessionId: session,
+          capturedAt: p.capturedAt,
+          repo: git.repo ?? null,
+          branch: git.branch ?? null,
+          commit: git.commit ?? null,
+        });
+      }
     }
 
     const accepted = await this.repository.append(
@@ -68,6 +82,7 @@ export class IngestService {
       },
       [...sessionsById.values()],
       rows,
+      refs,
     );
     return { accepted, duplicates: rows.length - accepted, rejected };
   }
