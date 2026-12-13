@@ -1,4 +1,5 @@
 .owner-photo { position:relative; display:inline-grid; place-items:center; flex:none; width:22px; height:22px; overflow:hidden; border-radius:50%; background:var(--subtle); color:var(--muted); font:500 11px/1 var(--sans); }
+.owner-photo:empty::before { content:attr(data-initial); }
 .owner-photo img { width:100%; height:100%; object-fit:cover; }
 .owner-photo::after { content:''; position:absolute; inset:0; border-radius:50%; box-shadow:inset 0 0 0 1px #80808030; }
 .feature-ref { display:flex; align-items:center; font-weight:400; gap:6px; flex-wrap:wrap; overflow-wrap:anywhere; }

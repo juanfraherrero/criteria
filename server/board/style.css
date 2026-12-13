@@ -195,9 +195,10 @@ a.crumb:hover, .text-link:hover { text-decoration: underline; }
 .network-figure .legend { font-family:var(--sans); }
 .graph-switch small { display: block; margin-bottom: 4px; }
 .segmented { display:inline-flex; gap:2px; padding:3px; border:1px solid var(--line); border-radius:9px; background:var(--subtle); }
-.segmented a { white-space:nowrap; color:var(--muted); border-radius:6px; padding:5px 12px; font-size:13px; font-weight:500; text-align:center; }
-.segmented a:hover { color:var(--text); }
-.segmented .selected { color:var(--text); background:var(--surface); box-shadow:0 1px 3px #0002,0 0 0 1px #00000005; }
+.segmented button { border:0; background:none; }
+.segmented :is(a,button) { white-space:nowrap; color:var(--muted); border-radius:6px; padding:5px 12px; font-size:13px; font-weight:500; text-align:center; }
+.segmented :is(a,button):hover { color:var(--text); }
+.segmented :is(.selected,[aria-pressed=true]) { color:var(--text); background:var(--surface); box-shadow:0 1px 3px #0002,0 0 0 1px #00000005; }
 .edge { fill: none; stroke: var(--muted); stroke-width: 1.2px; }
 .edge.is-active { stroke: var(--accent); stroke-width: 1.75px; }
 .route-dot { fill: var(--accent); pointer-events: none; }

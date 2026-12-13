@@ -1,3 +1,4 @@
+import { categoryLabel } from './model.js';
 import type { EngineNode, EngineTree } from '../src/viewer/groups.js';
 
 // The Engine view's state and arithmetic. Pure: engine.ts draws from it.
@@ -6,7 +7,7 @@ export type EngineAction = 'sync' | 'insights' | 'pipeline';
 
 export const actionLabels: Record<EngineAction, string> = {
   sync: 'Sync',
-  insights: 'Insights',
+  insights: 'Analysis',
   pipeline: 'Pipeline',
 };
 
@@ -16,8 +17,7 @@ export function descendants(node: EngineNode): EngineNode[] {
   return node.children.flatMap((c) => [c, ...descendants(c)]);
 }
 
-// Expanding a group shows its children (a leaf shows its traces). Collapsing
-// it also folds everything below, so opening it again shows one level.
+// A collapsed group opens one level at a time, even if more were visible before.
 export function toggle(expanded: ReadonlySet<string>, node: EngineNode) {
   const next = new Set(expanded);
   if (next.has(node.id)) {
@@ -27,8 +27,32 @@ export function toggle(expanded: ReadonlySet<string>, node: EngineNode) {
   return next;
 }
 
-export const canExpand = (node: EngineNode) =>
-  node.children.length > 0 || (node.attempts?.length ?? 0) > 0;
+// Parent membership already includes every child. Insights belong to one group.
+export function overview(trees: EngineTree[]) {
+  const nodes = trees.flatMap(({ root }) => [root, ...descendants(root)]);
+  return {
+    attempts: attemptCount(trees),
+    groups: nodes.length,
+    insights: nodes.reduce((total, n) => total + n.insights.length, 0),
+  };
+}
+
+export function matchingGroups(trees: EngineTree[], query: string) {
+  const text = query.trim().toLowerCase();
+  return trees.flatMap((tree) => {
+    const category = categoryLabel(tree.category).toLowerCase();
+    return [tree.root, ...descendants(tree.root)]
+      .filter(
+        (node) =>
+          category.includes(text) || node.name.toLowerCase().includes(text),
+      )
+      .map((node) => ({ node, tree }));
+  });
+}
+
+export function groupAttempts(node: EngineNode) {
+  return [node, ...descendants(node)].flatMap((n) => n.attempts ?? []);
+}
 
 // Levels available below a node: 0 for a leaf.
 export function levelsBelow(node: EngineNode): number {

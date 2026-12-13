@@ -15,33 +15,35 @@ import { categoryLabel } from './model.js';
 import { el, icon } from './ui.js';
 import './groups.css';
 
+export function insightRow(i: InsightView) {
+  const body = el('div', 'insight-body', el('p', '', i.text));
+  if (i.steps.length) {
+    const steps = el('ol', 'group-steps');
+    for (const s of i.steps) steps.append(el('li', '', s));
+    body.append(steps);
+  }
+  const meta = el(
+    'div',
+    'insight-meta',
+    el('span', '', sourceLabel(i.source)),
+    el(
+      'small',
+      '',
+      i.evidenceCount + (i.evidenceCount === 1 ? ' attempt' : ' attempts'),
+    ),
+  );
+  if (i.savingUsd != null)
+    meta.append(el('small', '', 'Est. savings $' + i.savingUsd.toFixed(2)));
+  return el('article', 'insight-row', meta, body);
+}
+
 // A node's insights as one block per kind, in the style of the insights page.
 export function insightBlocks(insights: InsightView[]) {
   const out: Node[] = [];
   for (const { label, items } of insightSections(insights)) {
     const block = el('section', 'group-kind', el('h3', '', label));
     const list = el('div', 'insight-list');
-    for (const i of items) {
-      const body = el('div', 'insight-body', el('p', '', i.text));
-      if (i.steps.length) {
-        const steps = el('ol', 'group-steps');
-        for (const s of i.steps) steps.append(el('li', '', s));
-        body.append(steps);
-      }
-      const meta = el(
-        'div',
-        'insight-meta',
-        el('span', '', sourceLabel(i.source)),
-        el(
-          'small',
-          '',
-          i.evidenceCount + (i.evidenceCount === 1 ? ' attempt' : ' attempts'),
-        ),
-      );
-      if (i.savingUsd != null)
-        meta.append(el('small', '', 'Saves $' + i.savingUsd.toFixed(2)));
-      list.append(el('article', 'insight-row', meta, body));
-    }
+    list.append(...items.map(insightRow));
     block.append(list);
     out.push(block);
   }

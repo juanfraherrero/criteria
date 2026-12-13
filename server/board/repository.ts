@@ -6,7 +6,8 @@ import './repository.css';
 
 function ownerPhoto(repo: string) {
   const owner = repo.split('/')[0];
-  const photo = el('span', 'owner-photo', owner[0].toUpperCase());
+  const photo = el('span', 'owner-photo');
+  photo.dataset.initial = owner[0].toUpperCase();
   photo.title = 'GitHub owner @' + owner;
   photo.setAttribute('aria-hidden', 'true');
   const img = el('img');
