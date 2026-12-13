@@ -15,6 +15,7 @@ import {
   frictionCheckSchema,
   type PairAnalysis,
   pairAnalysisSchema,
+  canonicalSchema,
 } from './prompts.js';
 
 const HAIKU = 'claude-haiku-5-5';
@@ -64,6 +65,7 @@ interface World {
     cost: number | null;
     outcome?: string;
     featureId?: string;
+    closes?: number[];
     plan: Plan;
   }[];
   nodes: { id: string; parent?: string; depth: number; members: string[] }[];
@@ -85,6 +87,8 @@ class FakeStore implements ExtractStore {
         id: a.id,
         outcome: a.outcome ?? 'merged',
         featureId: a.featureId ?? null,
+        prNumber: a.featureId ? Number(a.featureId.replace(/\D/g, '')) : null,
+        closes: a.closes ?? [],
         files: null,
         sessionIds: [a.id],
         costUsd: a.cost,
@@ -149,6 +153,7 @@ interface Calls {
 function fakeLlm(opts: {
   friction?: FrictionCheck['facts'];
   differences?: PairAnalysis['differences'];
+  canonical?: number[][] | 'fail';
 }) {
   const calls: Calls = { friction: [], pair: [] };
   const llm: Llm = {
@@ -165,6 +170,10 @@ function fakeLlm(opts: {
       } else if (schema === (pairAnalysisSchema as unknown)) {
         calls.pair.push({ prompt });
         output = { differences: opts.differences ?? [] };
+      } else if (schema === (canonicalSchema as unknown)) {
+        if (opts.canonical === 'fail')
+          return Promise.reject(new Error('llm down'));
+        output = { groups: opts.canonical ?? [] };
       } else {
         throw new Error('unexpected schema');
       }
@@ -217,12 +226,13 @@ const run = (
   store = new FakeStore(w),
   minCount?: number,
   embedder: Embedder | null = null,
+  similarityThreshold?: number,
 ) => {
   const service = new ExtractService(store, llm, embedder);
   return {
     store,
     service,
-    go: () => service.run({ repo: 'acme/shop', minCount }),
+    go: () => service.run({ repo: 'acme/shop', minCount, similarityThreshold }),
   };
 };
 
@@ -657,5 +667,100 @@ describe('ExtractService similarity and diagnostics', () => {
     expect(d.pairsAnalysed).toBe(5);
     expect(d.differences).toBe(5);
     expect(d.differenceClusters).toBe(1);
+  });
+});
+
+describe('ExtractService same task, different pull requests', () => {
+  it('attempts of different PRs that close the same issue pair up and give a contrast insight', async () => {
+    const w = world(5, 10);
+    w.attempts.forEach((a, i) => {
+      a.featureId = `pr${i + 1}`; // each attempt has its own pull request
+      a.closes = [7];
+    });
+    const { llm } = fakeLlm({
+      differences: [
+        { key: 'make check', text: 'Tests run with make check', kind: 'verification', presentIn: 'good' },
+      ],
+    });
+    const { store, go } = run(w, llm);
+    const res = await go();
+    expect(res.nodes[0].diagnostics.pairs.sameFeature).toBe(25);
+    expect(res.nodes[0].diagnostics.pairs.twin).toBe(0);
+    expect(store.drafts('root', 'contrast')).toHaveLength(1);
+  });
+
+  it('without a closed issue each pull request is its own task', async () => {
+    const w = world(5, 10);
+    w.attempts.forEach((a, i) => {
+      a.featureId = `pr${i + 1}`;
+    });
+    const { llm } = fakeLlm({ differences: [] });
+    const res = await run(w, llm).go();
+    expect(res.nodes[0].diagnostics.pairs.sameFeature).toBe(0);
+  });
+});
+
+describe('ExtractService LLM canonicalisation', () => {
+  const corrected: Plan = { ...bad, corrections: 1 };
+  // Two facts that the embeddings keep apart.
+  const apart: Embedder = {
+    embed: (texts) =>
+      Promise.resolve(texts.map((t) => (/alpha/.test(t) ? [1, 0] : [0, 1]))),
+  };
+  const friction: FrictionCheck['facts'] = [
+    { signal: 0, fact: 'alpha: tests live in spec/', source: 'tool', knowableAtStart: true, key: 'a' },
+    { signal: 0, fact: 'beta: the suite is under spec/', source: 'tool', knowableAtStart: true, key: 'b' },
+  ];
+
+  it('merges the clusters the LLM says are the same and counts them', async () => {
+    const w = world(0, 10, { bad: corrected });
+    const { llm } = fakeLlm({ friction, canonical: [[0, 1]] });
+    const { store, go } = run(w, llm, undefined, undefined, apart);
+    const res = await go();
+    const d = res.nodes[0].diagnostics;
+    expect(d.factClusters).toBe(2);
+    expect(d.factClustersAfterLlm).toBe(1);
+    expect(store.drafts('root', 'friction')).toHaveLength(1);
+  });
+
+  it('keeps the embedding clusters when the LLM fails', async () => {
+    const w = world(0, 10, { bad: corrected });
+    const { llm } = fakeLlm({ friction, canonical: 'fail' });
+    const { store, go } = run(w, llm, undefined, undefined, apart);
+    const d = (await go()).nodes[0].diagnostics;
+    expect(d.factClusters).toBe(2);
+    expect(d.factClustersAfterLlm).toBe(2);
+    expect(store.drafts('root', 'friction')).toHaveLength(2);
+  });
+
+  it('merges differences too', async () => {
+    const w = world(5, 10);
+    w.attempts.forEach((a, i) => {
+      a.featureId = `pr${i + 1}`;
+      a.closes = [7];
+    });
+    const { llm } = fakeLlm({
+      differences: [
+        { key: 'a', text: 'alpha: run make check', kind: 'verification', presentIn: 'good' },
+        { key: 'b', text: 'beta: run the checks', kind: 'verification', presentIn: 'good' },
+      ],
+      canonical: [[0, 1]],
+    });
+    const d = (await run(w, llm, undefined, undefined, apart).go()).nodes[0]
+      .diagnostics;
+    expect(d.differenceClusters).toBe(2);
+    expect(d.differenceClustersAfterLlm).toBe(1);
+  });
+
+  it('a non-default threshold is passed through to the clustering', async () => {
+    const close: Embedder = {
+      embed: (texts) =>
+        Promise.resolve(texts.map((t) => (/alpha/.test(t) ? [1, 0] : [0.8, 0.6]))),
+    };
+    const { llm } = fakeLlm({ friction });
+    const loose = await run(world(0, 10, { bad: corrected }), llm, undefined, undefined, close, 0.7).go();
+    expect(loose.nodes[0].diagnostics.factClusters).toBe(1);
+    const strict = await run(world(0, 10, { bad: corrected }), llm, undefined, undefined, close, 0.9).go();
+    expect(strict.nodes[0].diagnostics.factClusters).toBe(2);
   });
 });

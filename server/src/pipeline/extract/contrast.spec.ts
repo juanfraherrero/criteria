@@ -2,6 +2,7 @@ import {
   aggregate,
   aggregateBySimilarity,
   pairs,
+  taskKeyOf,
   selectPairs,
   type Difference,
   type PairResult,
@@ -237,6 +238,34 @@ describe('aggregateBySimilarity', () => {
     ];
     expect(
       aggregateBySimilarity(results, vectorOf, { minPairs: 3 }).insights,
+    ).toEqual([]);
+  });
+});
+
+describe('task key', () => {
+  it('is the first closed issue, else the pull request', () => {
+    expect(taskKeyOf({ closes: [7, 9], prNumber: 3 })).toBe('issue:7');
+    expect(taskKeyOf({ closes: [], prNumber: 3 })).toBe('pr:3');
+    expect(taskKeyOf({ closes: [], prNumber: null })).toBeNull();
+  });
+
+  it('pairs attempts of different pull requests that close the same issue', () => {
+    const out = pairs([
+      a('g', 'good', { featureId: 'f1', taskKey: 'issue:7' }),
+      a('c', 'costly', { featureId: 'f2', taskKey: 'issue:7' }),
+      a('x', 'failed', { featureId: 'f3', taskKey: 'issue:8' }),
+    ]);
+    expect(out.map((p) => [p.good.id, p.bad.id, p.reason])).toEqual([
+      ['g', 'c', 'same_feature'],
+    ]);
+  });
+
+  it('without a task key, different features do not pair', () => {
+    expect(
+      pairs([
+        a('g', 'good', { featureId: 'f1' }),
+        a('c', 'costly', { featureId: 'f2' }),
+      ]),
     ).toEqual([]);
   });
 });

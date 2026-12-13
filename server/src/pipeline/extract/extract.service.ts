@@ -22,13 +22,20 @@ import {
   rateAttempts,
 } from '../complexity/efficiency.js';
 import { EMBEDDER, type Embedder } from '../../analysis/voyage.js';
-import { SIMILARITY_THRESHOLD } from './similarity.js';
+import {
+  type Cluster,
+  clusterBySimilarity,
+  mergeClusters,
+  SIMILARITY_THRESHOLD,
+} from './similarity.js';
 import {
   aggregateBySimilarity,
+  differenceItems,
   pairs,
   type PairResult,
   type RatedAttempt,
   selectPairs,
+  taskKeyOf,
 } from './contrast.js';
 import {
   emptyDiagnostics,
@@ -59,7 +66,11 @@ import {
   stepKey,
 } from './pattern.js';
 import {
+  CANONICAL_SYSTEM,
+  canonicalPrompt,
+  canonicalSchema,
   FRICTION_SYSTEM,
+  MAX_CANONICAL_ITEMS,
   frictionCheckSchema,
   frictionPrompt,
   PAIR_SYSTEM,
@@ -92,10 +103,14 @@ export function extractHash(
   members: readonly string[],
   analyzedAt: ReadonlyMap<string, string>,
   minCount = 10,
+  threshold = SIMILARITY_THRESHOLD,
 ): string {
   const parts = [...members].sort().map((id) => `${id}@${analyzedAt.get(id)}`);
   // The rating threshold changes who is "good": a new one is a new run.
   if (minCount !== 10) parts.push(`minCount=${minCount}`);
+  // Likewise the similarity threshold: it changes which facts recur.
+  if (threshold !== SIMILARITY_THRESHOLD)
+    parts.push(`similarity=${threshold}`);
   return createHash('sha256').update(parts.join('\n')).digest('hex');
 }
 
@@ -136,6 +151,7 @@ export class ExtractService {
         req.repo,
         req.minCount ?? 10,
         req.force ?? false,
+        req.similarityThreshold ?? SIMILARITY_THRESHOLD,
       );
     } catch (err) {
       if (err instanceof LlmError) throw new BadGatewayException(err.message);
@@ -170,6 +186,7 @@ export class ExtractService {
     repo: string,
     minCount: number,
     force: boolean,
+    threshold: number,
   ): Promise<ExtractResult> {
     const usage: Usage[] = [];
     const infos = new Map(
@@ -225,7 +242,7 @@ export class ExtractService {
 
     for (const node of order) {
       const members = node.members.filter((id) => infos.has(id)).sort();
-      const hash = extractHash(members, analyzedAt, minCount);
+      const hash = extractHash(members, analyzedAt, minCount, threshold);
       const base = {
         nodeId: node.id,
         category: node.category,
@@ -281,6 +298,7 @@ export class ExtractService {
           medianCost,
           embed,
           diagnostics,
+          threshold,
         ),
       );
       add(await this.pattern(rated.good, rated.bad, digestOf));
@@ -296,6 +314,7 @@ export class ExtractService {
           medianCost,
           embed,
           diagnostics,
+          threshold,
         ),
       );
 
@@ -363,6 +382,7 @@ export class ExtractService {
     medianCost: number | null,
     embed: Embed,
     diag: NodeDiagnostics,
+    threshold: number,
   ): Promise<InsightDraft[]> {
     if (members.length < MIN_FRICTION_MEMBERS) return [];
     const facts: Fact[] = [];
@@ -413,12 +433,26 @@ export class ExtractService {
     const sortedFacts = order.map((i) => facts[i]);
     const sortedMeta = order.map((i) => meta[i]);
     const vectors = await embed(sortedFacts.map((f) => f.text));
+    const before = clusterBySimilarity(
+      sortedFacts.map((f, i) => ({ key: f.key, vector: vectors[i] })),
+      threshold,
+    );
+    diag.factClusters += before.length;
+    const merges = await this.canonicalise(
+      llm,
+      usage,
+      before.map((c) => sortedFacts[c.central].text),
+    );
     const { recurring: groups, clusters } = recurringBySimilarity(
       sortedFacts,
       vectors,
-      { minSessions: 2, threshold: SIMILARITY_THRESHOLD },
+      {
+        minSessions: 2,
+        threshold,
+        refine: (c) => mergeClusters(c, merges),
+      },
     );
-    diag.factClusters += clusters;
+    diag.factClustersAfterLlm += clusters;
     return groups.map((r) => {
       const ms = r.indices.map((i) => sortedMeta[i]);
       const share = ms.reduce((a, m) => a + m.share, 0) / ms.length;
@@ -442,6 +476,29 @@ export class ExtractService {
         model: ATTEMPT_MODEL,
       };
     });
+  }
+
+  // The LLM's second pass over a node's clusters: groups of positions in
+  // `texts` (one representative text per cluster, biggest first) that say
+  // the same. Any failure keeps the embedding clusters.
+  private async canonicalise(
+    llm: Llm,
+    usage: Usage[],
+    texts: string[],
+  ): Promise<number[][]> {
+    if (texts.length < 2) return [];
+    try {
+      const { output, usage: u } = await llm.structured(
+        ATTEMPT_MODEL,
+        CANONICAL_SYSTEM,
+        canonicalPrompt(texts.slice(0, MAX_CANONICAL_ITEMS)),
+        canonicalSchema,
+      );
+      usage.push(u);
+      return output.groups;
+    } catch {
+      return [];
+    }
   }
 
   // The steps the good attempts share, and how they finish.
@@ -508,12 +565,14 @@ export class ExtractService {
     medianCost: number | null,
     embed: Embed,
     diag: NodeDiagnostics,
+    threshold: number,
   ): Promise<InsightDraft[]> {
     if (rated.length < 2) return [];
     const vectors = await this.store.taskVectors(members, EMBEDDING_MODEL);
     const forPairs: RatedAttempt[] = rated.map((r) => ({
       id: r.attempt.id,
       featureId: infos.get(r.attempt.id)!.featureId,
+      taskKey: taskKeyOf(infos.get(r.attempt.id)!),
       label: r.label,
       index: r.index,
       complexity: r.attempt.complexity,
@@ -573,12 +632,32 @@ export class ExtractService {
     diag.differences += texts.length;
     const vecs = await embed(texts);
     const byText = new Map(texts.map((t, i) => [t, vecs[i]]));
+    const vectorOf = (d: { text: string }) => byText.get(d.text);
+    const items = differenceItems(results);
+    const before = clusterBySimilarity(
+      items.map((it) => ({ key: it.d.key, vector: vectorOf(it.d) })),
+      threshold,
+    );
+    diag.differenceClusters += before.length;
+    // The side is part of what is said: never merge what each side had.
+    const merges = await this.canonicalise(
+      llm,
+      usage,
+      before.map((c) => {
+        const d = items[c.central].d;
+        return `(${d.presentIn} attempt) ${d.text}`;
+      }),
+    );
     const { insights: found2, clusters } = aggregateBySimilarity(
       results,
-      (d) => byText.get(d.text),
-      { minPairs: MIN_CONTRAST_PAIRS, threshold: SIMILARITY_THRESHOLD },
+      vectorOf,
+      {
+        minPairs: MIN_CONTRAST_PAIRS,
+        threshold,
+        refine: (c: Cluster[]) => mergeClusters(c, merges),
+      },
     );
-    diag.differenceClusters += clusters;
+    diag.differenceClustersAfterLlm += clusters;
 
     const out: InsightDraft[] = [];
     for (const c of found2) {

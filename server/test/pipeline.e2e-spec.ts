@@ -22,6 +22,7 @@ import {
   attemptSessions,
   categoryModels,
   embeddings,
+  features,
   groupMembers,
   groups,
   insights,
@@ -451,5 +452,92 @@ describe('Pipeline grouping (e2e)', () => {
       { category: 'tests', attempts: 4, nodes: 1, depth: 0 },
       { category: 'ux', attempts: 12, nodes: 1, depth: 0 },
     ]);
+  });
+
+  it('pairs attempts of different pull requests that close the same issue, and a contrast insight comes out', async () => {
+    const repo2 = `acme/issue-${randomUUID().slice(0, 8)}`;
+    const batch: object[] = [];
+    const sessionOf = new Map<string, string>();
+    // Eight pull requests, each its own attempt, all closing issue #7:
+    // 0-3 merged and cheap (they ran make check), 4-7 closed and costly.
+    for (let i = 0; i < 8; i++) {
+      const isBad = i >= 4;
+      const [f] = await db
+        .insert(features)
+        .values({
+          workspaceId: DEFAULT_WORKSPACE,
+          repo: repo2,
+          prNumber: i + 1,
+          title: `PR ${i + 1}`,
+          state: isBad ? 'closed' : 'merged',
+          headBranch: `feat/${i}`,
+          data: { body: 'Closes #7', closes: [7], files: [] },
+        })
+        .returning({ id: features.id });
+      const [a] = await db
+        .insert(attempts)
+        .values({
+          workspaceId: DEFAULT_WORKSPACE,
+          repo: repo2,
+          featureId: f.id,
+          branch: `feat/${i}`,
+          outcome: isBad ? 'closed' : 'merged',
+          data: { metrics: { costUsd: isBad ? 5 : 1 } },
+        })
+        .returning({ id: attempts.id });
+      const tools: [string, object][] = [
+        ['Read', { file_path: 'src/table.ts' }],
+        ['Edit', { file_path: 'src/table.ts' }],
+      ];
+      if (!isBad) tools.push(['Bash', { command: 'make check' }]);
+      batch.push(...transcript(`s-${repo2}-${i}`, tools));
+      sessionOf.set(a.id, `s-${repo2}-${i}`);
+      await db.insert(attemptAnalyses).values({
+        attemptId: a.id,
+        promptVersion: 'v1',
+        model: 'fake',
+        category: 'ux',
+        output: { intent: `export csv ${i}` },
+        usage: {},
+      });
+    }
+    await request(app.getHttpServer())
+      .post('/v1/events')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ installation, events: batch })
+      .expect(200);
+    const stored = await db
+      .select()
+      .from(sessions)
+      .where(eq(sessions.installationId, installation.id));
+    const idOf = new Map(stored.map((x) => [x.externalId, x.id]));
+    for (const [attemptId, external] of sessionOf) {
+      await db
+        .insert(attemptSessions)
+        .values({ attemptId, sessionId: idOf.get(external)! });
+    }
+
+    try {
+      const res = await post({
+        repo: repo2,
+        minSplit: 1000,
+        minCount: 3,
+        similarityThreshold: 0.7,
+      }).expect(200);
+      const node = res.body.extract.nodes[0];
+      expect(node.diagnostics.pairs.sameFeature).toBeGreaterThan(0);
+      expect(node.diagnostics.pairs.twin).toBe(0);
+      expect(node.diagnostics.differenceClustersAfterLlm).toBeGreaterThan(0);
+      expect(node.counts.contrast).toBeGreaterThan(0);
+      const stored2 = await db
+        .select()
+        .from(insights)
+        .where(and(eq(insights.repo, repo2), eq(insights.source, 'contrast')));
+      expect(stored2.length).toBeGreaterThan(0);
+      await post({ repo: repo2, similarityThreshold: 0.2 }).expect(400);
+    } finally {
+      await db.delete(attempts).where(eq(attempts.repo, repo2));
+      await db.delete(features).where(eq(features.repo, repo2));
+    }
   });
 });

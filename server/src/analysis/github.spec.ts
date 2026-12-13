@@ -1,4 +1,9 @@
-import { GithubClient, GithubError, parseOwnerTokens } from './github.js';
+import {
+  closedIssues,
+  GithubClient,
+  GithubError,
+  parseOwnerTokens,
+} from './github.js';
 
 const pull = (number: number) => ({
   number,
@@ -116,5 +121,24 @@ describe('token per owner', () => {
       'Bearer acme-tok',
       null,
     ]);
+  });
+});
+
+describe('closedIssues', () => {
+  it('reads every closing keyword, case-insensitive, without repeats', () => {
+    const body = 'Closes #12.\nfixes #3 and Resolved: #7, also FIXED #12';
+    expect(closedIssues(body, 'acme/shop')).toEqual([12, 3, 7]);
+  });
+
+  it('accepts the same repository qualified, and ignores other repositories', () => {
+    expect(
+      closedIssues('Fixes acme/shop#4, closes other/repo#5', 'Acme/Shop'),
+    ).toEqual([4]);
+  });
+
+  it('ignores mentions that do not close, and empty bodies', () => {
+    expect(closedIssues('See #9, related to #10, prefixes #11', 'a/b')).toEqual([]);
+    expect(closedIssues(null, 'a/b')).toEqual([]);
+    expect(closedIssues('', 'a/b')).toEqual([]);
   });
 });

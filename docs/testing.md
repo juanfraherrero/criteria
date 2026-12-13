@@ -443,6 +443,9 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `token per owner > parses pairs, trimming and lowercasing owners` | `parseOwnerTokens` handles spaces, case, a `=` inside the token, empty input and malformed entries. |
 | `token per owner > uses the owner token, case-insensitively, else the general one, else none` | A repo's owner picks its token regardless of case; other owners use `GITHUB_TOKEN`; with neither, no header. |
 | `GithubClient > fails on an error status, naming the endpoint, and on an unexpected shape` | A non-2xx is an error naming the endpoint (no query, no token); a response of the wrong shape is refused. |
+| `closedIssues > reads every closing keyword, case-insensitive, without repeats` | close/closes/closed, fix/fixes/fixed and resolve/resolves/resolved, with an optional colon, give the issue numbers in order, once each. |
+| `closedIssues > accepts the same repository qualified, and ignores other repositories` | `owner/repo#n` counts only for the same repository (case-insensitive). |
+| `closedIssues > ignores mentions that do not close, and empty bodies` | `see #9`, `related to #10` and empty or null bodies close nothing. |
 
 ### Server unit: `server/src/pipeline/grouping/kmeans.spec.ts` (spherical k-means)
 
@@ -589,6 +592,14 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `selectPairs > takes twins only after the same-feature pairs` | Twins fill what the same-feature pairs leave under the cap. |
 | `aggregateBySimilarity > counts differently-keyed differences with the same meaning as one` | Differences with other keys but close vectors count as one across pairs. |
 | `aggregateBySimilarity > keeps unrelated differences apart` | Differences with distant vectors never merge. |
+| `task key > is the first closed issue, else the pull request` | The task key is `issue:<first closed>`, else `pr:<n>`, else none. |
+| `task key > pairs attempts of different pull requests that close the same issue` | A winner and a loser from different PRs with the same issue key form a same-feature pair; another issue does not pair. |
+| `task key > without a task key, different features do not pair` | Without a task key the feature id is the task, so different features do not pair. |
+| `mergeClusters > merges the clusters of a group and keeps the biggest one central` | The LLM's groups merge clusters; the merged one keeps the central member of its biggest part. |
+| `mergeClusters > ignores out-of-range, repeated and single-cluster groups` | Bad positions are ignored and a cluster joins only the first group naming it. |
+| `mergeClusters > changes nothing without groups` | No groups, no change. |
+| `similarityThreshold > is optional and bounded to 0.5-0.95` | The request accepts 0.5 to 0.95 and rejects anything else. |
+| `similarityThreshold > only a non-default value changes the extract hash` | The default 0.7 keeps the hash; another value is a new run. |
 
 ### Server unit: `server/src/pipeline/extract/prompts.spec.ts` (the extraction prompts)
 
@@ -625,6 +636,12 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `ExtractService similarity and diagnostics > a merged winner without a cost still pairs with the closed attempts of its feature` | A merged attempt with no cost pairs with its feature's closed attempts, and the counters show it as null-cost. |
 | `ExtractService similarity and diagnostics > spreads the 20-pair cap across features` | With more same-feature pairs than the cap, exactly 20 are analysed. |
 | `ExtractService similarity and diagnostics > returns the counters of each node` | Each node reports its signals, facts, clusters, ratings, pairs and differences. |
+| `ExtractService same task, different pull requests > attempts of different PRs that close the same issue pair up and give a contrast insight` | Attempts with their own PR that close the same issue give same-feature pairs, no twins, and a contrast insight. |
+| `ExtractService same task, different pull requests > without a closed issue each pull request is its own task` | Different PRs with no closed issue do not pair. |
+| `ExtractService LLM canonicalisation > merges the clusters the LLM says are the same and counts them` | Fact clusters the LLM groups become one insight; `factClustersAfterLlm` shows it. |
+| `ExtractService LLM canonicalisation > keeps the embedding clusters when the LLM fails` | An LLM error keeps the embedding clusters and the run completes. |
+| `ExtractService LLM canonicalisation > merges differences too` | The same pass merges difference clusters (`differenceClustersAfterLlm`). |
+| `ExtractService LLM canonicalisation > a non-default threshold is passed through to the clustering` | `similarityThreshold` changes how many clusters the embeddings make. |
 | `ExtractService incremental > skips a node whose members and analyses did not change, and redoes the ones that did` | A second run skips every node with no LLM call; one re-analysed member redoes only the nodes that contain it. |
 | `ExtractService incremental > force redoes every node even when the hash is unchanged` | `force: true` ignores `extract_hash`: nothing is skipped and every node is extracted again. |
 | `ExtractService incremental > the hash depends on the members and their analysis times, not on their order` | The extract hash ignores member order and changes with the member set or an analysis time. |
@@ -679,6 +696,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `Pipeline grouping (e2e) > extracts friction, pattern and contrast insights onto the nodes` | After POST /v1/analysis/pipeline, nodes hold friction (fact and ask), pattern (playbook and done) and contrast (fact and done, 3 pairs) insights with node_id, evidence and evidence_count; the legacy insight stays active. The LLM words and keys each fact differently per call, so the insights only exist because facts and differences group by meaning (fake embeddings); the node's counters are returned. |
 | `Pipeline grouping (e2e) > skips unchanged nodes on a second run, and extracts alone what changed` | A second run skips all 4 nodes (the hash survives the tree rebuild); after one analysis changes, POST /v1/analysis/pipeline/extract redoes only its leaf and root, reports usage per model and replaces rather than accumulates. |
 | `Pipeline grouping (e2e) > validates the extract request` | POST /v1/analysis/pipeline/extract needs the token and a strict `{repo}` body. |
+| `Pipeline grouping (e2e) > pairs attempts of different pull requests that close the same issue, and a contrast insight comes out` | Eight PR-features closing issue #7 give same-feature pairs and stored contrast insights; a threshold below 0.5 is a 400. |
 
 ### Server e2e: `server/test/codex.e2e-spec.ts` (Codex attempts through the pipeline)
 

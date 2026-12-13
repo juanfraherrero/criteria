@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { similarityThresholdSchema } from '../pipeline/extract/extract.schemas.js';
 
 export const loginSchema = z.strictObject({
   password: z.string().min(1).max(512),
@@ -37,5 +38,6 @@ export const enginePipelineSchema = z.strictObject({
   minSplit: z.int().min(2).max(10_000).optional(),
   minLeaf: z.int().min(1).max(10_000).optional(),
   minCount: z.int().min(1).max(1000).optional(),
+  similarityThreshold: similarityThresholdSchema.optional(),
 });
 export type EnginePipeline = z.infer<typeof enginePipelineSchema>;

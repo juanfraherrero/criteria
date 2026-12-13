@@ -60,6 +60,23 @@ export function parseOwnerTokens(
   return { tokens };
 }
 
+// Issues a pull request closes, from its body: `closes #12`, `Fixes #3`,
+// `resolved owner/repo#7` (same repository only). Case-insensitive, in order
+// of appearance, without repeats. GitHub's own `closingIssuesReferences`
+// would be exact, but needs GraphQL; the keywords are what authors write.
+const CLOSING =
+  /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b:?[ \t]+(?:([\w.-]+\/[\w.-]+))?#(\d+)\b/gi;
+
+export function closedIssues(body: string | null | undefined, repo: string): number[] {
+  const out: number[] = [];
+  for (const m of (body ?? '').matchAll(CLOSING)) {
+    if (m[1] && m[1].toLowerCase() !== repo.toLowerCase()) continue;
+    const n = Number(m[2]);
+    if (Number.isSafeInteger(n) && n > 0 && !out.includes(n)) out.push(n);
+  }
+  return out;
+}
+
 const PAGE = 100;
 const MAX_PAGES = 10; // 1000 pull requests, 1000 files: plenty for one repo here
 

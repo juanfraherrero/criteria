@@ -23,6 +23,8 @@ export interface AttemptInfo {
   id: string;
   outcome: string;
   featureId: string | null;
+  prNumber: number | null; // of the feature
+  closes: number[]; // issues the feature's pull request closes
   files: PrFile[] | null; // null: no pull request
   sessionIds: string[];
   costUsd: number | null; // as stored by the sync; null: read it from the events
@@ -85,6 +87,7 @@ export class ExtractRepository implements ExtractStore {
         featureId: attempts.featureId,
         data: attempts.data,
         featureData: features.data,
+        prNumber: features.prNumber,
         analyzedAt: attemptAnalyses.createdAt,
       })
       .from(attempts)
@@ -114,13 +117,20 @@ export class ExtractRepository implements ExtractStore {
       ]);
     }
     return rows.map((r) => {
-      const fd = r.featureData as { files?: Partial<PrFile>[] } | null;
+      const fd = r.featureData as {
+        files?: Partial<PrFile>[];
+        closes?: unknown;
+      } | null;
       const cost = (r.data as { metrics?: { costUsd?: unknown } }).metrics
         ?.costUsd;
       return {
         id: r.id,
         outcome: r.outcome,
         featureId: r.featureId,
+        prNumber: r.prNumber ?? null,
+        closes: Array.isArray(fd?.closes)
+          ? fd.closes.filter((n): n is number => Number.isInteger(n))
+          : [],
         files:
           r.featureId && fd
             ? (fd.files ?? []).map((f) => ({

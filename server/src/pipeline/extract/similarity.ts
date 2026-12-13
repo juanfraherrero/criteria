@@ -3,7 +3,7 @@
 // alone almost never recur. A key match is the first pass; what is left is
 // merged when the texts' vectors point the same way.
 
-export const SIMILARITY_THRESHOLD = 0.8;
+export const SIMILARITY_THRESHOLD = 0.7;
 
 export function cosine(a: number[], b: number[]): number {
   let dot = 0;
@@ -119,4 +119,51 @@ export function clusterBySimilarity(
     .sort(
       (a, b) => b.indices.length - a.indices.length || a.central - b.central,
     );
+}
+
+/**
+ * Merges clusters by an LLM's groups: each group lists positions in
+ * `clusters` that say the same. Pure and forgiving: out-of-range or repeated
+ * positions are ignored (a cluster joins only the first group naming it) and
+ * a group left with fewer than two clusters changes nothing. A merged
+ * cluster keeps the central member of its biggest part.
+ */
+export function mergeClusters(
+  clusters: Cluster[],
+  groups: number[][],
+): Cluster[] {
+  const used = new Set<number>();
+  const mergedInto = new Map<number, number[]>(); // first position -> all
+  const absorbed = new Set<number>();
+  for (const g of groups) {
+    const ids = [...new Set(g)].filter(
+      (i) =>
+        Number.isInteger(i) && i >= 0 && i < clusters.length && !used.has(i),
+    );
+    if (ids.length < 2) continue;
+    ids.sort((a, b) => a - b);
+    for (const i of ids) used.add(i);
+    mergedInto.set(ids[0], ids);
+    for (const i of ids.slice(1)) absorbed.add(i);
+  }
+  const out: Cluster[] = [];
+  clusters.forEach((c, i) => {
+    if (absorbed.has(i)) return;
+    const ids = mergedInto.get(i);
+    if (!ids) {
+      out.push(c);
+      return;
+    }
+    const parts = ids.map((j) => clusters[j]);
+    const biggest = parts.reduce((a, b) =>
+      b.indices.length > a.indices.length ? b : a,
+    );
+    out.push({
+      indices: parts.flatMap((p) => p.indices).sort((a, b) => a - b),
+      central: biggest.central,
+    });
+  });
+  return out.sort(
+    (a, b) => b.indices.length - a.indices.length || a.central - b.central,
+  );
 }
