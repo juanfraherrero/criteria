@@ -1,22 +1,19 @@
 import {
+  ChevronDown,
   ChevronRight,
   CircleCheck,
-  CircleMinus,
-  CircleX,
   GripVertical,
-  Layers,
+  LoaderCircle,
   RefreshCw,
-  Sparkles,
+  RotateCcw,
+  Search,
+  ScanText,
   TriangleAlert,
   Workflow,
+  type IconNode,
 } from 'lucide';
-import type { IconNode } from 'lucide';
 import type { Workspace } from '../src/criteria/workspace.js';
-import type {
-  AttemptChip,
-  EngineNode,
-  EngineTree,
-} from '../src/viewer/groups.js';
+import type { EngineNode, EngineTree } from '../src/viewer/groups.js';
 import {
   type Rect,
   type Sample,
@@ -35,15 +32,14 @@ import {
   type EngineAction,
   type RunSummary,
   actionLabels,
-  attemptCount,
   breadcrumb,
-  canExpand,
   changedNodes,
   duration,
   errorText,
   highlightTargets,
   levelsBelow,
-  outcomeLabel,
+  matchingGroups,
+  overview,
   pipelineOptions,
   selection,
   shownDepth,
@@ -52,40 +48,37 @@ import {
   toggle,
 } from './engine-model.js';
 import { spring } from './engine-motion.js';
-import { insightBlocks } from './groups.js';
-import { sourceLabel, unsureLabel } from './groups-model.js';
+import { engineEmpty, groupPanel } from './engine-panel.js';
+import { unsureLabel } from './groups-model.js';
 import { ApiError, SignInRequired, read, send } from './live.js';
 import { categoryLabel } from './model.js';
 import type { GraphMotion } from './motion.js';
 import { repositoryPicker } from './repository.js';
-import { address, runUrl } from './routes.js';
-import { el, heading, icon } from './ui.js';
+import { address } from './routes.js';
+import { amount, el, heading, icon, metric } from './ui.js';
 import './engine.css';
 
-const buttons: Record<EngineAction, { shape: IconNode; hint: string }> = {
+const buttons: Record<
+  EngineAction,
+  { shape: IconNode; title: string; hint: string }
+> = {
   sync: {
     shape: RefreshCw,
-    hint: 'Pull requests from GitHub into features, sessions into attempts',
+    title: 'Sync GitHub',
+    hint: 'Import pull requests and link sessions to attempts.',
   },
   insights: {
-    shape: Sparkles,
-    hint: 'Analyse each attempt with the language model',
+    shape: ScanText,
+    title: 'Analyze attempts',
+    hint: 'Find the goal and key facts for each attempt.',
   },
   pipeline: {
     shape: Workflow,
-    hint: 'Group the attempts, then extract insights for every group',
+    title: 'Run pipeline',
+    hint: 'Group similar attempts and extract insights.',
   },
 };
-const outcomeIcons: Record<string, IconNode> = {
-  merged: CircleCheck,
-  closed: CircleX,
-};
-const usd = (v: number | null) => (v == null ? '–' : '$' + v.toFixed(2));
-const FLASH_MS = 2600;
 
-// Watch how thought groups traces and what it learns: the k-means tree one
-// level at a time, the insights of the group you pick, and buttons that run
-// the engine. Every value goes in as text. Nothing moves unless you act.
 export function engineView(
   ws: Workspace,
   params: URLSearchParams,
@@ -93,437 +86,378 @@ export function engineView(
   signal: AbortSignal,
 ) {
   const repo = ws.repos.find((r) => r === params.get('repo')) ?? ws.repos[0];
-  const title = heading(
-    'Engine',
-    'How thought groups traces, and what it learns from them.',
-  );
+  const title = heading('Engine', '');
+  const subtitle = title.querySelector('.subtitle')!;
   const top = el('div', 'page-bar', title);
-  const page = el('article', 'workspace-page view-stack engine', top);
+  const page = el('article', 'workspace-page engine', top);
   if (!repo) {
-    page.append(el('p', 'empty', 'No repositories have been analyzed yet.'));
+    page.append(
+      engineEmpty(
+        'No repositories yet',
+        'Repositories appear here after the first analysis.',
+        'h2',
+      ),
+    );
     return page;
   }
+  const actions = el('fieldset', 'engine-actions');
+  actions.setAttribute('aria-label', 'Engine actions');
+  const trigger = el(
+    'button',
+    'button primary engine-trigger',
+    'Run engine',
+    icon(ChevronDown),
+  );
+  trigger.popoverTargetElement = actions;
+  trigger.disabled = true;
   top.append(
-    repositoryPicker(
-      ws.repos,
-      repo,
-      (r) => address('engine') + '?' + new URLSearchParams({ repo: r }),
+    el(
+      'div',
+      'engine-controls',
+      repositoryPicker(
+        ws.repos,
+        repo,
+        (r) => address('engine') + '?' + new URLSearchParams({ repo: r }),
+      ),
+      trigger,
     ),
   );
 
   let trees: EngineTree[] = [];
+  let totalAttempts = 0;
   let expanded: ReadonlySet<string> = new Set();
-  let selectedId: string | null = params.get('node');
+  let selectedId = params.get('node');
   let flashing = new Set<string>();
-  let busy: EngineAction | null = null;
-  let suppressClick = false;
-  const offsets = new Map<string, Vec>(); // dragged positions: UI state only
+  const offsets = new Map<string, Vec>();
   let springs: (() => void)[] = [];
-  const timers = new Set<ReturnType<typeof setTimeout>>();
+  let flashTimer: ReturnType<typeof setTimeout>;
   const query = 'engine?repo=' + encodeURIComponent(repo);
-
-  const actions = el('div', 'engine-actions');
   const run = el('section', 'engine-run');
   run.setAttribute('aria-live', 'polite');
-  const levels = el('nav', 'engine-levels');
-  levels.setAttribute('aria-label', 'Level of the selected group');
+  const body = el('div', 'engine-body');
   const canvas = el('div', 'engine-canvas');
-  const detail = el('aside', 'group-detail');
-  detail.setAttribute('aria-label', 'Insights of the selected group');
-  detail.setAttribute('aria-live', 'polite');
-  const layout = el('div', 'engine-layout', canvas, detail);
-  const body = el('div', 'engine-body', levels, layout);
-  // Always visible: what a trace chip's icon, border and cost mean.
-  const legend = el('ul', 'engine-legend');
-  legend.setAttribute('aria-label', 'Trace chip legend');
-  for (const [cls, shape, text] of [
-    ['outcome-merged', CircleCheck, 'merged'],
-    ['outcome-closed', CircleX, 'closed'],
-    ['outcome-abandoned', CircleMinus, 'abandoned or in progress'],
-  ] as const) {
-    legend.append(
-      el(
-        'li',
-        'engine-legend-item',
-        el('span', 'engine-legend-swatch ' + cls, icon(shape)),
-        text,
-      ),
-    );
-  }
-  legend.append(
+  const search = el('input');
+  search.type = 'search';
+  search.placeholder = 'Find a group…';
+  search.setAttribute('aria-label', 'Find a group');
+  search.oninput = () => {
+    drawTree();
+    canvas.scrollTop = 0;
+  };
+  search.onkeydown = (event) => {
+    if (event.key === 'Enter' && !event.isComposing)
+      canvas.querySelector<HTMLButtonElement>('.engine-head')?.click();
+  };
+  const reset = el('button', 'engine-reset', icon(RotateCcw), 'Reset layout');
+  reset.hidden = true;
+  reset.onclick = () => {
+    offsets.clear();
+    reset.hidden = true;
+    drawTree();
+    search.focus();
+  };
+  const browse = el(
+    'button',
+    'engine-browse',
+    'Browse groups',
+    icon(ChevronDown),
+  );
+  browse.setAttribute('aria-expanded', 'false');
+  browse.onclick = () => {
+    const open = browse.getAttribute('aria-expanded') === 'false';
+    browse.setAttribute('aria-expanded', String(open));
+    if (open) search.focus();
+  };
+  const groups = el(
+    'section',
+    'engine-groups',
+    browse,
     el(
-      'li',
-      'engine-legend-item',
-      el('small', 'engine-legend-dash', '–'),
-      'cost unknown',
+      'div',
+      'engine-tree',
+      el('label', 'engine-search', icon(Search), search),
+      el('header', '', el('h2', '', 'Task groups'), el('span', '', 'Attempts')),
+      reset,
+      canvas,
     ),
   );
-  page.append(actions, legend, run, body);
+  const detail = el('div', 'engine-reader');
+  const status = el('span', 'sr-only');
+  status.setAttribute('role', 'status');
+  const layout = el('div', 'engine-layout', groups, detail);
+  page.append(run, body, status);
 
   signal.addEventListener('abort', () => {
-    for (const t of timers) clearTimeout(t);
+    clearTimeout(flashTimer);
     stopSprings();
   });
-  const later = (fn: () => void, ms: number) => {
-    const t = setTimeout(() => {
-      timers.delete(t);
-      fn();
-    }, ms);
-    timers.add(t);
-  };
   function stopSprings() {
     for (const stop of springs) stop();
     springs = [];
   }
 
-  // ── Drawing ───────────────────────────────────────────────────────────────
-
   function syncUrl() {
     const url = new URL(location.href);
     if (selectedId) url.searchParams.set('node', selectedId);
+    else url.searchParams.delete('node');
     history.replaceState(null, '', url);
   }
 
-  function chip(a: AttemptChip) {
-    const session = a.sessions[0];
-    const label = a.intent || a.branch;
-    const inner: (string | Node)[] = [
-      icon(outcomeIcons[a.outcome] ?? CircleMinus),
-      el('span', 'engine-chip-label', label),
-      el('small', 'engine-chip-cost', usd(a.costUsd)),
-    ];
-    const node = session
-      ? el('a', 'engine-chip', ...inner)
-      : el('span', 'engine-chip', ...inner);
-    node.classList.add(
-      'outcome-' + (a.outcome in outcomeIcons ? a.outcome : 'abandoned'),
+  function reveal(tree: EngineTree, node: EngineNode, includeChildren = true) {
+    const open = new Set(expanded);
+    for (const crumb of breadcrumb(tree, node.id).slice(0, -1))
+      open.add(crumb.id);
+    if (includeChildren && node.children.length) open.add(node.id);
+    expanded = open;
+  }
+
+  function readGroup(tree: EngineTree, node: EngineNode) {
+    selectedId = node.id;
+    syncUrl();
+    status.textContent =
+      node.name + ', ' + amount(node.insights.length, 'insight');
+    detail.replaceChildren(groupPanel(node, tree, choose));
+  }
+
+  function choose(id: string) {
+    const { tree, node } = selection(trees, id)!;
+    const entering = !expanded.has(id) && node.children.length > 0;
+    const fromTree = groups.contains(document.activeElement);
+    search.value = '';
+    reveal(tree, node);
+    readGroup(tree, node);
+    drawTree(entering ? id : undefined);
+    browse.setAttribute('aria-expanded', 'false');
+    const active = canvas.querySelector<HTMLElement>('[aria-current]');
+    if (active && !browse.offsetWidth && fromTree) {
+      active.focus({ preventScroll: true });
+      active.scrollIntoView({ block: 'nearest' });
+    } else {
+      const heading = detail.querySelector('h2')!;
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    }
+    const rect = detail.getBoundingClientRect();
+    if (rect.top < 0 || rect.top > window.innerHeight - 200)
+      detail.scrollIntoView({ block: 'start' });
+  }
+
+  function expandButton(
+    node: EngineNode,
+    tree: EngineTree,
+    wrap: HTMLElement,
+    open: boolean,
+  ) {
+    const control = el(
+      'button',
+      'engine-expand group-toggle',
+      icon(ChevronRight),
     );
-    if (node instanceof HTMLAnchorElement && session)
-      node.href = runUrl({ id: session.id });
-    node.title =
-      a.branch +
-      (a.intent ? ' · ' + a.intent : '') +
-      ' · ' +
-      outcomeLabel(a.outcome) +
-      (session ? '' : ' · no trace recorded');
-    return node;
+    if (!node.children.length) {
+      control.disabled = true;
+      return control;
+    }
+    control.setAttribute(
+      'aria-label',
+      (open ? 'Collapse ' : 'Expand ') + node.name,
+    );
+    control.setAttribute('aria-expanded', String(open));
+    control.title = open
+      ? 'Collapse subgroups'
+      : 'Show ' + amount(node.children.length, 'subgroup');
+    control.onclick = () => {
+      expanded = toggle(expanded, node);
+      if (
+        open &&
+        selectedId !== node.id &&
+        wrap.querySelector('[aria-current]')
+      )
+        readGroup(tree, node);
+      drawTree(open ? undefined : node.id);
+      canvas
+        .querySelector<HTMLElement>(
+          '.engine-branch[data-node="' +
+            CSS.escape(node.id) +
+            '"] .engine-expand',
+        )
+        ?.focus({ preventScroll: true });
+    };
+    return control;
   }
 
   function branch(
     node: EngineNode,
     tree: EngineTree,
     entering: HTMLElement[],
-    enteringParent: string | null,
-    parentId: string | null,
+    from?: string,
   ) {
+    const root = node === tree.root;
     const open = expanded.has(node.id);
+    const filtering = !!search.value.trim();
     const wrap = el('div', 'engine-branch');
     wrap.dataset.node = node.id;
     const own = offsets.get(node.id);
-    if (own) wrap.style.translate = own.x + 'px ' + own.y + 'px';
+    if (own && !filtering) wrap.style.translate = px(own);
     const card = el('div', 'engine-card');
-    card.dataset.depth = String(node.depth);
-    if (node.id === selection(trees, selectedId)?.node.id)
-      card.classList.add('is-selected');
     if (flashing.has(node.id)) card.classList.add('is-changed');
-    const isNew = enteringParent !== null && parentId === enteringParent;
-    if (isNew) entering.push(card);
-
-    const below = levelsBelow(node);
-    const meta = el(
-      'small',
-      '',
-      node.members +
-        (node.members === 1 ? ' attempt' : ' attempts') +
-        ' · ' +
-        (below
-          ? below + (below === 1 ? ' level' : ' levels') + ' below'
-          : 'leaf'),
+    if (!filtering) card.append(expandButton(node, tree, wrap, open));
+    const name = el(
+      'span',
+      'engine-name',
+      el('strong', '', node.name),
+      el(
+        'small',
+        '',
+        root || filtering ? categoryLabel(tree.category) + ' · ' : '',
+        amount(node.insights.length, 'insight'),
+      ),
     );
-    const head = el(
-      'button',
-      'engine-head',
-      el('span', 'engine-grip', icon(GripVertical)),
-      el('span', 'engine-name', el('strong', '', node.name), meta),
-    );
-    head.type = 'button';
-    if (canExpand(node)) {
-      head.setAttribute('aria-expanded', String(open));
-      head.append(icon(ChevronRight));
-    }
-    if (node.id === selection(trees, selectedId)?.node.id)
-      head.setAttribute('aria-current', 'true');
-    head.setAttribute(
-      'aria-label',
-      node.name +
-        ', ' +
-        node.members +
-        ' attempts' +
-        (canExpand(node) ? (open ? ', expanded' : ', collapsed') : ''),
-    );
-    head.onclick = () => {
-      if (suppressClick) return;
-      selectedId = node.id;
-      let freshParent: string | null = null;
-      if (canExpand(node)) {
-        freshParent = open ? null : node.id;
-        expanded = toggle(expanded, node);
-      }
-      syncUrl();
-      draw(freshParent);
-    };
-    attachDrag(head, wrap, node.id);
-    card.append(head);
-
-    const badges = el('div', 'engine-badges');
-    if (tree.root === node && tree.newCategoryAlarm) {
-      const b = el('span', 'group-badge', icon(TriangleAlert), 'New category?');
-      b.title =
-        'The classifier is unsure about ' +
-        unsureLabel(tree.unsureRate) +
-        ' of the attempts';
-      badges.append(b);
-    }
+    const button = el('button', 'engine-head', name);
     if (node.noFit.length) {
-      const b = el('span', 'group-badge', node.noFit.length + ' no fit');
-      b.title =
-        node.noFit.length + ' attempts fit none of this group’s children';
-      badges.append(b);
+      const message = amount(node.noFit.length, 'unmatched attempt');
+      const warning = el(
+        'span',
+        'engine-warning',
+        icon(TriangleAlert),
+        el('span', 'sr-only', message),
+      );
+      warning.title = message;
+      button.append(warning);
     }
-    if (badges.childElementCount) card.append(badges);
-
-    if (open && !node.children.length && node.attempts?.length) {
-      const chips = el('div', 'engine-chips');
-      chips.setAttribute('role', 'list');
-      node.attempts.forEach((a) => {
-        const c = chip(a);
-        c.setAttribute('role', 'listitem');
-        if (enteringParent === node.id) entering.push(c);
-        chips.append(c);
-      });
-      card.append(chips);
+    const fill = el('span', 'call-fill');
+    fill.style.width =
+      (totalAttempts ? (100 * node.members) / totalAttempts : 0) + '%';
+    const count = el(
+      'span',
+      'engine-count',
+      el('span', 'call-track', fill),
+      String(node.members),
+      el('span', 'sr-only', node.members === 1 ? ' attempt' : ' attempts'),
+    );
+    count.title = amount(node.members, 'attempt') + ' out of ' + totalAttempts;
+    button.append(count);
+    button.onclick = () => choose(node.id);
+    if (selectedId === node.id) button.setAttribute('aria-current', 'true');
+    card.append(button);
+    if (!filtering) {
+      const grip = el('span', 'engine-grip', icon(GripVertical));
+      grip.title = 'Drag to move this group';
+      attachDrag(grip, wrap, node.id);
+      card.append(grip);
     }
     wrap.append(card);
-    if (open && node.children.length) {
-      const kids = el('div', 'engine-children');
-      for (const child of node.children)
-        kids.append(branch(child, tree, entering, enteringParent, node.id));
-      wrap.append(kids);
+    if (open && !filtering) {
+      const children = el('div', 'engine-children');
+      for (const child of node.children) {
+        const item = branch(child, tree, entering, from);
+        if (from === node.id) entering.push(item);
+        children.append(item);
+      }
+      wrap.append(children);
     }
     return wrap;
   }
 
-  function category(
-    tree: EngineTree,
-    entering: HTMLElement[],
-    from: string | null,
-  ) {
-    const head = el(
-      'div',
-      'group-category',
-      el('h2', '', categoryLabel(tree.category)),
-      el('small', '', tree.root.members + ' attempts'),
+  function drawTree(from?: string) {
+    stopSprings();
+    const entering: HTMLElement[] = [];
+    const filtering = !!search.value.trim();
+    const visible = filtering
+      ? matchingGroups(trees, search.value)
+      : trees.map((tree) => ({ tree, node: tree.root }));
+    canvas.replaceChildren(
+      ...visible.map(({ tree, node }) => branch(node, tree, entering, from)),
     );
-    const box = el('section', 'engine-category', head);
-    if (tree.newCategoryAlarm) {
-      const alarm = el(
-        'p',
-        'group-alarm',
-        icon(TriangleAlert),
-        'New category? The classifier is unsure about ' +
-          unsureLabel(tree.unsureRate) +
-          ' of the attempts, so a new kind of task may be showing up.',
-      );
-      alarm.setAttribute('role', 'status');
-      box.append(alarm);
-    }
-    box.append(
-      el('div', 'engine-tree', branch(tree.root, tree, entering, from, null)),
-    );
-    return box;
-  }
-
-  function breadcrumbs() {
+    if (filtering)
+      status.textContent = amount(visible.length, 'matching group');
+    if (!visible.length)
+      canvas.append(el('p', 'engine-no-results', 'No matching groups.'));
     const sel = selection(trees, selectedId);
-    if (!sel) {
-      levels.replaceChildren();
-      levels.hidden = true;
-      return;
-    }
-    levels.hidden = false;
-    const items: Node[] = [];
-    breadcrumb(sel.tree, sel.node.id).forEach((c, i, all) => {
-      const b = el(
-        'button',
-        'engine-crumb',
-        el('small', '', c.level),
-        el('span', '', c.name),
-      );
-      b.type = 'button';
-      if (i === all.length - 1) b.setAttribute('aria-current', 'step');
-      b.onclick = () => {
-        selectedId = c.id;
-        syncUrl();
-        draw(null);
-      };
-      if (i) items.push(icon(ChevronRight));
-      items.push(b);
-    });
-    const max = levelsBelow(sel.tree.root);
-    const shown = shownDepth(sel.tree.root, expanded);
-    levels.replaceChildren(
-      ...items,
-      el(
-        'small',
-        'engine-depth',
-        max
-          ? 'Showing level ' + shown + ' of ' + max
-          : 'No levels below the category',
-      ),
-    );
-  }
-
-  function panel() {
-    const sel = selection(trees, selectedId);
-    if (!sel) {
-      detail.replaceChildren(
-        el('p', 'empty', 'Pick a group to read what thought learned from it.'),
-      );
-      return;
-    }
-    const { node, tree } = sel;
-    const crumb = breadcrumb(tree, node.id).at(-1)!;
-    const out: Node[] = [
-      el('h2', '', node.name),
-      el(
-        'p',
-        'sub',
-        categoryLabel(tree.category) +
-          ' · ' +
-          node.members +
-          (node.members === 1 ? ' attempt' : ' attempts'),
-      ),
-      el(
-        'p',
-        'engine-source',
-        icon(Layers),
-        'Insights from ' + crumb.level.toLowerCase() + ': ' + node.name,
-      ),
-    ];
-    if (node.noFit.length)
-      out.push(
-        el(
-          'p',
-          'group-alarm',
-          icon(TriangleAlert),
-          node.noFit.length +
-            (node.noFit.length === 1 ? ' attempt fits' : ' attempts fit') +
-            ' none of this group’s children.',
-        ),
-      );
-    const blocks = insightBlocks(node.insights);
-    if (blocks.length) out.push(...blocks);
-    else
-      out.push(
-        el(
-          'p',
-          'empty',
-          'No insights for this group yet. Run Pipeline to extract them.',
-        ),
-      );
-    if (tree.legacyInsights.length) {
-      const legacy = el(
-        'section',
-        'engine-legacy',
-        el('h3', '', 'Category-level insights'),
-        el(
-          'p',
-          'sub',
-          'Older, written for ' +
-            categoryLabel(tree.category) +
-            ' as a whole, not for this group.',
-        ),
-        el('div', 'insight-list'),
-      );
-      for (const i of tree.legacyInsights)
-        legacy.lastElementChild!.append(
+    if (sel && !filtering) {
+      const max = levelsBelow(sel.tree.root);
+      if (max) {
+        const shown = shownDepth(sel.tree.root, expanded);
+        canvas.append(
           el(
-            'article',
-            'insight-row',
-            el(
-              'div',
-              'insight-meta',
-              el('span', '', sourceLabel(i.source)),
-              el(
-                'small',
-                '',
-                i.evidenceCount +
-                  (i.evidenceCount === 1 ? ' attempt' : ' attempts'),
-              ),
-            ),
-            el('div', 'insight-body', el('p', '', i.text)),
+            'small',
+            'engine-depth',
+            categoryLabel(sel.tree.category) +
+              ' · ' +
+              (shown
+                ? 'Showing level ' + shown + ' of ' + max
+                : amount(max, 'level') + ' below this category'),
           ),
         );
-      out.push(legacy);
+      }
     }
-    detail.replaceChildren(...out);
-  }
-
-  // Rebuild the canvas. Groups that just came out of `from` ease in.
-  function draw(from: string | null) {
-    stopSprings();
-    const focused = (
-      document.activeElement as HTMLElement | null
-    )?.closest<HTMLElement>('.engine-branch')?.dataset.node;
-    if (!trees.length) {
-      canvas.replaceChildren(
-        el(
-          'div',
-          'empty',
-          el('p', '', 'No groups yet.'),
-          el(
-            'p',
-            'sub',
-            'Press Pipeline to group this repository’s attempts and extract insights.',
-          ),
-        ),
-      );
-      levels.replaceChildren();
-      levels.hidden = true;
-      detail.replaceChildren();
-      detail.hidden = true;
-      return;
-    }
-    detail.hidden = false;
-    const entering: HTMLElement[] = [];
-    canvas.replaceChildren(...trees.map((t) => category(t, entering, from)));
-    breadcrumbs();
-    panel();
-    if (focused)
-      canvas
-        .querySelector<HTMLElement>(
-          `.engine-branch[data-node="${CSS.escape(focused)}"] > .engine-card > .engine-head`,
-        )
-        ?.focus({ preventScroll: true });
-    entering.forEach((node, i) =>
-      motion.animate(node, 260, (p) => {
+    entering.forEach((child, i) =>
+      motion.animate(child, 220, (p) => {
         const q = staggered(p, i, entering.length);
-        if (q >= 1 && p >= 1) {
-          node.style.opacity = '';
-          node.style.transform = '';
-          return;
-        }
-        node.style.opacity = String(q);
-        node.style.transform =
-          'translateY(' +
-          (1 - q) * -14 +
-          'px) scale(' +
-          (0.96 + 0.04 * q) +
-          ')';
+        child.style.opacity = q === 1 ? '' : String(q);
+        child.style.transform =
+          q === 1 ? '' : 'translateY(' + (q - 1) * 8 + 'px)';
       }),
     );
   }
 
+  function render(fresh: EngineTree[], changed?: Set<string>) {
+    trees = fresh;
+    const totals = overview(trees);
+    totalAttempts = totals.attempts;
+    subtitle.textContent = trees.length
+      ? [
+          amount(totalAttempts, 'attempt'),
+          amount(totals.groups, 'group'),
+          amount(totals.insights, 'insight'),
+        ].join(' · ')
+      : '';
+    const sel = selection(trees, selectedId);
+    // Before the first grouping, show the same actions in order on the page.
+    trigger.hidden = !sel;
+    actions.popover = sel ? 'auto' : null;
+    if (!sel) {
+      search.value = '';
+      selectedId = null;
+      syncUrl();
+      const guide = engineEmpty(
+        'No groups yet',
+        'Run these steps in order to group similar attempts.',
+        'h2',
+      );
+      guide.append(actions);
+      body.replaceChildren(guide);
+      return;
+    }
+    trigger.after(actions);
+    reveal(sel.tree, sel.node, !changed || selectedId !== sel.node.id);
+    selectedId = sel.node.id;
+    if (changed || params.has('node')) syncUrl();
+    if (changed) {
+      flashing = highlightTargets(trees, changed, expanded);
+      clearTimeout(flashTimer);
+      flashTimer = setTimeout(() => {
+        flashing.clear();
+        for (const c of canvas.querySelectorAll('.is-changed'))
+          c.classList.remove('is-changed');
+      }, 2600);
+    }
+    body.replaceChildren(layout);
+    // All categories carry the same repository-wide rate.
+    const alarm = trees.find((t) => t.newCategoryAlarm);
+    if (alarm)
+      body.prepend(
+        el(
+          'p',
+          'engine-note',
+          icon(TriangleAlert),
+          'Thought could not confidently classify ' +
+            unsureLabel(alarm.unsureRate) +
+            ' of attempts. They may need a new category.',
+        ),
+      );
+    drawTree();
+    detail.replaceChildren(groupPanel(sel.node, sel.tree, choose));
+  }
   // ── Dragging ──────────────────────────────────────────────────────────────
 
   const px = (v: Vec) => v.x + 'px ' + v.y + 'px';
@@ -531,12 +465,6 @@ export function engineView(
   function attachDrag(handle: HTMLElement, wrap: HTMLElement, id: string) {
     handle.addEventListener('pointerdown', (down: PointerEvent) => {
       if (down.button !== 0) return;
-      // A finger drags by the grip only, so the page can still scroll.
-      if (
-        down.pointerType === 'touch' &&
-        !(down.target as Element).closest('.engine-grip')
-      )
-        return;
       const start = { x: down.clientX, y: down.clientY };
       const origin = offsets.get(id) ?? ZERO;
       const samples: Sample[] = [];
@@ -591,10 +519,9 @@ export function engineView(
         window.removeEventListener('pointercancel', end);
         if (!dragging) return;
         wrap.classList.remove('is-dragging');
-        suppressClick = true;
-        setTimeout(() => (suppressClick = false), 0);
         if (offset.x || offset.y) offsets.set(id, offset);
         else offsets.delete(id);
+        reset.hidden = offsets.size === 0;
         const v = releaseVelocity(samples);
         // The dropped group overshoots a little and settles; neighbours that
         // gave way ease back.
@@ -616,22 +543,13 @@ export function engineView(
             ),
           );
       };
-      window.addEventListener('pointermove', move);
-      window.addEventListener('pointerup', end);
-      window.addEventListener('pointercancel', end);
+      window.addEventListener('pointermove', move, { signal });
+      window.addEventListener('pointerup', end, { signal });
+      window.addEventListener('pointercancel', end, { signal });
     });
   }
 
   // ── Actions ───────────────────────────────────────────────────────────────
-
-  function setBusy(action: EngineAction | null) {
-    busy = action;
-    for (const b of actions.querySelectorAll('button')) {
-      b.disabled = action !== null;
-      b.setAttribute('aria-busy', String(b.dataset.action === action));
-    }
-    run.setAttribute('aria-busy', String(action !== null));
-  }
 
   function showError(message: string) {
     const p = el('p', 'group-alarm', icon(TriangleAlert), message);
@@ -645,25 +563,29 @@ export function engineView(
     summary: RunSummary,
     changed: number,
   ) {
-    const stats = el('dl', 'engine-stats');
-    for (const m of summary.metrics)
-      stats.append(
-        el('div', 'metric', el('dt', '', m.label), el('dd', '', m.value)),
-      );
-    const out: Node[] = [
+    const stats = el(
+      'dl',
+      'engine-stats',
+      ...summary.metrics.map((m) => metric(m.label, m.value)),
+    );
+    const result = el(
+      'details',
+      'engine-result',
       el(
-        'p',
-        'engine-run-title',
+        'summary',
+        '',
+        icon(CircleCheck),
         actionLabels[action] +
           ' finished in ' +
           duration(ms) +
           ' · ' +
-          (changed
-            ? changed + (changed === 1 ? ' group' : ' groups') + ' changed'
-            : 'no group changed'),
+          amount(changed, 'group') +
+          ' changed',
+        el('span', '', 'Run details'),
+        icon(ChevronDown),
       ),
       stats,
-    ];
+    );
     if (summary.usage.length) {
       const table = el('table', 'impact-table');
       table.append(
@@ -691,115 +613,109 @@ export function engineView(
           ),
         );
       table.append(rows);
-      out.push(el('div', 'impact-scroll', table));
+      result.append(el('div', 'impact-scroll', table));
     }
-    run.replaceChildren(...out);
+    run.replaceChildren(result);
   }
 
   async function runAction(action: EngineAction) {
-    if (busy) return;
-    setBusy(action);
+    if (trigger.disabled) return;
+    if (actions.popover) actions.hidePopover();
+    actions.disabled = trigger.disabled = true;
     const t0 = performance.now();
-    const status = el('p', 'engine-run-title');
+    const elapsed = el('span');
+    elapsed.setAttribute('aria-hidden', 'true');
     const tick = () => {
-      status.textContent =
-        'Running ' +
-        actionLabels[action] +
-        '… ' +
-        Math.round((performance.now() - t0) / 1000) +
-        ' s. This calls the language model and can take a few minutes.';
+      elapsed.textContent = duration(performance.now() - t0);
     };
     tick();
-    run.replaceChildren(status);
+    run.replaceChildren(
+      el(
+        'p',
+        'engine-running',
+        icon(LoaderCircle),
+        'Running ' + actionLabels[action] + '…',
+        elapsed,
+      ),
+    );
     const timer = setInterval(tick, 1000);
+    let finished = false;
     try {
       const result = await send<unknown>(
         'engine/' + action,
         action === 'pipeline'
-          ? { repo, ...pipelineOptions(attemptCount(trees)) }
+          ? { repo, ...pipelineOptions(totalAttempts) }
           : { repo },
         signal,
       );
+      finished = true;
       const ms = performance.now() - t0;
-      clearInterval(timer);
       const fresh = await read<EngineTree[]>(query, signal);
+      if (signal.aborted) return;
       const changed = changedNodes(trees, fresh);
-      trees = fresh;
-      const targets = highlightTargets(trees, changed, expanded);
-      flashing = targets;
-      draw(null);
-      later(() => {
-        flashing = new Set();
-        for (const c of canvas.querySelectorAll('.is-changed'))
-          c.classList.remove('is-changed');
-      }, FLASH_MS);
+      render(fresh, changed);
       showResult(action, ms, summarize(action, result), changed.size);
     } catch (error) {
-      clearInterval(timer);
       if (signal.aborted || error instanceof SignInRequired) return;
       showError(
-        error instanceof ApiError
-          ? errorText(error.status, error.body)
-          : 'Could not reach the server. Try again.',
+        finished
+          ? 'The run finished, but the groups did not refresh. Reload this page to see the results.'
+          : error instanceof ApiError
+            ? errorText(error.status, error.body)
+            : 'Could not reach the server. Check the repository before you retry.',
       );
     } finally {
       clearInterval(timer);
-      if (!signal.aborted) setBusy(null);
+      actions.disabled = trigger.disabled = false;
     }
   }
 
   for (const action of Object.keys(buttons) as EngineAction[]) {
+    const { shape, title, hint } = buttons[action];
     const b = el(
       'button',
-      'button' + (action === 'pipeline' ? ' primary' : ''),
-      icon(buttons[action].shape),
-      actionLabels[action],
+      '',
+      icon(shape),
+      el('span', '', el('strong', '', title), el('small', '', hint)),
+      icon(ChevronRight),
     );
-    b.type = 'button';
     b.dataset.action = action;
-    b.title = buttons[action].hint;
     b.onclick = () => void runAction(action);
     actions.append(b);
   }
   actions.append(
     el(
-      'small',
-      'engine-hint',
-      'Each action calls the server and spends model tokens. One run at a time per repository.',
+      'p',
+      '',
+      'Analysis and pipeline runs use model tokens and can take a few minutes.',
     ),
   );
 
-  // ── First load ────────────────────────────────────────────────────────────
-
   async function load() {
-    body.hidden = true;
+    run.replaceChildren(
+      el('p', 'engine-running', icon(LoaderCircle), 'Loading groups…'),
+    );
     try {
-      trees = await read<EngineTree[]>(query, signal);
+      const fresh = await read<EngineTree[]>(query, signal);
+      if (signal.aborted) return;
+      run.replaceChildren();
+      render(fresh);
+      trigger.disabled = false;
     } catch {
       if (signal.aborted) return;
       const retry = el('button', 'btn', 'Try again');
       retry.onclick = () => void load();
       run.replaceChildren(
-        el('p', 'empty', 'Could not load the groups. ', retry),
+        el(
+          'p',
+          'engine-running',
+          icon(TriangleAlert),
+          'Could not load groups.',
+          retry,
+        ),
       );
-      return;
     }
-    if (signal.aborted) return;
-    const sel = selection(trees, selectedId);
-    selectedId = sel?.node.id ?? null;
-    if (sel) {
-      // Open the way down to the node the URL names.
-      const open = new Set<string>();
-      for (const c of breadcrumb(sel.tree, sel.node.id).slice(0, -1))
-        open.add(c.id);
-      expanded = open;
-    }
-    body.hidden = false;
-    run.replaceChildren();
-    draw(null);
   }
   void load();
   return page;
 }
-
-// Positions: nothing is persisted. Dragged groups return to the layout on reload.

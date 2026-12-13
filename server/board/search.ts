@@ -32,7 +32,7 @@ export function installSearch(ws: Workspace) {
   const dialog = document.querySelector<HTMLDialogElement>('#finder')!;
   const trigger = document.querySelector<HTMLButtonElement>('#find')!;
   trigger.prepend(icon(Search));
-  trigger.querySelector('kbd')!.textContent = /Mac|iPhone|iPad/.test(
+  trigger.querySelector('kbd')!.dataset.shortcut = /Mac|iPhone|iPad/.test(
     navigator.platform,
   )
     ? '⌘ K'

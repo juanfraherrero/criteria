@@ -13,7 +13,9 @@ import {
 import {
   attemptCount,
   breadcrumb,
-  canExpand,
+  groupAttempts,
+  matchingGroups,
+  overview,
   changedNodes,
   duration,
   errorText,
@@ -99,25 +101,10 @@ describe('Engine expand and collapse', () => {
     expect(open.has('r')).toBe(true); // the old set is untouched
   });
 
-  it('counts the levels below a node and what can expand', () => {
+  it('counts the levels below a group', () => {
     const r = root();
     expect(levelsBelow(r)).toBe(2);
     expect(levelsBelow(r.children[1])).toBe(0);
-    expect(canExpand(r)).toBe(true);
-    expect(canExpand(r.children[1])).toBe(false); // a leaf with no traces
-    const withTraces = node('l', [], {
-      attempts: [
-        {
-          id: 't',
-          branch: 'x',
-          intent: null,
-          outcome: 'merged',
-          costUsd: null,
-          sessions: [],
-        },
-      ],
-    });
-    expect(canExpand(withTraces)).toBe(true);
   });
 
   it('finds a node in any tree, else falls back to the first root', () => {
@@ -126,6 +113,50 @@ describe('Engine expand and collapse', () => {
     expect(findNode(trees, 't')?.tree.category).toBe('tests');
     expect(selection(trees, 'zzz')?.node.id).toBe('r');
     expect(selection([], null)).toBeUndefined();
+  });
+});
+
+describe('Engine explorer', () => {
+  it('counts attempts once and separates group insights from older category insights', () => {
+    const r = root();
+    r.members = 11;
+    r.insights = [insight('one')];
+    r.children[0].children[0].insights = [insight('two')];
+    const t = tree(r);
+    t.legacyInsights = [insight('old')];
+    expect(overview([t, tree(node('other'))])).toEqual({
+      attempts: 12,
+      groups: 6,
+      insights: 2,
+    });
+    expect(overview([])).toEqual({ attempts: 0, groups: 0, insights: 0 });
+  });
+
+  it('finds nested groups by name or category without opening their parents', () => {
+    const trees = [tree(root()), tree(node('t'), 'tests')];
+    expect(matchingGroups(trees, '  A1 ').map((x) => x.node.id)).toEqual([
+      'a1',
+    ]);
+    expect(matchingGroups(trees, 'ui / ux')).toHaveLength(5);
+    expect(matchingGroups(trees, 'tests')[0].tree).toBe(trees[1]);
+    expect(matchingGroups(trees, 'missing')).toEqual([]);
+  });
+
+  it('collects the attempts of the selected branch in tree order', () => {
+    const r = root();
+    const attempt = {
+      id: 'first',
+      branch: 'feat',
+      intent: null,
+      outcome: 'merged',
+      costUsd: null,
+      sessions: [],
+    };
+    r.children[0].children[1].attempts = [attempt];
+    r.children[1].attempts = [{ ...attempt, id: 'second' }];
+    expect(groupAttempts(r).map((a) => a.id)).toEqual(['first', 'second']);
+    expect(groupAttempts(r.children[0])).toEqual([attempt]);
+    expect(groupAttempts(r.children[0].children[0])).toEqual([]);
   });
 });
 
