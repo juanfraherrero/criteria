@@ -15,8 +15,12 @@ const Name = "claude"
 
 // Events are every hook event thought records. SessionStart and SessionEnd run
 // synchronously: the session is starting or closing, and an async hook could
-// be cut off on exit.
+// be cut off on exit. UserPromptSubmit runs synchronously too: only a sync
+// hook can add context to the prompt (internal/advise), and it waits at most
+// advise.Timeout for the server.
 var Events = claudeEvents()
+
+var sync = map[string]bool{"SessionStart": true, "SessionEnd": true, "UserPromptSubmit": true}
 
 func claudeEvents() []hooks.Event {
 	events := append(hooks.BasicEvents(),
@@ -25,7 +29,7 @@ func claudeEvents() []hooks.Event {
 	)
 	for i := range events {
 		event := &events[i]
-		event.Async = event.Name != "SessionStart" && event.Name != "SessionEnd"
+		event.Async = !sync[event.Name]
 		if event.Async {
 			event.Timeout = 30
 		} else {

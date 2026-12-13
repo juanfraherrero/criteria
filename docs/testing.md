@@ -54,6 +54,9 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `TestHookStoresEventAndTranscript` | A hook call stores its event, with the fields it extracts, and the transcript's new lines in the spool; nothing printed. |
 | `TestCodexDraftTurn` | Codex turn records: a prompt and its answer linked by `parent_id`, with the instructions of that turn (not an earlier one) read from the rollout. |
 | `TestHookStartsSendingOnlyWithAServer` | A hook starts a background sender only when a server is configured, and not while one is already running. |
+| `TestPromptHookPrintsAdviceAndStillRecords` | On Claude's `UserPromptSubmit`, the server's advice is printed as `hookSpecificOutput.additionalContext` (valid JSON), and the prompt is recorded as before. |
+| `TestPromptHookStaysSilentWithoutAdvice` | No stdout and the event still recorded when advice is off (`THOUGHT_ADVISE=0`), the server lacks the endpoint (404), fails (500), has nothing to say, the prompt is the harness's (`<task-notification>`), or the event isn't a prompt; the server is only asked about prompts. |
+| `TestPromptHookWithTheServerDown` | An unreachable server: exit 0, nothing printed, the failure in `errors.log`. |
 | `TestReinstallKeepsTheSavedToken` | Running `thought install --server URL` again without `--token` keeps the saved token instead of failing; a first install without a token is still refused. |
 | `TestCodexTurnRecordsAreSpooled` | Codex turn records also go to the spool (`kind: turn`, with a seq): the prompt once, despite a retried submit, then its answer. |
 
@@ -99,6 +102,20 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `TestInstallNewFileAndUninstallEmpties` | Install creates a missing `settings.json` with every event; uninstall leaves `{}`. |
 | `TestRefusesInvalidJSON` | A `settings.json` that isn't valid JSON is refused and left untouched. |
 | `TestCommand` | The hook command quotes the binary's path (spaces) and uses forward slashes on Windows. |
+| `TestOnlyTheSessionEdgesAndThePromptAreSync` | `SessionStart`, `SessionEnd` and `UserPromptSubmit` are installed sync (only a sync hook can add context to a prompt); every other event stays async. |
+
+### Go: `internal/advise` (asking the server about a prompt)
+
+| Test | Guarantees |
+|---|---|
+| `TestAskSendsThePromptAndReturnsTheContext` | `POST /v1/advise` with the bearer token, the prompt, repo, branch and session; the answer's `additionalContext` comes back trimmed. |
+| `TestAskWithoutAdviceIsNotAnError` | 404 (a server without the endpoint), 204 and an empty context are "no advice", not errors. |
+| `TestAskFailsOnServerErrorsAndGarbage` | A 500, a body that isn't JSON, or an unreachable server is an error and no advice. |
+| `TestAskGivesUpAfterTheTimeout` | A server that doesn't answer is abandoned after `advise.Timeout` (2 s). |
+| `TestAskCapsTheContext` | At most `MaxContext` bytes are added, cut on a character boundary. |
+| `TestClaudeOutput` | The output is the JSON Claude Code reads from a `UserPromptSubmit` hook, with the text escaped. |
+| `TestEnabledAndWorth` | Advice is on unless `THOUGHT_ADVISE=0`; blank prompts and the harness's own (`<…>`) aren't sent. |
+| `TestRepoName` | ssh and https remotes become `owner/name`. |
 
 ### Go: `internal/transcript` (reading transcripts)
 
@@ -235,6 +252,7 @@ and add it to the PR's test plan.
 
 | Date | What | How | Versions | Result |
 |---|---|---|---|---|
+| 2026-12-13 | Claude reads the advice from UserPromptSubmit | `thought` built from this branch, a local fake server answering `/v1/advise` with a made-up fact; `claude -p --settings` with only the `UserPromptSubmit` hook, temp `THOUGHT_HOME`; asked for the fact, then the same with `THOUGHT_ADVISE=0` | 2.1.326 (Claude Code), thought at the prompt-hook PR | with advice: answered the injected fact; without: "UNKNOWN" and the server got no advise call; one advise request with installation, session, cwd and prompt; no errors in `errors.log` |
 | 2026-12-13 | Conversation reply filtering | Replayed nine test-server sessions from two Macs through the built viewer summary and browser filter, using read-only database access | PR #12 | All 209 events remained available. The Claude session showed three replies from five records. Two Codex sessions each showed two replies from four records. Two Stop-only sessions showed one reply each. Four sessions had no replies. |
 | 2026-12-13 | Trace viewer on the test server, over the internet | deployed with the README's steps (password generated on the server, only its hash in `.env`); `curl` from a laptop: the page, the API without a session, a wrong and the right password, the session list, one session's events | server at the viewer PR | page 200 with its CSP; API 401 without a session; wrong password 401; sign-in 204 with the cookie; 3 sessions listed (2 Codex, 1 Claude with a subagent); the Claude session's 101 events, 16 in the conversation view (prompt, tool calls, results, reasoning, the subagent's lane) |
 | 2026-12-13 | Codex sends real sessions to the test server | On a developer's Mac: `thought install --agent codex --server http://189.12.111.83:3000` (Claude untouched, checked by hash); the user trusted the hooks in Codex's `/hooks`; two `codex exec` runs (read a file; read two files and try a subagent); the server's database queried as `thought_reader` | codex-cli 0.174.0-alpha.17 (ChatGPT app), thought at #8 + the turn fix | both runs answered right; every hook "Completed"; the spool emptied itself, no errors; 80 events, seq 1–80, none missing or repeated, 2 sessions, `codex.hook` + `codex.rollout` + `codex.turn` (prompt and answer); rollout lines with a turn 9/25 before the fix, 34/35 after (the one left is `session_meta`, before any turn). Codex didn't spawn a subagent: `codex exec` has delegation off |

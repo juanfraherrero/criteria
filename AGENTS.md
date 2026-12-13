@@ -51,12 +51,15 @@ internal/transcript/       incremental transcript reading: offsets in $THOUGHT_H
 internal/store/            Store interface; jsonl.go = the spool, thought's outbox (seq per record)
 internal/config/           server URL + token (config.json), installation ID
 internal/sender/           `thought flush`: sends the spool to the ingest API in batches, empties it
+internal/advise/           Claude UserPromptSubmit: asks POST /v1/advise (2 s max) what the agent
+                           should know, printed as additionalContext (docs/advise-api.md)
 internal/settings/         JSON object that keeps key order (never reorder the user's files)
 internal/lock/             cross-process file lock (hooks of one session run in parallel)
 server/                    NestJS service in front of Postgres: owns the schema (Drizzle,
                            server/drizzle/), POST /v1/events (ingest, Zod-validated),
                            GET /health. Has its own AGENTS.md
 docs/ingest-api.md         the ingest API contract thought's client follows
+docs/advise-api.md         the advise API contract (context for a prompt)
 docs/testing.md            test rules for every PR, the catalog of every test, checks run by hand
 docs/backlog.md            everything pending: fixes, checks, decisions
 scripts/test-catalog.mjs   CI check: the catalog lists exactly the tests in the code
@@ -72,7 +75,7 @@ install.sh / install.ps1   release installers (download, checksum, install, `tho
 
 | Agent | Events | Sync/async |
 |---|---|---|
-| Claude Code | BasicEvents + PostToolUseFailure, PermissionDenied, Notification, StopFailure (15) | async (30 s) except SessionStart / SessionEnd (sync, 15 s) |
+| Claude Code | BasicEvents + PostToolUseFailure, PermissionDenied, Notification, StopFailure (15) | async (30 s) except SessionStart / SessionEnd / UserPromptSubmit (sync, 15 s) |
 | Codex | BasicEvents (11): SessionStart, UserPromptSubmit, PreToolUse, PermissionRequest, PostToolUse, SubagentStart, SubagentStop, PreCompact, PostCompact, Stop, SessionEnd | **all sync** (timeouts 3–60 s): the turn records rely on ordered delivery |
 
 ### $THOUGHT_HOME (default ~/.thought)
@@ -91,7 +94,9 @@ turns/<id>/prompt-answer.v1.<id>.json      Codex: answer, parent_id = prompt's e
 - **A hook never prints to stdout and always exits 0.** Claude Code and Codex
   inject a SessionStart / UserPromptSubmit hook's stdout into the model's
   context, Codex rejects plain stdout on Stop, and a non-zero exit is shown to
-  the user (exit 2 can block the action). Errors go to `errors.log`.
+  the user (exit 2 can block the action). Errors go to `errors.log`. The one
+  exception is Claude's UserPromptSubmit advice (`internal/advise`): one JSON
+  object with `additionalContext`, or nothing.
 - **Hooks must be fast.** Codex SessionEnd has at most 3 s. Sync hooks make the
   agent wait.
 - **Never reorder or drop the user's config.** Install/uninstall touch only
@@ -99,7 +104,9 @@ turns/<id>/prompt-answer.v1.<id>.json      Codex: answer, parent_id = prompt's e
   in order, back the file up first, and are idempotent.
 - **thought never talks to Postgres.** Hooks append to the spool; a detached
   `thought flush` sends it to the ingest API in `server/`
-  (docs/ingest-api.md). A hook never waits for the network. Without
+  (docs/ingest-api.md). A hook never waits for the network, except Claude's
+  UserPromptSubmit asking `POST /v1/advise`: at most 2 s, after the record is
+  spooled, and any failure means no advice (`THOUGHT_ADVISE=0` turns it off). Without
   `--server`, records stay in the spool. A record's `seq` is its identity on
   the server: never reuse one.
 - **Schema changes are migrations** in `server/drizzle/`, never edits to an
