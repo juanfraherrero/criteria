@@ -24,6 +24,10 @@ export class SessionUsage {
   private synthetic = false;
   private model: string | null = null;
   private readonly codex = { input: 0, cached: 0, output: 0 };
+  // Each token_usage_record is priced with the model of the latest preceding
+  // turn_context, so a session that switches models is costed per model.
+  private codexCost = 0;
+  private codexUnpriced = false;
   readonly parts = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 
   record(source: string, type: string, data: unknown) {
@@ -86,15 +90,24 @@ export class SessionUsage {
     this.codex.input += count(u.input_tokens);
     this.codex.cached += count(u.cached_input_tokens);
     this.codex.output += count(u.output_tokens);
+    const cost = estimateCost(this.model, {
+      input: count(u.input_tokens),
+      cached: count(u.cached_input_tokens),
+      output: count(u.output_tokens),
+    });
+    if (cost === null) this.codexUnpriced = true;
+    else this.codexCost += cost;
   }
 
   // Codex reports tokens, never dollars: an ESTIMATE from the price table
-  // (pricing.ts). Null without Codex usage, with an unknown model or when
-  // the session is synthetic.
+  // (pricing.ts), summed per token record with the model current at that
+  // point. Null without Codex usage, when any record has an unknown model or
+  // when the session is synthetic.
   estimatedCost(): number | null {
     if (this.synthetic || this.codex.input + this.codex.output === 0)
       return null;
-    return estimateCost(this.model, this.codex);
+    if (this.codexUnpriced) return null;
+    return Math.round(this.codexCost * 1e8) / 1e8;
   }
 
   reading(): Reading {

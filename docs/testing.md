@@ -736,6 +736,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `Session usage > deduplicates Codex responses and cumulative snapshots` | Repeated reports, cached tokens and reasoning do not inflate totals. |
 | `Session usage > distinguishes absent, zero, partial and synthetic readings` | Missing traces cannot produce complete cost or token totals. |
 | `Session usage > counts Codex prompts and tool errors once` | Codex rollout tool calls use their linked result. Hook copies do not add calls. |
+| `Session usage > prices each Codex record with the model of the latest turn_context` | A session that switches models is costed per token record with the model current at that point; one unknown model makes the whole estimate null. |
 | `Codex shell commands > reads the command from the JSON arguments of each shell tool` | `{"command":["bash","-lc",x]}`, `{"cmd":x}`, plain lines and JSON cut short by the digest all give the shell line. |
 | `Codex shell commands > maps shell calls to run steps with the same chain splitting and noise rules` | Codex shell calls become `run …` steps like Claude's Bash; `sed -n`, `cat` and `rg` are noise. |
 | `Codex apply_patch > lists the files a patch names, once each` | `*** Update File:` and `*** Add File:` headers (or the digest's one-path-per-line form) give the files. |
@@ -746,6 +747,8 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `Codex attempt digest > treats apply_patch as an edit in the friction signals` | `apply_patch` counts as an edit for redone work, per file. |
 | `pricing > finds a model by its longest listed id` | Dated and prefixed model ids find their price; unknown or missing ids find none. |
 | `pricing > prices cached input apart from the rest of the input` | Cached tokens are charged the cached rate and the rest of the input the full rate. |
+| `pricing > prices the GPT-6 family from the official page` | Astra, Sol, Terra and Luna ids carry the standard-tier prices of developers.openai.com. |
+| `pricing > matches GPT-6 ids by exact id, dated suffix or provider prefix` | Dated and `openai/` ids work; unlisted versions, a bare `gpt-6.2` or a combined session string never borrow a neighbour's price. |
 | `Attempt data > attributes categories to their evidence` | Stored analysis takes precedence. Ambiguous evidence does not produce a category. |
 | `Attempt data > measures shared traces once and omits synthetic costs` | Branch rows share the same trace readings. Repository totals count each trace once. |
 | `Thought workspace > keeps deep links and data requests under the active mount` | Both mounts give sections their own paths and send API requests to their own root. |

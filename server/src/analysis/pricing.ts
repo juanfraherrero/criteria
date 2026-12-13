@@ -8,6 +8,10 @@
 //  - "page": https://developers.openai.com/api/docs/pricing (fetched 2026-12-13)
 //  - "ref": OpenAI's published list prices for models the page no longer
 //    lists (older generations); same family and price as their successor line.
+//  - "gpt6": https://developers.openai.com/api/docs/pricing (fetched
+//    2026-12-13), the GPT-6 rows (short-context rates, <= 272K input tokens).
+//    The page lists no gpt-6.1-astra, gpt-6.3-sol, gpt-6.2-terra, gpt-6-terra
+//    or gpt-6.x-luna: those stay unknown (null) until it does.
 // Update the table when OpenAI changes prices or Codex adds a model.
 
 export interface Price {
@@ -23,6 +27,14 @@ const p = (input: number, cachedInput: number, output: number): Price => ({
 });
 
 export const PRICES: Record<string, Price> = {
+  'gpt-6.3-astra': p(8, 0.4, 40), // gpt6
+  'gpt-6.2-astra': p(8, 0.4, 40), // gpt6
+  'gpt-6-astra': p(10, 1, 50), // gpt6
+  'gpt-6.2-sol': p(2, 0.1, 10), // gpt6
+  'gpt-6.1-sol': p(2, 0.1, 10), // gpt6
+  'gpt-6-sol': p(2, 0.2, 10), // gpt6
+  'gpt-6.1-terra': p(1, 0.05, 5), // gpt6
+  'gpt-6-luna': p(0.1, 0.01, 0.5), // gpt6
   'gpt-5.5': p(5, 0.5, 30), // page
   'gpt-5.4': p(2.5, 0.25, 15), // page
   'gpt-5.4-mini': p(0.75, 0.075, 4.5), // page
