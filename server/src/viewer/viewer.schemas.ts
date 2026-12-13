@@ -16,5 +16,10 @@ export const eventsQuerySchema = z.strictObject({
 });
 export type EventsQuery = z.infer<typeof eventsQuerySchema>;
 
+export const repoQuerySchema = z.strictObject({
+  repo: z.string().regex(/^[\w.-]+\/[\w.-]+$/, 'repo must be owner/name'),
+});
+export type RepoQuery = z.infer<typeof repoQuerySchema>;
+
 export const uuidParam = z.uuid();
 export const seqParam = z.coerce.number().int().min(1);

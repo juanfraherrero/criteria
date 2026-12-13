@@ -294,3 +294,28 @@ export const adviceLog = pgTable(
   },
   (t) => [index('advice_log_repo').on(t.repo, t.createdAt)],
 );
+
+// Results of with/without comparisons: the same task and prompt run by an
+// agent with thought's advice and without it (docs: plan.md → Fase 7).
+export const replayRuns = pgTable(
+  'replay_runs',
+  {
+    repo: text('repo').notNull(),
+    experiment: text('experiment').notNull(), // e.g. opus-2026-12-13
+    task: text('task').notNull(), // the issue or task id
+    side: text('side').notNull(), // with | without
+    run: integer('run').notNull(),
+    model: text('model').notNull(),
+    prompt: text('prompt').notNull(),
+    sessionId: text('session_id'), // the agent's session_id
+    costUsd: doublePrecision('cost_usd'),
+    turns: integer('turns'),
+    durationS: doublePrecision('duration_s'),
+    checkPassed: boolean('check_passed').notNull(),
+    patchLines: integer('patch_lines').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.repo, t.experiment, t.task, t.side, t.run] }),
+  ],
+);

@@ -39,6 +39,7 @@ button, input { font: inherit; color: inherit; }
 #login button { background: var(--accent); color: #fff; border-color: var(--accent); }
 #login .err { color: #c0392b; min-height: 1.2em; margin: 0; font-size: 13px; }
 #app { height: 100%; display: grid; grid-template-rows: auto 1fr; }
+#app > .hidden + main, #app > section#features { min-height: 0; }
 header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
 header h1 { font-size: 15px; margin: 0; }
 .live { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
@@ -70,6 +71,34 @@ main { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; min-heigh
 .r-user { color: var(--user); } .r-assistant { color: var(--assistant); } .r-tool { color: var(--tool); }
 .r-result { color: var(--result); } .r-reasoning { color: var(--reasoning); } .r-subagent { color: var(--subagent); }
 .r-system { color: var(--system); }
+nav.tabs { display: flex; gap: 4px; }
+nav.tabs button { padding: 5px 12px; border: 1px solid transparent; border-radius: 6px; background: none; cursor: pointer; color: var(--muted); }
+nav.tabs button.on { background: var(--sel); color: var(--accent); border-color: var(--line); font-weight: 600; }
+#features { overflow: auto; padding: 16px 20px 60px; }
+#features h2 { font-size: 15px; margin: 26px 0 4px; }
+#features h2:first-of-type { margin-top: 8px; }
+#features .sub { color: var(--muted); font-size: 13px; margin: 0 0 10px; }
+#features select { padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+table.grid { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; font-size: 13px; }
+table.grid th, table.grid td { padding: 6px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+table.grid th { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); background: var(--bg); }
+table.grid td.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: 12px; white-space: nowrap; }
+table.grid tr.pr td { background: var(--bg); font-weight: 600; }
+.wrap { overflow-x: auto; }
+.pill { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: var(--sel); color: var(--muted); white-space: nowrap; }
+.pill.merged, .pill.with, .pill.ok, .pill.injected { color: var(--user); background: color-mix(in srgb, var(--user) 12%, transparent); }
+.pill.closed, .pill.fail { color: #c0392b; background: color-mix(in srgb, #c0392b 12%, transparent); }
+.pill.abandoned, .pill.warn { color: var(--tool); background: color-mix(in srgb, var(--tool) 14%, transparent); }
+.pill.repo { color: var(--accent); } .pill.intent { color: var(--reasoning); background: color-mix(in srgb, var(--reasoning) 12%, transparent); }
+.link { color: var(--accent); cursor: pointer; text-decoration: underline; background: none; border: 0; padding: 0; font-size: 12px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; display: grid; gap: 10px; align-content: start; }
+.card h3 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.insight { display: grid; gap: 4px; border-top: 1px solid var(--line); padding-top: 8px; }
+.insight .k { font-size: 12px; color: var(--muted); }
+.delta { font-weight: 700; }
+.delta.good { color: var(--user); } .delta.bad { color: #c0392b; }
+.runs { display: flex; flex-wrap: wrap; gap: 4px; }
 pre.raw { grid-column: 1 / -1; margin: 4px 0 8px; padding: 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; font: 12px/1.4 var(--mono); overflow: auto; max-height: 420px; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 760px) {
   main { grid-template-columns: 1fr; grid-template-rows: 38vh 1fr; }
@@ -90,12 +119,14 @@ pre.raw { grid-column: 1 / -1; margin: 4px 0 8px; padding: 10px; background: var
 </div>
 <div id="app" class="hidden">
   <header>
-    <h1>thought traces</h1>
+    <h1>thought</h1>
+    <nav class="tabs"><button type="button" id="tab-traces" class="on">Traces</button><button type="button" id="tab-features">Features</button></nav>
     <span class="live"><span class="dot" id="dot"></span><span id="live-text">live · every 3 s</span></span>
     <span class="spacer"></span>
     <button class="btn" id="logout" type="button">Sign out</button>
   </header>
-  <main>
+  <section id="features" class="hidden"></section>
+  <main id="traces">
     <nav id="sessions"></nav>
     <section id="detail">
       <div class="bar" id="bar"><span>Pick a session</span></div>
@@ -213,7 +244,139 @@ pre.raw { grid-column: 1 / -1; margin: 4px 0 8px; padding: 10px; background: var
     if (pre) { pre.remove(); open.delete(key); } else { open.add(key); showRaw(row, e); }
   }
 
+  // ---- Features: what thought learned, and whether it helps ----
+  let view = 'traces', repo = null;
+  function show(v) {
+    view = v;
+    $('tab-traces').classList.toggle('on', v === 'traces');
+    $('tab-features').classList.toggle('on', v === 'features');
+    $('traces').classList.toggle('hidden', v !== 'traces');
+    $('features').classList.toggle('hidden', v !== 'features');
+    if (v === 'features') loadFeatures().catch((err) => { if (err.message !== 'signed out') $('features').replaceChildren(el('div', 'empty', 'Could not load (' + err.message + ').')); });
+  }
+  $('tab-traces').addEventListener('click', () => show('traces'));
+  $('tab-features').addEventListener('click', () => show('features'));
+
+  const usd = (v) => v == null ? '–' : '$' + Number(v).toFixed(3);
+  const kilo = (v) => v == null ? '–' : Math.round(v / 1000) + 'k';
+  const median = (xs) => { const s = xs.filter((x) => x != null).sort((a, b) => a - b); if (!s.length) return null; const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+  const pill = (text, cls) => el('span', 'pill ' + (cls || ''), text);
+  const openTrace = (s) => { show('traces'); select(Object.assign({ host: null }, s)); };
+  function cell(row, content, cls) { const td = el('td', cls || null); if (content instanceof Node) td.append(content); else td.textContent = content == null ? '' : String(content); row.append(td); return td; }
+  function table(heads) { const t = el('table', 'grid'); const tr = el('tr'); for (const h of heads) tr.append(el('th', null, h)); const thead = el('thead'); thead.append(tr); t.append(thead, el('tbody')); return t; }
+  function traceLinks(sessions) {
+    const span = el('span');
+    (sessions || []).forEach((s, i) => { const b = el('button', 'link', sessions.length > 1 ? 'trace ' + (i + 1) : 'trace'); b.type = 'button'; b.addEventListener('click', () => openTrace(s)); if (i) span.append(document.createTextNode(' ')); span.append(b); });
+    return span;
+  }
+
+  async function loadFeatures() {
+    const root = $('features');
+    const repos = await api('/ui/api/repos');
+    if (!repos.length) { root.replaceChildren(el('div', 'empty', 'No analysed repository yet: run POST /v1/analysis/sync first.')); return; }
+    if (!repo || !repos.includes(repo)) repo = repos[0];
+    const [features, insights, replays] = await Promise.all([
+      api('/ui/api/features?repo=' + encodeURIComponent(repo)),
+      api('/ui/api/insights?repo=' + encodeURIComponent(repo)),
+      api('/ui/api/replays?repo=' + encodeURIComponent(repo)),
+    ]);
+    const pick = el('select');
+    for (const r of repos) { const o = el('option', null, r); o.value = r; o.selected = r === repo; pick.append(o); }
+    pick.addEventListener('change', () => { repo = pick.value; loadFeatures(); });
+    const top = el('div', 'bar'); top.style.padding = '0 0 4px'; top.style.border = '0';
+    top.append(el('span', null, 'Repository'), pick);
+    root.replaceChildren(top, ...replaysSection(replays), ...insightsSection(insights), ...featuresSection(features));
+  }
+
+  function replaysSection(runs) {
+    const out = [el('h2', null, 'With and without thought'), el('p', 'sub', 'The same task and prompt, from the same commit, run by the agent with the advice of thought and without it. Medians; a run that wrote no code is marked.')];
+    if (!runs.length) { out.push(el('div', 'empty', 'No comparison uploaded yet (POST /v1/analysis/replays).')); return out; }
+    const groups = new Map();
+    for (const r of runs) { const k = r.experiment + '|' + r.task; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+    const t = table(['Experiment', 'Task', 'Without', 'With', 'Cost', 'Runs']);
+    for (const rs of groups.values()) {
+      const side = (s) => rs.filter((r) => r.side === s);
+      const summary = (xs) => { const ok = xs.filter((r) => r.patchLines > 0); return { cost: median(ok.map((r) => r.costUsd)), turns: median(ok.map((r) => r.turns)), passed: xs.filter((r) => r.checkPassed && r.patchLines > 0).length, n: xs.length }; };
+      const wo = summary(side('without')), wi = summary(side('with'));
+      const tr = el('tr');
+      cell(tr, rs[0].experiment + ' · ' + rs[0].model);
+      const task = el('div'); task.append(el('div', null, '#' + rs[0].task), el('div', 'k', rs[0].prompt)); task.lastChild.style.color = 'var(--muted)'; task.lastChild.style.fontSize = '12px';
+      cell(tr, task);
+      cell(tr, usd(wo.cost) + ' · ' + (wo.turns ?? '–') + ' turns · ' + wo.passed + '/' + wo.n + ' done', 'num');
+      cell(tr, usd(wi.cost) + ' · ' + (wi.turns ?? '–') + ' turns · ' + wi.passed + '/' + wi.n + ' done', 'num');
+      const d = wo.cost && wi.cost != null ? Math.round((wi.cost - wo.cost) / wo.cost * 100) : null;
+      cell(tr, el('span', 'delta ' + (d == null ? '' : d < 0 ? 'good' : 'bad'), d == null ? '–' : (d > 0 ? '+' : '') + d + '%'), 'num');
+      const chips = el('div', 'runs');
+      for (const r of rs) {
+        const label = (r.side === 'with' ? 'with' : 'w/o') + ' ' + r.run + ' ' + usd(r.costUsd) + (r.patchLines === 0 ? ' · no code' : r.checkPassed ? '' : ' · check failed');
+        const b = el('button', 'pill ' + (r.patchLines === 0 ? 'warn' : !r.checkPassed ? 'fail' : r.side === 'with' ? 'with' : ''), label);
+        b.type = 'button'; b.style.cursor = r.session ? 'pointer' : 'default'; b.style.border = '0';
+        if (r.side === 'with' && r.advice) b.title = 'advice: ' + r.advice;
+        if (r.session) b.addEventListener('click', () => openTrace(r.session));
+        chips.append(b);
+      }
+      cell(tr, chips);
+      t.tBodies[0].append(tr);
+    }
+    const w = el('div', 'wrap'); w.append(t); out.push(w);
+    return out;
+  }
+
+  function insightsSection(insights) {
+    const out = [el('h2', null, 'What thought learned'), el('p', 'sub', 'Per category: what is there when attempts are cheap and missing when they are expensive. repo = a fact the agent is told; intent = something to ask the developer.')];
+    if (!insights.length) { out.push(el('div', 'empty', 'No insights yet (POST /v1/analysis/insights).')); return out; }
+    const by = new Map();
+    for (const i of insights) { if (!by.has(i.category)) by.set(i.category, []); by.get(i.category).push(i); }
+    const cards = el('div', 'cards');
+    for (const [cat, list] of by) {
+      const card = el('div', 'card'); card.append(el('h3', null, cat + ' · ' + list.length));
+      for (const i of list) {
+        const box = el('div', 'insight');
+        const head = el('div'); head.append(pill(i.kind, i.kind), document.createTextNode(' ' + i.text));
+        box.append(head, el('div', 'k', 'When: ' + i.appliesWhen), el('div', 'k', 'Saves: ' + i.savings));
+        const ev = el('div', 'runs');
+        for (const e of (i.evidence || [])) { const p = pill(e.attempt); p.title = e.detail; ev.append(p); }
+        box.append(ev);
+        card.append(box);
+      }
+      cards.append(card);
+    }
+    out.push(cards);
+    return out;
+  }
+
+  function featuresSection(attempts) {
+    const out = [el('h2', null, 'Features and their attempts'), el('p', 'sub', 'Each pull request and every attempt at it (the sessions on one branch). Cost is what Claude reported.')];
+    if (!attempts.length) { out.push(el('div', 'empty', 'No attempts yet.')); return out; }
+    const t = table(['Attempt', 'Outcome', 'Category', 'Cost', 'Tokens', 'Tools (failed)', 'Prompts', '']);
+    let last;
+    for (const a of attempts) {
+      const key = a.pr ? a.pr.number : 'none';
+      if (key !== last) {
+        last = key;
+        const tr = el('tr', 'pr');
+        const td = el('td', null, a.pr ? 'PR #' + a.pr.number + ' · ' + (a.pr.title || '') : 'No pull request');
+        td.colSpan = 8; tr.append(td); t.tBodies[0].append(tr);
+      }
+      const m = a.metrics || {};
+      const tr = el('tr');
+      const name = el('div'); name.append(el('div', null, a.branch)); if (a.intent) { const i = el('div', null, a.intent); i.style.color = 'var(--muted)'; i.style.fontSize = '12px'; name.append(i); }
+      cell(tr, name);
+      cell(tr, pill(a.outcome.replace('_', ' '), a.outcome));
+      cell(tr, a.category || '–');
+      cell(tr, usd(m.costUsd), 'num');
+      cell(tr, kilo(m.tokens && m.tokens.total), 'num');
+      cell(tr, m.toolCalls == null ? '–' : m.toolCalls + ' (' + m.failedToolCalls + ')', 'num');
+      cell(tr, m.prompts ?? '–', 'num');
+      cell(tr, traceLinks(a.sessions));
+      t.tBodies[0].append(tr);
+    }
+    const w = el('div', 'wrap'); w.append(t); out.push(w);
+    return out;
+  }
+
   async function tick() {
+    if (view !== 'traces') return;
     try { await loadSessions(); await loadEvents(); $('dot').classList.remove('off'); $('live-text').textContent = 'live · every 3 s'; }
     catch (err) { if (err.message !== 'signed out') { $('dot').classList.add('off'); $('live-text').textContent = 'offline, retrying'; } }
   }

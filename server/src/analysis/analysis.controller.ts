@@ -17,6 +17,11 @@ import {
 } from './insights.schemas.js';
 import { type InsightsResult, InsightsService } from './insights.service.js';
 import type { Digest } from './digest.js';
+import {
+  type ReplayUpload,
+  replayUploadSchema,
+  ReplaysRepository,
+} from './replays.js';
 import { IngestTokenGuard } from '../ingest/ingest-token.guard.js';
 import {
   type SyncRequest,
@@ -32,7 +37,17 @@ export class AnalysisController {
   constructor(
     private readonly analysis: AnalysisService,
     private readonly insights: InsightsService,
+    private readonly replays: ReplaysRepository,
   ) {}
+
+  // Uploads a with/without comparison's results (re-uploading replaces them).
+  @Post('replays')
+  @HttpCode(200)
+  async uploadReplays(
+    @Body({ schema: replayUploadSchema }) u: ReplayUpload,
+  ): Promise<{ saved: number }> {
+    return { saved: await this.replays.save(u) };
+  }
 
   // Runs the LLM analysis of a repo's attempts and writes its insights.
   @Post('insights')

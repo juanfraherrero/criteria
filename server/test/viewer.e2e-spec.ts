@@ -103,6 +103,73 @@ describe('Viewer (e2e)', () => {
     cookie = set.split(';')[0];
   });
 
+  it('shows the demo view: repos, replays with their sessions, features and insights', async () => {
+    const repo = `acme/viewer-${randomUUID().slice(0, 8)}`;
+    const run = (side: 'with' | 'without', n: number, cost: number) => ({
+      task: '4',
+      side,
+      run: n,
+      prompt: 'Add an Export CSV button',
+      sessionId: n === 1 && side === 'with' ? session : null,
+      costUsd: cost,
+      turns: 5,
+      durationS: 30,
+      checkPassed: true,
+      patchLines: 100,
+    });
+    const upload = {
+      repo,
+      experiment: 'e2e',
+      model: 'claude-sonnet-5-5',
+      runs: [run('without', 1, 0.3), run('with', 1, 0.2)],
+    };
+    const token = `Bearer ${process.env.INGEST_TOKEN}`;
+    await server().post('/v1/analysis/replays').send(upload).expect(401);
+    await server()
+      .post('/v1/analysis/replays')
+      .set('Authorization', token)
+      .send(upload)
+      .expect(200, { saved: 2 });
+    // Re-uploading replaces instead of adding.
+    await server()
+      .post('/v1/analysis/replays')
+      .set('Authorization', token)
+      .send(upload)
+      .expect(200);
+
+    await server().get(`/ui/api/replays?repo=${repo}`).expect(401);
+    const repos = await server()
+      .get('/ui/api/repos')
+      .set('Cookie', cookie)
+      .expect(200);
+    expect(repos.body).toContain(repo);
+    const replays = await server()
+      .get(`/ui/api/replays?repo=${repo}`)
+      .set('Cookie', cookie)
+      .expect(200);
+    expect(replays.body).toHaveLength(2);
+    const withRun = replays.body.find(
+      (r: { side: string }) => r.side === 'with',
+    );
+    expect(withRun).toMatchObject({
+      task: '4',
+      model: 'claude-sonnet-5-5',
+      costUsd: 0.2,
+      session: { agent: 'claude', externalId: session },
+    });
+    for (const path of ['features', 'insights']) {
+      const res = await server()
+        .get(`/ui/api/${path}?repo=${repo}`)
+        .set('Cookie', cookie)
+        .expect(200);
+      expect(res.body).toEqual([]);
+    }
+    await server()
+      .get('/ui/api/features?repo=nope')
+      .set('Cookie', cookie)
+      .expect(400);
+  });
+
   it('lists the session with its first prompt', async () => {
     const res = await server()
       .get('/ui/api/sessions?limit=200')
