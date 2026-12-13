@@ -28,7 +28,7 @@ import { nodeNameSchema } from './../src/pipeline/grouping/grouping.schemas.js';
 import { configureApp } from './../src/setup.js';
 import { hashPassword } from './../src/viewer/auth.js';
 
-// The Engine view's API over a real database, as thought_writer: the tree, and
+// The Engine API over a real database, as thought_writer: the tree, and
 // the three actions with a fake LLM, embedder and GitHub client. Each run uses
 // its own repo name.
 const password = 'e2e master password, long enough';
@@ -176,15 +176,6 @@ describe('Engine (e2e)', () => {
     delete process.env.UI_PASSWORD_HASH;
     delete process.env.UI_SESSION_SECRET;
     await app.close();
-  });
-
-  it('serves the page at /ui/engine with the nonce CSP', async () => {
-    const res = await server().get('/ui/engine').expect(200);
-    expect(res.headers['content-type']).toContain('text/html');
-    expect(res.headers['content-security-policy']).toMatch(
-      /script-src 'nonce-[^']+'/,
-    );
-    expect(res.text).toContain('data-page="engine"');
   });
 
   it('keeps the API and the actions closed without a session, and validates the repo', async () => {

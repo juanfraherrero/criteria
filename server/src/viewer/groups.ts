@@ -131,7 +131,7 @@ export function categoryTrees(
     }));
 }
 
-// The Engine view's tree: the same nodes, plus the attempts on each leaf and
+// The engine API adds the attempts on each leaf and
 // the category's older (legacy) insights.
 export interface AttemptRow extends Omit<AttemptChip, 'sessions'> {
   nodeId: string;

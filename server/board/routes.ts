@@ -4,9 +4,13 @@ export function address(path: string) {
 }
 
 export function route() {
-  return location.pathname.slice(address('').length).replace(/\/$/, '');
+  return (
+    location.pathname.slice(address('').length).replace(/\/$/, '') || 'impact'
+  );
 }
 
+export const impactUrl = (org?: string) =>
+  address('impact') + (org ? '?' + new URLSearchParams({ org }) : '');
 export const featureUrl = (code: string) =>
   address('features/' + encodeURIComponent(code));
 export const runUrl = (run: { id: string }) =>

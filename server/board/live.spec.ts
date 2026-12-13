@@ -1,8 +1,26 @@
 import { matchingFeatures } from './model.js';
-import { fromViewer } from './live.js';
+import { fromViewer, workspaceLoader } from './live.js';
 import type { SessionView } from '../src/viewer/viewer.service.js';
 
 describe('live workspace', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('loads features and sessions on demand, shares the request and retries errors', async () => {
+    vi.stubGlobal('location', { pathname: '/ui/impact' });
+    const fetch = vi.fn(async () => Response.json([]));
+    vi.stubGlobal('fetch', fetch);
+    const load = workspaceLoader(['org/one', 'org/two']);
+    expect(fetch).not.toHaveBeenCalled();
+    fetch.mockRejectedValueOnce(new Error('offline'));
+    await expect(load()).rejects.toThrow('offline');
+    fetch.mockClear();
+    const [first, second] = await Promise.all([load(), load()]);
+    expect(second).toBe(first);
+    expect(await load()).toBe(first);
+    expect(first.repos).toEqual(['org/one', 'org/two']);
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
   it('finds a board card by its visible PR number, title or feature code', () => {
     const ws = fromViewer(
       [

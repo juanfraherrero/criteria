@@ -4,9 +4,7 @@ import type { Attempt, Feature, Workspace } from '../src/criteria/workspace.js';
 import { el, link } from './ui.js';
 import { forFeature, type Insight, type Replay } from './model.js';
 import { attemptsView } from './attempts.js';
-import { groupsView } from './groups.js';
 import { impactView } from './impact.js';
-import type { CategoryTree } from '../src/viewer/groups.js';
 import type { Impact } from '../src/viewer/impact.js';
 import { read } from './live.js';
 import { featureView } from './detail.js';
@@ -29,7 +27,7 @@ export function analysisView(
     ws.repos[0];
   const names = feature
     ? ['overview', 'attempts', 'insights', 'replays']
-    : ['insights', 'groups', 'impact', 'attempts', 'replays'];
+    : ['insights', 'impact', 'attempts', 'replays'];
   function href(key: string, value: string) {
     if (!feature) return insightsUrl(key, value);
     return featureUrl(feature.code) + (key === 'overview' ? '' : '/' + key);
@@ -40,7 +38,9 @@ export function analysisView(
     feature ? 'Feature details' : 'Repository analysis',
   );
   for (const key of names) {
-    const a = link(href(key, repo), '', key[0].toUpperCase() + key.slice(1));
+    const label =
+      key === 'impact' ? 'Task costs' : key[0].toUpperCase() + key.slice(1);
+    const a = link(href(key, repo), '', label);
     if (key === tab) a.setAttribute('aria-current', 'page');
     tabs.append(a);
   }
@@ -73,12 +73,6 @@ export function analysisView(
         return;
       }
       const query = '?repo=' + encodeURIComponent(repo);
-      if (tab === 'groups') {
-        const trees = await read<CategoryTree[]>('groups' + query, signal);
-        if (!signal.aborted)
-          panel.replaceChildren(...groupsView(trees, params));
-        return;
-      }
       if (tab === 'impact') {
         const [data, runs] = await Promise.all([
           read<Impact>('impact' + query, signal),

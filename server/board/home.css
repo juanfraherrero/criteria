@@ -1,8 +1,10 @@
 .home-page {
   --rail:clamp(300px,26vw,380px); --pad:clamp(16px,2vw,32px);
-  position:relative; isolation:isolate; height:calc(100dvh - 64px); min-height:420px;
+  position:relative; isolation:isolate; height:calc(100dvh - var(--dock-space)); min-height:420px;
   display:grid; grid-template-rows:auto minmax(0,1fr) auto; grid-template-columns:minmax(0,1fr);
   padding:var(--pad); padding-right:calc(var(--rail) + 2 * var(--pad));
+}
+#view:has(.home-page) {
   background-image:radial-gradient(circle, color-mix(in srgb,var(--outline) 55%,transparent) .75px,transparent .9px);
   background-size:22px 22px;
 }
@@ -75,7 +77,6 @@
   .map-readout a { gap:6px; font-size:12px; }
   .unlinked { padding:9px 16px; }
 }
-@media(max-width:640px){ .home-page { height:calc(100dvh - 56px); } }
 @media(max-width:520px){
   .map-top .segmented a { font-size:12px; padding:6px 8px; }
   .map-top .subtitle { font-size:11px; }

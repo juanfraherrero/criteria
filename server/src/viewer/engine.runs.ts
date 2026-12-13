@@ -54,7 +54,7 @@ export class SingleFlight {
   }
 }
 
-// What the workspace's action buttons call, in process.
+// Run the engine API actions in process.
 @Injectable()
 export class EngineRuns {
   readonly flights = new SingleFlight();

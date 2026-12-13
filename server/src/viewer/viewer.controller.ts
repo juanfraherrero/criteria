@@ -62,6 +62,7 @@ export class ViewerController {
 
   @Get([
     '',
+    'impact',
     'features',
     'features/:code',
     'features/:code/insights',
@@ -76,9 +77,7 @@ export class ViewerController {
     'insights',
     'insights/attempts',
     'insights/replays',
-    'insights/groups',
     'insights/impact',
-    'engine',
     'board',
     'compare',
     'compare/:left/:right',
@@ -206,7 +205,7 @@ export class ViewerApiController {
     return this.viewer.engine(q.repo);
   }
 
-  // The Engine view's buttons. They spend LLM money: one run at a time per
+  // Engine actions can incur model charges. Allow one run at a time per
   // repo and action (409 while running).
   @Post('engine/sync')
   @HttpCode(200)
@@ -229,6 +228,11 @@ export class ViewerApiController {
   @Get('impact')
   impact(@Query({ schema: repoQuerySchema }) q: RepoQuery) {
     return this.viewer.impact(q.repo);
+  }
+
+  @Get('impact/summary')
+  impactSummary() {
+    return this.viewer.impactSummary();
   }
 
   @Get('replays')

@@ -99,7 +99,24 @@ describe('Viewer (e2e)', () => {
     expect(res.text).toContain(`<style nonce="${nonce}">`);
     expect(res.text).toContain('data-page="traces"');
     expect(res.text).toContain('data-page="insights"');
-    expect(res.text).toContain('data-page="engine"');
+    expect(res.text).toContain('data-page="impact" aria-label="Thought home"');
+    expect(res.text).toContain('<title>Impact · Thought</title>');
+    expect(res.text).not.toContain('data-page="engine"');
+    const dock = res.text
+      .split('<footer id="dock" hidden>')[1]
+      .split('</footer>')[0];
+    expect(dock).toContain('aria-label="Search workspace"');
+    expect(dock).toContain('aria-keyshortcuts="Meta+k Control+k"');
+    expect(dock).toContain('aria-label="Sign out"');
+    const nav = dock
+      .split('<nav aria-label="Workspace">')[1]
+      .split('</nav>')[0];
+    expect([...nav.matchAll(/data-page="([^"]+)"/g)].map((m) => m[1])).toEqual([
+      'impact',
+      'insights',
+      'features',
+      'traces',
+    ]);
     expect(res.text).toContain('data:image/svg+xml,');
     expect(res.text).toContain('noindex, nofollow');
     for (const path of [
@@ -109,9 +126,8 @@ describe('Viewer (e2e)', () => {
       'features/a/contributors/traces',
       'insights/attempts',
       'insights/replays',
-      'insights/groups',
       'insights/impact',
-      'engine',
+      'impact',
       'traces/' + randomUUID() + '/turns',
       'traces',
       'compare/a/b',
@@ -123,6 +139,8 @@ describe('Viewer (e2e)', () => {
         .expect(200);
     }
     await server().get('/ui/api/unknown').expect(404);
+    await server().get('/ui/insights/groups').expect(404);
+    await server().get('/ui/engine').expect(404);
   });
 
   it('keeps the API closed without a session, and refuses a wrong password', async () => {
@@ -352,6 +370,7 @@ describe('Viewer (e2e)', () => {
 
     await server().get(`/ui/api/groups?repo=${repo}`).expect(401);
     await server().get(`/ui/api/impact?repo=${repo}`).expect(401);
+    await server().get('/ui/api/impact/summary').expect(401);
     await server()
       .get('/ui/api/groups?repo=nope')
       .set('Cookie', cookie)
@@ -454,6 +473,19 @@ describe('Viewer (e2e)', () => {
         ],
       })
       .expect(200);
+    const summary = await server()
+      .get('/ui/api/impact/summary')
+      .set('Cookie', cookie)
+      .expect(200);
+    expect(
+      summary.body.find((item: { repo: string }) => item.repo === repo),
+    ).toMatchObject({
+      tasks: 1,
+      matched: 1,
+      with: { runs: 2, successes: 1, costPerSuccessUsd: 4 },
+      without: { runs: 2, successes: 1, costPerSuccessUsd: 4 },
+    });
+    expect(summary.text).not.toContain('Add a field');
     const impact = await server()
       .get(`/ui/api/impact?repo=${repo}`)
       .set('Cookie', cookie)

@@ -5,7 +5,7 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { QueryResult } from 'pg';
 import { attemptViews } from './attempts.js';
 import { categoryTrees, engineTrees } from './groups.js';
-import { impact } from './impact.js';
+import { impact, repositoryImpact } from './impact.js';
 import { type Playback, playback } from './playback.js';
 import { type Role, summarize } from './summarize.js';
 
@@ -125,7 +125,7 @@ export class ViewerService {
     });
   }
 
-  // Repository-level data for Features and Insights.
+  // Include repositories with replays even when there are no linked attempts.
   async repos(): Promise<string[]> {
     const rows = await this.rows(sql`
       select repo from attempts union select repo from features union select repo from replay_runs
@@ -289,7 +289,7 @@ export class ViewerService {
     return categoryTrees(groups, insights, unsureRate);
   }
 
-  // The Engine view: the same trees, with the attempts on each leaf and the
+  // The engine API returns the same trees, with the attempts on each leaf and the
   // category's legacy insights.
   async engine(repo: string) {
     const { groups, insights, unsureRate } = await this.groupInputs(repo);
@@ -343,25 +343,33 @@ export class ViewerService {
     );
   }
 
-  // Runs with and without thought, aggregated per experiment, task and overall.
-  async impact(repo: string) {
+  // The workspace summary needs no prompts or session identifiers.
+  private async impactRuns(repo?: string) {
     const rows = await this.rows(sql`
-      select experiment, task, left(prompt, 300) as prompt, side, cost_usd,
-             patch_lines, check_passed, evaluation
-      from replay_runs where repo = ${repo}
-      order by experiment, task, side desc, run`);
-    return impact(
-      rows.map((r) => ({
-        experiment: String(r.experiment),
-        task: String(r.task),
-        prompt: String(r.prompt),
-        side: String(r.side),
-        costUsd: r.cost_usd == null ? null : Number(r.cost_usd),
-        patchLines: Number(r.patch_lines),
-        checkPassed: Boolean(r.check_passed),
-        evaluation: r.evaluation ?? null,
-      })),
-    );
+      select repo, experiment, task, ${repo ? sql`left(prompt, 300)` : sql`''`} as prompt,
+             side, cost_usd, patch_lines, check_passed,
+             evaluation - 'files' - 'judgeReason' as evaluation
+      from replay_runs ${repo ? sql`where repo = ${repo}` : sql``}
+      order by repo, experiment, task, side desc, run`);
+    return rows.map((r) => ({
+      repo: String(r.repo),
+      experiment: String(r.experiment),
+      task: String(r.task),
+      prompt: String(r.prompt),
+      side: String(r.side),
+      costUsd: r.cost_usd == null ? null : Number(r.cost_usd),
+      patchLines: Number(r.patch_lines),
+      checkPassed: Boolean(r.check_passed),
+      evaluation: r.evaluation ?? null,
+    }));
+  }
+
+  async impactSummary() {
+    return repositoryImpact(await this.impactRuns());
+  }
+
+  async impact(repo: string) {
+    return impact(await this.impactRuns(repo));
   }
 
   // One session as a timeline for the side-by-side player (playback.ts).
