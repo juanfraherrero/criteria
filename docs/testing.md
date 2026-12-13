@@ -34,6 +34,7 @@ guarantees, the checks that were run by hand, and what isn't tested yet.
 | Lint and build (server) | `server/` | `npm run lint && npm run build` | `server` | Node 24 |
 | Deployment | `deploy/apply.sh` | Isolated CI runner | `server` | Docker Compose, rsync |
 | Catalog | this file | `node scripts/test-catalog.mjs` | `test-catalog` | Go, Node 24, `server/` deps |
+| Landing | `landing/test.mjs` | `cd landing && npm test` | `test-catalog` | Node 24 |
 
 Running the server suites locally against the compose Postgres:
 [deploy/README.md](../deploy/README.md#run-it-locally).
@@ -818,6 +819,18 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `Impact view > explains changes using unrounded prices and handles a zero baseline` | The explanation matches the headline percentage and gives the dollar difference when the baseline is zero. |
 | `Impact view > formats money, rates and judge counts` | Money, percentages and judge counts read as the view shows them. |
 | `Impact view > offers the side-by-side player only when both sides have a session` | A task row links to the player only when both sides recorded a session. |
+
+### Landing
+
+| Test | Guarantees |
+|---|---|
+| `agent setup matches the selected CLI, project and language` | Both languages include distinct Claude Code and Codex prompts, release checksum instructions, project-only install and status commands, the right settings file and a Codex hook review. |
+| `three use cases connect agents, developers and the company in four seconds` | Both languages show three agent sessions, three developers and two teams with six workers. The four-second timelines remove the boundaries, switch the copy and leave the connections visible. |
+| `local landing, both languages and the two contact flows` | Both pages build with assets, canonical links, a sitemap, and a www redirect. The signup count deduplicates email addresses under concurrent submissions. Team pilots stay separate, including in the CSV exports. |
+| `fifty saved queries, five pairs, outcomes derived from matches` | Each pair has two sets of five queries. Recorded matches refer to submitted queries and yield the displayed 0/5 and 4/5 totals. |
+| `the demo compares one saved pair before showing all ten sessions` | The 90-second player in each language shows the outcomes of pair two, the cross-agent hint and the totals from the saved sessions. The raw query stays in the experiment details. |
+| `demo links accept only whole seconds within the walkthrough` | The player recognizes `#demo=50` and the endpoints 0 and 90, ignoring unrelated anchors and invalid positions. |
+| `Cloudflare hosts, signup storage and private responses` | The Worker redirects www and HTTP, serves both languages, deduplicates signups, keeps pilots out of the count, updates it after deletion, omits private data and enforces the submission limit. |
 <!-- catalog:end -->
 
 ### Checks in CI that aren't test functions
@@ -839,6 +852,12 @@ path and variable names.
 
 | Date | What | How | Versions | Result |
 |---|---|---|---|---|
+| 2026-12-13 | Landing Worker | Tested both pages, assets, signup and duplicate, pilot, invalid input and counter with local D1. Deployed the same assets to Workers with a new D1 database. | Wrangler 4.172.1 | Local checks passed. Cloudflare accepted the apex and www custom domains. Public DNS was pending at deploy time. |
+| 2026-12-13 | Animated use cases | Compared isolated and connected views in both languages across phone, tablet and desktop widths from 320 to 1800 px. Paused and resumed one diagram, scrolled through each card on mobile and compared the Compose responses with the build. | Chrome, Node 22.13, Docker Compose | Each diagram waited for its turn on mobile. The comparison and individual controls worked independently. Both HTML files, scripts and styles matched the local build. |
+| 2026-12-13 | Landing walkthrough | Switched through the three workflow steps and scenes 2–4 of the demo. Checked the generated HTML in both languages and the player captions. | Chrome, Node 22.13 | The workflow and demo use the same example of a bug exposed by combining test conditions. The use cases explain shared knowledge independently of that example. |
+| 2026-12-13 | Demo comparison | Checked scenes 5–7 in English and Spanish from 320 to 1800 px. Opened both languages at `#demo=50`, sought to 60 seconds and reopened the player from the hero. | Chrome, Node 22.13 | The pair, hint and full results fit the player. Links paused at the requested position and the regular play button still started at 0:00. |
+| 2026-12-13 | One-prompt setup | In Chrome, checked the setup strip from 320 to 1550 px and compared all four clipboard values to their previews. Verified both Linux release checksums. Tested project install, status and uninstall in two temporary projects with a disposable home and no network. | Criteria v0.1.0 Linux arm64, Chrome | All four prompts matched their previews. The CLI registered 15 Claude Code and 11 Codex hooks and removed them without creating user hooks. Live agents were outside this check. |
+| 2026-12-13 | Criteria landing | Checked desktop and phone layouts from 320 to 1440 px, demo navigation and signup confirmation in Chrome. Registered a test address against an isolated Compose volume and restarted the container. | Node 24.24.0, Docker Compose | Both languages rendered. The count survived restart and the www redirect kept the path and query. |
 | 2026-12-13 | Criteria rename | Tested a fresh Compose stack and a separate database with an installation, a session and an event. Ran the schema step twice. Tested both CLI builds with temporary homes. Checked both workspace paths at 320, 390 and 1280 px. | Go 1.27.5, Node 24, PostgreSQL 18.7, Chromium 148 | The original event, logins and grants survived. Both clients sent Claude and Codex events once. The API rejected an extra version field. Sign-in, navigation, refresh, cookie paths and sign-out passed on both paths. |
 | 2026-12-13 | Mobile navigation | Scrolled the organization list with a simulated Safari toolbar and bottom safe area. Checked widths of 320, 390, 440, 932 and 1280 px in both themes. | Playwright 1.60, WebKit 26.4 | All 12 layouts passed. The background covered the toolbar area. The last row cleared the dock by 16 px. All three tabs worked. |
 | 2026-12-13 | Criteria home and trace views | Checked the cost explanation, desktop session panel, phone navigation, Turns, Conversation, All events and replay playback with sample prompts. | In-app browser, Node 26 | The chart and formula used 1,000 successful runs. Session links opened Turns. The same green marked injected text in each view. The next prompt had no label. |

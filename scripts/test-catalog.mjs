@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Checks that docs/testing.md's catalog lists exactly the automated tests in
 // the code: every Go test function and every Vitest test (unit and e2e) of
-// server/. A test missing from the catalog, or a row whose test no longer
-// exists, fails. Run from anywhere: node scripts/test-catalog.mjs
+// server/, and the Node tests of landing/. A missing or stale row
+// fails the check. Run from anywhere: node scripts/test-catalog.mjs
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -23,6 +23,11 @@ for (const config of ['vitest.config.ts', 'vitest.config.e2e.ts']) {
   const listed = JSON.parse(run(npx, ['vitest', 'list', '--json', '--config', config], server));
   for (const t of listed) inCode.set(t.name, t.file.replace(server + '/', 'server/'));
 }
+
+// The landing has no installed dependencies. Its suite runs against a
+// temporary SQLite database and reports the test names directly via TAP.
+const landing = run(process.execPath, ['--test', '--test-reporter=tap', 'test.mjs'], join(root, 'landing'));
+for (const [, name] of landing.matchAll(/^ok \d+ - (.+)$/gm)) inCode.set(name, 'landing/test.mjs');
 
 const doc = readFileSync(join(root, 'docs/testing.md'), 'utf8');
 const section = doc.split('<!-- catalog:start -->')[1]?.split('<!-- catalog:end -->')[0];

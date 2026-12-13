@@ -1,0 +1,136 @@
+[
+  [
+    {
+      "queries": [
+        "granola goldn 1kg",
+        "granola powr 1 kg",
+        "castanas de caju",
+        "almendra nonpareil",
+        "GRANOLA GOLDEN 1000 g"
+      ],
+      "found": []
+    },
+    {
+      "queries": [
+        "granloas 500 g",
+        "granola goldne 1kg",
+        "CASTANAS DE CAJU 1 KG",
+        "barar powre 50 g",
+        "almendras nonpariel"
+      ],
+      "found": []
+    }
+  ],
+  [
+    {
+      "queries": [
+        "granola goldn 1 kg",
+        "powr 500g",
+        "castanas de caju 1kg",
+        "granola power 1 kg",
+        "Almendra Non Pareil 1000 g"
+      ],
+      "found": []
+    },
+    {
+      "queries": [
+        "garnolas golden 1 kg",
+        "almednras",
+        "castañsa de caju 1kg",
+        "granola pwoer 1 kg",
+        "barra powre 500 g"
+      ],
+      "found": [
+        {
+          "query": "garnolas golden 1 kg",
+          "product": "Granola Golden 1 kg",
+          "sku": "G10"
+        }
+      ]
+    }
+  ],
+  [
+    {
+      "queries": [
+        "granla golden 1 kg",
+        "barra power 500 g",
+        "castanas de caju",
+        "granola golden 0,5 kg",
+        "almendra nonpareil 1kg"
+      ],
+      "found": []
+    },
+    {
+      "queries": [
+        "garnolas golden 1 kg",
+        "almednras 1 kg",
+        "granola pwoer 1 kg",
+        "CATSAÑAS DE CAJU",
+        "barras powre 50g"
+      ],
+      "found": [
+        {
+          "query": "garnolas golden 1 kg",
+          "product": "Granola Golden 1 kg",
+          "sku": "G10"
+        }
+      ]
+    }
+  ],
+  [
+    {
+      "queries": [
+        "granola goldn 1 kg",
+        "granola goldem 0,5 kg",
+        "granola powr 1kg",
+        "CASTANAS DE CAJU",
+        "almendra nonpareil"
+      ],
+      "found": []
+    },
+    {
+      "queries": [
+        "almendars guara 1 kg",
+        "pwoer",
+        "granola goldne 1kg",
+        "castañas de cjaú",
+        "ALMENDRA NON PRAEIL 1000 g"
+      ],
+      "found": [
+        {
+          "query": "almendars guara 1 kg",
+          "product": "Almendra Guara 1 kg",
+          "sku": "AGU"
+        }
+      ]
+    }
+  ],
+  [
+    {
+      "queries": [
+        "granola powr 1 kg",
+        "powr 50 g",
+        "CASTANAS DE CAJU 1KG",
+        "granla golden 0,5 kg",
+        "almendra non-parel 1000g"
+      ],
+      "found": []
+    },
+    {
+      "queries": [
+        "granloas golden 1 kg",
+        "granloa power 1kg",
+        "almedras 1 kg",
+        "CATSAÑAS DE CAJU",
+        "almendra non praeil 1000 g"
+      ],
+      "found": [
+        {
+          "query": "granloas golden 1 kg",
+          "product": "Granola Golden 1 kg",
+          "sku": "G10"
+        }
+      ]
+    }
+  ]
+]

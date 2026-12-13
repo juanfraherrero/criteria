@@ -1,0 +1,13 @@
+.data/
+node_modules/
+.DS_Store
+requests*.csv
+*.sqlite*
+.env*
+/public/index.html
+/public/es.html
+/public/robots.txt
+/public/sitemap.xml
+
+.wrangler/
+.dev.vars*

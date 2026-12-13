@@ -1,0 +1,15 @@
+*
+!build.mjs
+!setup.mjs
+!use-cases.mjs
+!trials.json
+!server.mjs
+!leads.mjs
+!public/
+!credits/
+public/*.html
+public/robots.txt
+public/sitemap.xml
+
+!schema.sql
+!signup.mjs
