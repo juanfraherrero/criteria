@@ -7,15 +7,23 @@ import {
   GroupingRepository,
 } from './grouping/grouping.repository.js';
 import { GroupingService } from './grouping/grouping.service.js';
+import {
+  EXTRACT_STORE,
+  ExtractRepository,
+} from './extract/extract.repository.js';
+import { ExtractService } from './extract/extract.service.js';
 import { PipelineController } from './pipeline.controller.js';
 
 // The insight pipeline's stages that run on the server
-// (docs/insight-pipeline.md). Stage B, grouping, is wired so far.
+// (docs/insight-pipeline.md). Stages B (grouping) and C (extract) are wired.
 @Module({
   imports: [EnvModule, AnalysisModule],
   controllers: [PipelineController],
   providers: [
     GroupingService,
+    ExtractService,
+    ExtractRepository,
+    { provide: EXTRACT_STORE, useExisting: ExtractRepository },
     GroupingRepository,
     { provide: GROUPING_STORE, useExisting: GroupingRepository },
     IngestTokenGuard,

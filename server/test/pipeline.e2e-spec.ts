@@ -3,21 +3,29 @@ import { getDrizzleToken } from '@nestjs/drizzle';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { and, eq, ne } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { LLM } from './../src/analysis/insights.service.js';
+import {
+  frictionCheckSchema,
+  pairAnalysisSchema,
+} from './../src/pipeline/extract/prompts.js';
+import { nodeNameSchema } from './../src/pipeline/grouping/grouping.schemas.js';
 import type { Llm } from './../src/analysis/llm.js';
 import { EMBEDDER, type Embedder } from './../src/analysis/voyage.js';
 import { AppModule } from './../src/app.module.js';
 import {
   attemptAnalyses,
   attempts,
+  attemptSessions,
   categoryModels,
   embeddings,
   groupMembers,
   groups,
+  insights,
+  sessions,
 } from './../src/db/schema.js';
 import { DEFAULT_WORKSPACE } from './../src/ingest/ingest.repository.js';
 import { configureApp } from './../src/setup.js';
@@ -34,10 +42,57 @@ describe('Pipeline grouping (e2e)', () => {
   const embedCalls: string[][] = [];
   const names: string[] = [];
   const fakeLlm: Llm = {
-    structured: async (model) => {
-      names.push(model);
+    structured: async (model, _system, _prompt, schema) => {
+      let output: unknown;
+      if ((schema as unknown) === nodeNameSchema) {
+        names.push(model);
+        output = { name: `Group ${names.length}` };
+      } else if ((schema as unknown) === frictionCheckSchema) {
+        output = {
+          facts: [
+            {
+              signal: 0,
+              fact: 'Tests run with make check',
+              source: 'tool',
+              knowableAtStart: true,
+              key: 'make check',
+            },
+            {
+              signal: 0,
+              fact: 'Use named exports',
+              source: 'developer',
+              knowableAtStart: true,
+              key: 'named exports',
+            },
+            {
+              signal: 0,
+              fact: 'Found by luck',
+              source: 'tool',
+              knowableAtStart: false,
+              key: 'luck',
+            },
+          ],
+        };
+      } else if ((schema as unknown) === pairAnalysisSchema) {
+        output = {
+          differences: [
+            {
+              key: 'make check',
+              text: 'The good attempt knew the suite runs with make check',
+              kind: 'context',
+              presentIn: 'good',
+            },
+            {
+              key: 'ran suite',
+              text: 'The good attempt ran the suite before finishing',
+              kind: 'verification',
+              presentIn: 'good',
+            },
+          ],
+        };
+      }
       return {
-        output: { name: `Group ${names.length}` } as never,
+        output: output as never,
         usage: { model, inputTokens: 1, outputTokens: 1 },
       };
     },
@@ -59,6 +114,55 @@ describe('Pipeline grouping (e2e)', () => {
       .post('/v1/analysis/pipeline')
       .set('Authorization', auth)
       .send(body);
+  const postExtract = (body: object, auth = `Bearer ${token}`) =>
+    request(app.getHttpServer())
+      .post('/v1/analysis/pipeline/extract')
+      .set('Authorization', auth)
+      .send(body);
+  const installation = {
+    id: randomUUID(),
+    host: 'e2e',
+    osUser: 'ci',
+    thoughtVersion: 'test',
+  };
+  let seq = 0;
+  // A session's transcript: a prompt, the tools the agent used, a correction.
+  const transcript = (session: string, tools: [string, object][]) => {
+    const line = (type: string, data: object) => ({
+      seq: ++seq,
+      agent: 'claude',
+      kind: 'transcript',
+      sessionId: session,
+      readAt: '2026-12-13T10:00:00Z',
+      file: `/t/${session}.jsonl`,
+      payload: {
+        type,
+        sessionId: session,
+        timestamp: `2026-12-13T10:00:${String(seq % 60).padStart(2, '0')}.000Z`,
+        ...data,
+      },
+    });
+    return [
+      line('user', { message: { role: 'user', content: 'export the table' } }),
+      line('assistant', {
+        message: {
+          id: `msg_${session}`,
+          content: tools.map(([name, input], i) => ({
+            type: 'tool_use',
+            id: `${session}_${i}`,
+            name,
+            input,
+          })),
+        },
+      }),
+      line('user', { message: { role: 'user', content: 'no, use make check' } }),
+    ];
+  };
+  const insightsOf = (nodeId: string) =>
+    db
+      .select()
+      .from(insights)
+      .where(and(eq(insights.repo, repo), eq(insights.nodeId, nodeId)));
 
   beforeAll(async () => {
     const module = await Test.createTestingModule({ imports: [AppModule] })
@@ -79,6 +183,11 @@ describe('Pipeline grouping (e2e)', () => {
       ...Array.from({ length: 6 }, (_, i) => ['ux', `filter table ${i}`]),
       ...Array.from({ length: 4 }, (_, i) => ['tests', `cover module ${i}`]),
     ];
+    // The export attempts 0-2 are cheap, 3-5 closed and costly; the agent
+    // ran `make check` only in the cheap ones.
+    const bad = (i: number) => i >= 3 && i < 6;
+    const batch: object[] = [];
+    const sessionOf = new Map<string, string>();
     for (const [i, [category, intent]] of rows.entries()) {
       const [a] = await db
         .insert(attempts)
@@ -86,9 +195,19 @@ describe('Pipeline grouping (e2e)', () => {
           workspaceId: DEFAULT_WORKSPACE,
           repo,
           branch: `feat/${i}`,
-          outcome: 'merged',
+          outcome: bad(i) ? 'closed' : 'merged',
+          data: { metrics: { costUsd: bad(i) ? 5 : 1 } },
         })
         .returning({ id: attempts.id });
+      if (category === 'ux') {
+        const tools: [string, object][] = [
+          ['Read', { file_path: 'src/table.ts' }],
+          ['Edit', { file_path: 'src/table.ts' }],
+        ];
+        if (!bad(i)) tools.push(['Bash', { command: 'make check' }]);
+        batch.push(...transcript(`s-${repo}-${i}`, tools));
+        sessionOf.set(a.id, `s-${repo}-${i}`);
+      }
       await db.insert(attemptAnalyses).values({
         attemptId: a.id,
         promptVersion: 'v1',
@@ -98,6 +217,34 @@ describe('Pipeline grouping (e2e)', () => {
         usage: {},
       });
     }
+    await request(app.getHttpServer())
+      .post('/v1/events')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ installation, events: batch })
+      .expect(200);
+    const stored = await db
+      .select()
+      .from(sessions)
+      .where(eq(sessions.installationId, installation.id));
+    const idOf = new Map(stored.map((s) => [s.externalId, s.id]));
+    for (const [attemptId, external] of sessionOf) {
+      await db
+        .insert(attemptSessions)
+        .values({ attemptId, sessionId: idOf.get(external)! });
+    }
+    // An insight of the older synthesis, which extraction must leave alone.
+    await db.insert(insights).values({
+      workspaceId: DEFAULT_WORKSPACE,
+      repo,
+      category: 'ux',
+      kind: 'repo',
+      text: 'legacy insight',
+      appliesWhen: 'any',
+      evidence: [],
+      savings: '',
+      model: 'fake',
+      promptVersion: 'v1',
+    });
   });
 
   afterAll(async () => {
@@ -113,7 +260,8 @@ describe('Pipeline grouping (e2e)', () => {
 
   it('builds and stores the tree, the classifier and the names', async () => {
     const res = await post({ repo }).expect(200);
-    expect(res.body).toEqual({
+    const { extract, ...grouping } = res.body;
+    expect(grouping).toEqual({
       repo,
       categories: [
         { category: 'tests', attempts: 4, nodes: 1, depth: 0 },
@@ -122,6 +270,9 @@ describe('Pipeline grouping (e2e)', () => {
       unsureRate: 0,
       alarms: { newCategory: false, noFit: [] },
     });
+    expect(extract.repo).toBe(repo);
+    expect(extract.nodes).toHaveLength(4);
+    expect(extract.skipped).toEqual([]);
 
     const nodes = await db.select().from(groups).where(eq(groups.repo, repo));
     expect(nodes).toHaveLength(4);
@@ -173,6 +324,93 @@ describe('Pipeline grouping (e2e)', () => {
       .from(groups)
       .where(eq(groups.repo, repo));
     expect(new Set(versions.map((v) => v.v))).toEqual(new Set([2]));
+  });
+
+  it('extracts friction, pattern and contrast insights onto the nodes', async () => {
+    const nodes = await db.select().from(groups).where(eq(groups.repo, repo));
+    expect(nodes.every((n) => n.extractHash)).toBe(true);
+    const root = nodes.find((n) => n.category === 'ux' && !n.parentId)!;
+
+    const all = await db
+      .select()
+      .from(insights)
+      .where(and(eq(insights.repo, repo), ne(insights.source, 'legacy')));
+    expect(all.length).toBeGreaterThan(0);
+    for (const i of all) {
+      expect(i.nodeId).toBeTruthy();
+      expect(i.deliverKind).toBe(i.kind);
+      expect(i.evidenceCount).toBeGreaterThan(0);
+      expect(i.evidence).not.toEqual([]);
+    }
+
+    // The root of ux: 9 cheap and 3 costly attempts.
+    const rootInsights = await insightsOf(root.id);
+    const bySource = (source: string) =>
+      rootInsights.filter((i) => i.source === source);
+    expect(
+      bySource('friction')
+        .map((i) => i.kind)
+        .sort(),
+    ).toEqual(['ask', 'fact']);
+    expect(bySource('friction')[0].evidenceCount).toBe(12);
+    expect(
+      bySource('pattern')
+        .map((i) => i.kind)
+        .sort(),
+    ).toEqual(['done', 'playbook']);
+    const playbook = bySource('pattern').find((i) => i.kind === 'playbook')!;
+    expect(playbook.steps).toEqual(['run make check']);
+    const contrast = bySource('contrast');
+    expect(contrast.map((i) => i.kind).sort()).toEqual(['done', 'fact']);
+    expect(contrast.every((i) => i.evidenceCount === 3)).toBe(true);
+    expect(contrast.every((i) => i.savingUsd !== null)).toBe(true);
+
+    // The tests category has 4 attempts and no traces: nothing to say.
+    const testsRoot = nodes.find((n) => n.category === 'tests')!;
+    expect(await insightsOf(testsRoot.id)).toEqual([]);
+
+    // The older insight is untouched.
+    const legacy = await db
+      .select()
+      .from(insights)
+      .where(and(eq(insights.repo, repo), eq(insights.source, 'legacy')));
+    expect(legacy).toHaveLength(1);
+    expect(legacy[0].active).toBe(true);
+  });
+
+  it('skips unchanged nodes on a second run, and extracts alone what changed', async () => {
+    const again = await post({ repo }).expect(200);
+    expect(again.body.extract.skipped).toHaveLength(4);
+
+    // One export attempt is analysed again: only its nodes are extracted.
+    const [a] = await db
+      .select({ id: attempts.id })
+      .from(attempts)
+      .where(and(eq(attempts.repo, repo), eq(attempts.branch, 'feat/0')));
+    await db
+      .update(attemptAnalyses)
+      .set({ createdAt: new Date() })
+      .where(eq(attemptAnalyses.attemptId, a.id));
+    const res = await postExtract({ repo }).expect(200);
+    const done = res.body.nodes.filter((n: { skipped: boolean }) => !n.skipped);
+    expect(done).toHaveLength(2); // its leaf and the ux root
+    expect(res.body.skipped).toHaveLength(2);
+    expect(
+      res.body.usage.map((u: { model: string }) => u.model).sort(),
+    ).toEqual(['claude-haiku-5-5', 'claude-sonnet-5-5']);
+    // Replaced, not accumulated.
+    const root = done.find((n: { depth: number }) => n.depth === 0);
+    const written = Object.values(root.counts as Record<string, number>).reduce(
+      (x, y) => x + y,
+      0,
+    );
+    expect(await insightsOf(root.nodeId)).toHaveLength(written);
+  });
+
+  it('validates the extract request', async () => {
+    await postExtract({ repo }, 'Bearer nope').expect(401);
+    await postExtract({ repo: 'not a repo' }).expect(400);
+    await postExtract({ repo, minSplit: 3 }).expect(400);
   });
 
   it('takes the split thresholds from the request', async () => {

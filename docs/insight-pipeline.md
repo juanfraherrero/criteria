@@ -37,6 +37,8 @@ facts.
 
 ## C. Extract: three questions per node (`pipeline/extract/`)
 
+**Wired:** `extract.service.ts` runs it per node, deepest first, after grouping in `POST /v1/analysis/pipeline` or alone with `POST /v1/analysis/pipeline/extract {repo}`; a node whose members and analyses are unchanged (`groups.extract_hash`) is skipped.
+
 - **Friction (`friction.ts`): what did it cost?**
   - The signals are a developer correction, a failed tool followed by a change
     of course, exploration before the first useful edit, and redone work.

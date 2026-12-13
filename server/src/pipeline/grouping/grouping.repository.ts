@@ -200,6 +200,16 @@ export class GroupingRepository implements GroupingStore {
     await this.db.transaction(async (tx) => {
       // Two runs on one repo take turns.
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${repo}))`);
+      // A node that keeps its id keeps its extraction hash: the hash covers
+      // the members, so a changed node no longer matches it anyway.
+      const hashes = new Map(
+        (
+          await tx
+            .select({ id: groups.id, hash: groups.extractHash })
+            .from(groups)
+            .where(eq(groups.repo, repo))
+        ).map((g) => [g.id, g.hash]),
+      );
       // group_members go with their groups (on delete cascade).
       await tx.delete(groups).where(eq(groups.repo, repo));
       // Parents come before their children, which the parent_id FK needs
@@ -216,6 +226,7 @@ export class GroupingRepository implements GroupingStore {
             members: n.members.length,
             name: n.name,
             noFit: n.noFit,
+            extractHash: hashes.get(n.id) ?? null,
             version: save.version,
           })),
         );

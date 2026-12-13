@@ -115,7 +115,14 @@ export class InsightsRepository {
       })
       .onConflictDoUpdate({
         target: [attemptAnalyses.attemptId, attemptAnalyses.promptVersion],
-        set: { category, output, usage, model: usage.model },
+        // createdAt moves with the analysis: stage C hashes it to see changes.
+        set: {
+          category,
+          output,
+          usage,
+          model: usage.model,
+          createdAt: sql`now()`,
+        },
       });
   }
 
