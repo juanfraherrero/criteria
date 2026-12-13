@@ -7,13 +7,14 @@ import {
   successHelp,
   tasksHelp,
 } from './impact-help.js';
-import { repositoryImpact } from '../src/viewer/impact.js';
+import { impact, repositoryImpact } from '../src/viewer/impact.js';
 import {
   comparable,
   costPerThousand,
   costRows,
   delta,
   deltaLabel,
+  hasCostComparison,
   impactScope,
   judgeLabel,
   percent,
@@ -34,6 +35,37 @@ describe('Impact view', () => {
     expect(deltaLabel(1, 0)).toBe('100% lower');
     expect(deltaLabel(1, 0.99999)).toBe('<0.1% lower');
     expect(deltaLabel(0.1 + 0.2, 0.3)).toBe('Same cost');
+  });
+
+  it('shows only tasks with a cost per success on both sides and equal run counts', () => {
+    const pair = (task: string, without: boolean, withCriteria: boolean) =>
+      ['without', 'with'].map((side) => ({
+        experiment: 'test',
+        task,
+        prompt: '',
+        side,
+        costUsd: side === 'without' ? 0 : 1,
+        patchLines: 1,
+        checkPassed: side === 'without' ? without : withCriteria,
+        evaluation: null,
+      }));
+    const [missing, priced] = pair('missing price', true, true);
+    const { tasks } = impact([
+      ...pair('no successes', false, false),
+      ...pair('no baseline', false, true),
+      ...pair('no success with Criteria', true, false),
+      { ...missing, costUsd: null },
+      priced,
+      ...pair('unequal', true, true),
+      pair('unequal', true, true)[0],
+      ...pair('free baseline', true, true),
+      ...pair('mixed', true, false),
+      ...pair('mixed', false, true),
+    ]).experiments[0];
+    expect(tasks.filter(hasCostComparison).map((t) => t.task)).toEqual([
+      'free baseline',
+      'mixed',
+    ]);
   });
 
   it('scales costs to 1,000 successful runs before rounding and preserves actual spend', () => {

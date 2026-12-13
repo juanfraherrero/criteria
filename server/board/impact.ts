@@ -1,6 +1,5 @@
 import { Play } from 'lucide';
 import {
-  matchedTask,
   summarizeImpact,
   type Impact,
   type SideImpact,
@@ -8,6 +7,7 @@ import {
 import {
   comparable,
   deltaLabel,
+  hasCostComparison,
   judgeLabel,
   percent,
   usd,
@@ -92,7 +92,7 @@ function summary(data: Impact) {
           changeHelp(before, after),
         )
       : '',
-    'We compared ',
+    'The cost summary covers ',
     explain(
       el(
         'span',
@@ -122,7 +122,6 @@ function price(side: SideImpact, label: string) {
   );
 }
 
-// Show incomplete tasks too, so the user can see why the total excludes them.
 export function impactView<R extends ImpactRun>(
   data: Impact,
   replays: R[],
@@ -156,6 +155,7 @@ export function impactView<R extends ImpactRun>(
   const body = table.createTBody();
   for (const exp of data.experiments)
     for (const t of exp.tasks) {
+      if (!hasCostComparison(t)) continue;
       const runs = replays.filter(
         (r) => r.experiment === exp.experiment && r.task === t.task,
       );
@@ -170,11 +170,6 @@ export function impactView<R extends ImpactRun>(
       name.scope = 'row';
       const before = t.without.costPerSuccessUsd;
       const after = t.with.costPerSuccessUsd;
-      const change = matchedTask(t)
-        ? deltaLabel(before, after)
-        : t.without.runs !== t.with.runs
-          ? 'Unequal runs'
-          : 'Missing cost';
       const results = t.with.hiddenTotal
         ? t.with.hiddenPassed +
           '/' +
@@ -199,14 +194,8 @@ export function impactView<R extends ImpactRun>(
         price(t.without, 'Without Criteria'),
         price(t.with, 'With Criteria'),
         explain(
-          el('td', '', change),
-          matchedTask(t)
-            ? changeHelp(before, after)
-            : [
-                change,
-                'We can compare a task only when both sides have equal run counts and a price for every run.',
-                t.with.runs + ' with · ' + t.without.runs + ' without',
-              ],
+          el('td', '', deltaLabel(before, after)),
+          changeHelp(before, after),
         ),
         el(
           'td',
@@ -228,5 +217,10 @@ export function impactView<R extends ImpactRun>(
       for (const item of row.cells)
         item.dataset.label = head.cells[item.cellIndex].textContent;
     }
-  return [...summary(data), el('div', 'task-table', table)];
+  return [
+    ...summary(data),
+    body.rows.length
+      ? el('div', 'task-table', table)
+      : el('p', 'empty', 'No tasks have comparable costs per success yet.'),
+  ];
 }
