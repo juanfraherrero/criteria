@@ -54,6 +54,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `TestHookStoresEventAndTranscript` | A hook call stores its event, with the fields it extracts, and the transcript's new lines in the spool; nothing printed. |
 | `TestCodexDraftTurn` | Codex turn records: a prompt and its answer linked by `parent_id`, with the instructions of that turn (not an earlier one) read from the rollout. |
 | `TestHookStartsSendingOnlyWithAServer` | A hook starts a background sender only when a server is configured, and not while one is already running. |
+| `TestReinstallKeepsTheSavedToken` | Running `thought install --server URL` again without `--token` keeps the saved token instead of failing; a first install without a token is still refused. |
 | `TestCodexTurnRecordsAreSpooled` | Codex turn records also go to the spool (`kind: turn`, with a seq): the prompt once, despite a retried submit, then its answer. |
 
 ### Go: `internal/config` (server, token, installation)
@@ -78,6 +79,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `TestFlushSendsAtMost500PerBatch` | No batch has more than 500 events (the server's limit). |
 | `TestFlushSkipsLinesItCantSend` | Lines spooled before records had a seq, lines that aren't JSON, and records without a session are skipped instead of sinking a whole batch. |
 | `TestFlushKeepsRecordsWrittenWhileItSends` | A record a hook writes while a batch is in flight isn't lost when the spool is emptied: it's sent too. |
+| `TestFlushCarriesCodexTurnsToRolloutLines` | A Codex rollout line without `payload.turn_id` gets the last turn seen in the same rollout; lines before the first turn get none. |
 | `TestOnlyOneFlushAtATime` | A second sender returns `ErrBusy` while one runs. |
 
 ### Go: `internal/store` (the spool)
@@ -190,6 +192,8 @@ and add it to the PR's test plan.
 
 | Date | What | How | Versions | Result |
 |---|---|---|---|---|
+| 2026-12-13 | Codex sends real sessions to the test server | On a developer's Mac: `thought install --agent codex --server http://189.12.111.83:3000` (Claude untouched, checked by hash); the user trusted the hooks in Codex's `/hooks`; two `codex exec` runs (read a file; read two files and try a subagent); the server's database queried as `thought_reader` | codex-cli 0.174.0-alpha.17 (ChatGPT app), thought at #8 + the turn fix | both runs answered right; every hook "Completed"; the spool emptied itself, no errors; 80 events, seq 1–80, none missing or repeated, 2 sessions, `codex.hook` + `codex.rollout` + `codex.turn` (prompt and answer); rollout lines with a turn 9/25 before the fix, 34/35 after (the one left is `session_meta`, before any turn). Codex didn't spawn a subagent: `codex exec` has delegation off |
+| 2026-12-13 | Reinstalling thought for Codex | `thought install --agent codex --server …` run twice, the second without a token | thought at #8 | first try failed without a token (fixed in #9); after the fix: `hooks.json` identical (11 events, 11 handlers), `config.json` unchanged, `~/.claude/settings.json` untouched |
 | 2026-12-13 | thought sends a real session to the test server | `thought install --server http://189.12.111.83:3000` (token from `THOUGHT_TOKEN`) in a temp HOME; `claude -p` with one subagent through those hooks; then the server's database queried as `thought_reader` | Claude Code 2.1.326, thought at the client PR, server at #6 | the spool emptied itself (background `thought flush`), no errors; 101 events on the server, seq 1–101, none missing or repeated; one session, the subagent's 4 hooks and 28 transcript lines; `turn_id` on every line after the first prompt |
 | 2026-12-13 | Ingest API on the test server, over the internet | `curl` from a laptop to `POST /v1/events`: health, no token, a batch with one invalid event, the same batch again; Postgres port probed from outside; test rows deleted after | server at #6 | health ok; 401; `accepted 1`, one rejected with its issue; retry `duplicates 1`; 5432 closed |
 | 2026-12-13 | API container locally | `docker compose up api` + `curl`: health, 401, 400, accepted, retry; container logs checked for request bodies | server at #6 | all as expected; no bodies in logs |
@@ -220,6 +224,7 @@ THOUGHT_HOME="$H/thought" claude -p --settings "$H/settings.json" --thinking-dis
 | `internal/agent/hooks` (shared hooks-file editing) has no tests of its own | Covered only through the Claude tests |
 | PR #2's end-to-end suite (`e2e/`: the built binary in a fake HOME, parallel hooks, installers on several OSes) isn't ported | Agreed to port it onto `main` (see AGENTS.md) |
 | The Deploy workflow has never run on GitHub | Needs the `production` environment's secrets; deploys so far were by hand |
-| Codex has never sent to the server for real | Its hooks are sync: the detached sender keeps them fast, but that's unmeasured on Codex |
+| Codex subagents | `codex exec` doesn't delegate; needs an interactive session that spawns one |
+| How long Codex waits on thought's hooks | Codex runs every hook synchronously; the detached sender keeps them short, but no one has measured it |
 | Ephemeral machines (CI runners, sandboxes) | The sender runs detached after each hook; a machine destroyed right after the last one may lose the unsent tail (see storage-design.md) |
 | Interactive Claude Code sessions, `/clear`, `claude -p` launched from Bash | See the open issues in [storage-design.md](storage-design.md) |

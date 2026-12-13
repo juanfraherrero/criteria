@@ -15,15 +15,22 @@ import (
 // answers and takes the token. A server that's down is a warning, not an
 // error: records wait in the spool until it's back.
 func saveServer(out io.Writer, server, token string) error {
+	h, err := home()
+	if err != nil {
+		return err
+	}
 	if token == "" {
 		token = os.Getenv("THOUGHT_TOKEN")
 	}
+	if token == "" {
+		// Reinstalling (a new binary, the same server): keep the saved token
+		// rather than make people find it again.
+		if saved, err := config.Load(h); err == nil {
+			token = saved.Token
+		}
+	}
 	cfg := config.Config{Server: server, Token: token}
 	if err := cfg.Validate(); err != nil {
-		return err
-	}
-	h, err := home()
-	if err != nil {
 		return err
 	}
 	if err := config.Save(h, cfg); err != nil {

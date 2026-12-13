@@ -338,3 +338,28 @@ func TestOnlyOneFlushAtATime(t *testing.T) {
 		t.Fatalf("got %v, want ErrBusy", err)
 	}
 }
+
+func TestFlushCarriesCodexTurnsToRolloutLines(t *testing.T) {
+	srv := newServer(t)
+	s, _ := newSender(t, srv)
+	rollout := "/c/rollout.jsonl"
+	codex := func(raw string) event.Record {
+		r := line("c1", rollout, "", raw)
+		r.Agent = "codex"
+		return r
+	}
+	if err := store.JSONL(s.Home).Write(
+		codex(`{"timestamp":"2026-12-13T03:50:12Z","type":"session_meta","payload":{"id":"c1"}}`),
+		codex(`{"timestamp":"2026-12-13T03:50:13Z","type":"event_msg","payload":{"type":"task_started","turn_id":"t1"}}`),
+		codex(`{"timestamp":"2026-12-13T03:50:14Z","type":"response_item","payload":{"type":"message"}}`),
+	); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	got := srv.events()
+	if got[0].TurnID != "" || got[1].TurnID != "t1" || got[2].TurnID != "t1" {
+		t.Fatalf("turns %q %q %q; want none before the turn starts, then t1", got[0].TurnID, got[1].TurnID, got[2].TurnID)
+	}
+}

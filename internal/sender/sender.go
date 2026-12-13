@@ -264,13 +264,21 @@ func (s Sender) wire(line []byte, turns map[string]string) (wireEvent, bool) {
 		if len(r.Source) <= 1024 {
 			ev.File = r.Source
 		}
-		// Claude's assistant lines carry no promptId: the last one seen in
-		// the same transcript is their turn.
+		// Not every line names its turn: Claude's assistant lines carry no
+		// promptId, and most Codex rollout lines no payload.turn_id. The last
+		// one seen in the same transcript is their turn.
 		var p struct {
 			PromptID string `json:"promptId"`
+			Payload  struct {
+				TurnID string `json:"turn_id"`
+			} `json:"payload"`
 		}
-		if json.Unmarshal(r.Line, &p) == nil && p.PromptID != "" && len(p.PromptID) <= 200 {
-			turns[r.Source] = p.PromptID
+		if json.Unmarshal(r.Line, &p) == nil {
+			for _, id := range []string{p.PromptID, p.Payload.TurnID} {
+				if id != "" && len(id) <= 200 {
+					turns[r.Source] = id
+				}
+			}
 		}
 		ev.TurnID = turns[r.Source]
 	default:
