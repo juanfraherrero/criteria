@@ -136,6 +136,29 @@ the records for one repository, including replays without feature links.
 Search with Cmd+K or Ctrl+K. Search includes features, the 200 most recent
 sessions and identifiers of older sessions linked to attempts.
 
+**How to record attempt metrics**
+
+1. Use a repository with a Git remote and [Thought hooks](../README.md).
+   Start a live agent session on a feature branch. The default branch and
+   detached HEAD do not create attempts. Use a private connection for traces.
+2. Let the hooks send the records. Run `thought flush` to send pending events.
+   Sync the repository through the authenticated `POST /v1/analysis/sync`
+   endpoint with a JSON body such as `{"repo":"owner/name"}`.
+3. Open Insights → Attempts, select the repository and expand a row.
+   Check the linked traces for provider readings. Reload after the last
+   usage events arrive. Sync again to update activity metrics or branch links.
+
+Claude Code reports token counts in assistant message usage and USD cost in
+`cost-state` events. Codex reports tokens in its rollout. The workspace does
+not convert token counts into prices. When a trace has no reading, its cost
+or token count stays unknown. The summary counts each trace once. A shared
+trace can appear under multiple attempts, so do not add their totals.
+
+The category comes from the saved attempt analysis or a single active
+insight category that cites the branch. The viewer labels categories inferred
+from changed paths. It does not call an external model. A sample trace cannot
+supply missing provider measurements. Record a new run to measure that work.
+
 Run `npm run build` in `server/` to build the API and the local bundle.
 Deploy the API image to update both pages. The proxy needs no static files.
 

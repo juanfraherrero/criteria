@@ -1,3 +1,4 @@
+import { ViewerService } from '../src/viewer/viewer.service.js';
 import { INestApplication } from '@nestjs/common';
 import { getDrizzleToken } from '@nestjs/drizzle';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -296,6 +297,18 @@ describe('Analysis sync (e2e)', () => {
         and(eq(attempts.repo, repo), eq(attempts.branch, 'feat/export-ana')),
       )
       .innerJoin(features, eq(features.id, attempts.featureId));
+    const views = await app.get(ViewerService).features(repo);
+    const view = views.find((a) => a.id === ana.attempts.id)!;
+    expect(view).toMatchObject({
+      category: 'ux',
+      categorySource: 'Inferred from PR files',
+      pr: { files: 1, additions: 3, deletions: 1 },
+      metrics: { tokens: { total: 30 }, costUsd: 0.42 },
+    });
+    expect(view.sessions[0].usage).toMatchObject({ tokens: 30, costUsd: 0.42 });
+    expect(
+      views.find((a) => a.branch === 'feat/export-bob')?.metrics.tokens.total,
+    ).toBeNull();
     expect(ana.attempts.data).toMatchObject({
       metrics: {
         prompts: 1,

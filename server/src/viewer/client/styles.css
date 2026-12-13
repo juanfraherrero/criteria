@@ -75,12 +75,9 @@ aside h1 { font-size:20px; letter-spacing:-.035em; display:flex; align-items:cen
 .grid td { border-top:1px solid var(--line); }
 .grid td:first-child { min-width:160px; }
 .grid td.num { font:12px/20px var(--mono); white-space:pre; }
-.grid .pr td { background:var(--subtle); font-weight:550; }
 .k { font-size:12px; margin-top:4px; }
 .link { color:var(--accent); font-size:13px; white-space:nowrap; }
 .link:hover { text-decoration:underline; }
-.trace-links summary { color:var(--accent); white-space:nowrap; }
-.trace-links .link { display:block; padding-top:6px; font-family:var(--mono); font-size:12px; }
 .grid td > .pill { display:inline-block; white-space:nowrap; }
 .runs { display:flex; flex-wrap:wrap; gap:6px; }
 .play { margin-top:10px; white-space:nowrap; }
@@ -115,10 +112,10 @@ a.pill:hover,summary.pill:hover { box-shadow:0 0 0 1px var(--outline); }
   .grid,.grid tbody,.grid tr { display:block; }
   .grid thead { position:absolute; clip-path:inset(50%); width:1px; overflow:hidden; }
   .grid tr + tr { border-top:1px solid var(--line); }
-  .grid tr:not(.pr) { padding-block:10px; }
+  .grid tr { padding-block:10px; }
   .grid td { display:block; border:0; padding:5px 14px; }
-  .grid tr:not(.pr) td { display:grid; grid-template-columns:100px minmax(0,1fr); gap:6px; white-space:pre-wrap; }
-  .grid tr:not(.pr) td::before { content:attr(data-label); font:12px/20px var(--sans); color:var(--muted); }
+  .grid tr td { display:grid; grid-template-columns:100px minmax(0,1fr); gap:6px; white-space:pre-wrap; }
+  .grid tr td::before { content:attr(data-label); font:12px/20px var(--sans); color:var(--muted); }
   .grid .pill { justify-self:start; }
 }
 @media(max-width:760px) {

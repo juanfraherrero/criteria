@@ -347,7 +347,11 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `Thought workspace > finds branches and recent prompts and deduplicates archived traces` | Search includes linked sessions outside the recent list. |
 | `Thought workspace > requires branch evidence and includes both sides of a linked replay` | Feature analysis stays within one repository. Only the matching experiment and task enter a comparison. |
 | `Viewer (e2e) > opens a saved trace by ID only with a viewer session` | Access requires a cookie and a valid session ID. Unknown IDs return 404. |
-
+| `Session usage > deduplicates Codex responses and cumulative snapshots` | Repeated reports, cached tokens and reasoning do not inflate totals. |
+| `Session usage > distinguishes absent, zero, partial and synthetic readings` | Missing traces cannot produce complete cost or token totals. |
+| `Session usage > counts Codex prompts and tool errors once` | Codex rollout tool calls use their linked result. Hook copies do not add calls. |
+| `Attempt data > attributes categories to their evidence` | Stored analysis takes precedence. Ambiguous evidence does not produce a category. |
+| `Attempt data > measures shared traces once and omits synthetic costs` | Branch rows share the same trace readings. Repository totals count each trace once. |
 <!-- catalog:end -->
 
 ### Checks in CI that aren't test functions
@@ -367,6 +371,7 @@ and add it to the PR's test plan.
 
 | Date | What | How | Versions | Result |
 |---|---|---|---|---|
+| 2026-12-13 | Attempt metrics and navigation | Compared provider readings in a read-only transaction. Tested sorting, filters, disclosures, trace links and the feature view at nine widths from 320 to 1360 px with anonymized session identifiers. Ran the server tests on an isolated database. | PostgreSQL 18, Node 24, Chromium 148 and 158 | All 91 unit tests and 24 end-to-end tests passed. Both live pages matched the bundle and rejected unauthenticated API calls. All 22 measured traces returned tokens and cost. The 30 synthetic traces returned neither. All 28 attempts had a category and source. |
 | 2026-12-13 | Integrated Thought workspace | Used sample data at 320, 390, 768, 1024 and 1360 px. Tested feature and trace links, archived sessions, sign-in expiry, search, turn activity, attempts, replay comparisons, board and contributor views. Ran all 24 server end-to-end tests on a separate PostgreSQL database and tested both routes through isolated containers. | Chromium 148 and 158, Node 24, PostgreSQL 18 | Both themes passed. Both live pages matched the tested HTML after nonce normalization. Both sign-in screens loaded and protected routes returned 401 without a session. The API and proxy passed health checks. |
 | 2026-12-13 | Thought viewer | Tested sign-in errors, keyboard search, session switching, live refresh, JSON, repository views and replay controls with sample data at 320, 390, 768, 1024 and 1360 px. Checked the deployed page and session guard without signing in. | Node 26, Chromium 148 and 158 | Both themes passed. Focus and open events survived refresh. The live page matched the tested build. The API passed its health check and returned 401 for unauthenticated session requests. |
 | 2026-12-13 | Test server moved to pgvector and migrated | `pg_dump` backup in `/opt/thought/backups`; rsync of this branch's `server/` and `deploy/` as `deploy`; `pull db`, `up --wait db` (same volume), `run migrate`, `up --wait api`; `deploy/smoke.sh` in the container over the local socket | `pgvector/pgvector:pg18` (pgvector 1.0.0), server at this PR | 5 migrations applied; 277 events, 10 sessions, 3 installations before and after; smoke passed (10 tables, pgvector, derived tables writable, cosine search); health 200; `/v1/advise` 404 as expected until the server side exists |

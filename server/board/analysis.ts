@@ -1,6 +1,7 @@
 import type { Attempt, Feature, Workspace } from '../src/criteria/workspace.js';
 import { el, featureUrl, link, heading } from './ui.js';
 import { forFeature, type Insight, type Replay } from './model.js';
+import { attemptsView } from './attempts.js';
 import { read } from './live.js';
 import { featureView } from './detail.js';
 import type { createAnalysis } from '../src/viewer/client/features.js';
@@ -71,7 +72,7 @@ export function analysisView(
     panel.replaceChildren(el('p', 'empty', 'Loading…'));
     try {
       if (tab === 'attempts') {
-        panel.replaceChildren(...sections.attempts(attempts));
+        panel.replaceChildren(attemptsView(ws, attempts, feature));
         return;
       }
       const key = tab === 'replays' ? 'replays' : 'insights';

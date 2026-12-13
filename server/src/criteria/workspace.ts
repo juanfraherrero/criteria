@@ -1,3 +1,4 @@
+import type { Reading } from '../analysis/usage.js';
 import type { SessionView, EventView } from '../viewer/viewer.service.js';
 
 export const stages = [
@@ -13,15 +14,34 @@ export interface Attempt {
   id: string;
   branch: string;
   outcome: string;
-  pr: { number: number; title: string | null; state: string | null } | null;
+  category?: string | null;
+  categorySource?: string | null;
+  pr: {
+    number: number;
+    title: string | null;
+    state: string | null;
+    url?: string | null;
+    files?: number;
+    additions?: number;
+    deletions?: number;
+  } | null;
   intent: string | null;
   metrics: {
-    tokens?: { total?: number };
-    costUsd?: number;
+    tokens?: { total?: number | null };
+    costUsd?: number | null;
+    prompts?: number;
+    durationMs?: number;
+    failedToolCalls?: number;
+    interruptions?: number;
+    filesEdited?: number;
+    filesRead?: number;
+    subagents?: number;
     toolCalls?: number;
-    model?: string;
+    model?: string | null;
   } | null;
-  sessions: Pick<SessionView, 'id' | 'externalId' | 'agent' | 'startedAt'>[];
+  sessions: (Pick<SessionView, 'id' | 'externalId' | 'agent' | 'startedAt'> & {
+    usage?: Reading;
+  })[];
 }
 
 export interface Feature {

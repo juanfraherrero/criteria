@@ -96,7 +96,7 @@ export function fromViewer(
       }
       group.feature.attempts.push(a);
       const m = group.feature.recorded;
-      const sum = (n: number | null, v: number | undefined) =>
+      const sum = (n: number | null, v: number | null | undefined) =>
         n !== null && typeof v === 'number' ? n + v : null;
       m.tokens = sum(m.tokens, a.metrics?.tokens?.total);
       m.toolCalls = sum(m.toolCalls, a.metrics?.toolCalls);

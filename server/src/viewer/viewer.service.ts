@@ -3,6 +3,7 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { type SQL, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { QueryResult } from 'pg';
+import { attemptViews } from './attempts.js';
 import { type Playback, playback } from './playback.js';
 import { type Role, summarize } from './summarize.js';
 
@@ -132,8 +133,11 @@ export class ViewerService {
 
   async features(repo: string) {
     const rows = await this.rows(sql`
-      select a.id, a.branch, a.outcome, a.data->'metrics' as metrics,
-             f.pr_number, f.title, f.state, f.data->>'url' as url,
+      select a.id, a.branch, a.outcome, (a.data->'metrics') - 'failedCommands' as metrics,
+             f.pr_number, f.title, f.state, f.data->>'url' as url, f.data->'files' as files,
+             (select array_agg(distinct i.category) from insights i
+                where i.repo=a.repo and i.active and
+                  i.evidence @> jsonb_build_array(jsonb_build_object('attempt',a.branch))) as categories,
              aa.category, aa.output->>'intent' as intent,
              (select json_agg(json_build_object('id', s.id, 'agent', s.agent, 'externalId', s.external_id,
                         'startedAt', s.started_at) order by s.started_at)
@@ -145,24 +149,29 @@ export class ViewerService {
                           where attempt_id = a.id order by created_at desc limit 1) aa on true
       where a.repo = ${repo}
       order by f.pr_number nulls last, a.branch`);
-    return rows.map((r) => ({
-      id: String(r.id),
-      branch: String(r.branch),
-      outcome: String(r.outcome),
-      metrics: r.metrics ?? null,
-      pr:
-        r.pr_number == null
-          ? null
-          : {
-              number: Number(r.pr_number),
-              title: text(r.title),
-              state: text(r.state),
-              url: text(r.url),
-            },
-      category: text(r.category),
-      intent: text(r.intent),
-      sessions: (r.sessions as unknown[] | null) ?? [],
-    }));
+    if (!rows.length) return [];
+    // Read provider counters in one batch. Do not fetch prompts, tool output
+    // or full transcripts. Session usage can arrive after the last branch sync.
+    const measurements = await this.rows(sql`
+      select e.session_id,e.source,e.type,
+        jsonb_build_object(
+          'synthetic', e.data->'synthetic',
+          'totalCostUSD',e.data->'totalCostUSD',
+          'message',jsonb_build_object('id',e.data#>'{message,id}','usage',e.data#>'{message,usage}'),
+          'payload',jsonb_build_object(
+            'type', e.data#>'{payload,type}', 'response_id',e.data#>'{payload,response_id}',
+            'usage',e.data#>'{payload,usage}',
+            'info',jsonb_build_object('total_token_usage',e.data#>'{payload,info,total_token_usage}')
+          )
+        ) as reading
+      from events e
+      where e.session_id in (select x.session_id from attempt_sessions x
+        join attempts a on a.id=x.attempt_id where a.repo=${repo})
+      and (e.type in ('UserPromptSubmit','SessionStart')
+        or (e.source='claude.transcript' and e.type in ('assistant','cost-state'))
+        or (e.source='codex.rollout' and (e.type='token_usage_record'
+          or (e.type='event_msg' and e.data#>>'{payload,type}'='token_count'))))`);
+    return attemptViews(rows, measurements);
   }
 
   async insights(repo: string) {

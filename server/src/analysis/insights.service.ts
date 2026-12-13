@@ -164,7 +164,7 @@ export class InsightsService {
           toolCalls: m?.toolCalls ?? 0,
           failedToolCalls: m?.failedToolCalls ?? 0,
           prompts: m?.prompts ?? 0,
-          tokens: m?.tokens.total ?? 0,
+          tokens: m?.tokens.total ?? null,
           costUsd: m?.costUsd ?? null,
         },
         firstPrompt: analysis.firstPrompt,

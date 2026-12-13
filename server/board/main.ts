@@ -2,7 +2,7 @@
 import './style.css';
 import '../src/viewer/client/styles.css';
 import './workspace.css';
-import type { Attempt, Workspace } from '../src/criteria/workspace.js';
+import type { Workspace } from '../src/criteria/workspace.js';
 import type { EventView, SessionView } from '../src/viewer/viewer.service.js';
 import { conversationEvents } from '../src/viewer/conversation.js';
 import { searchSessions } from '../src/viewer/search.js';
@@ -60,16 +60,7 @@ function workspace(ws: Workspace) {
   let boardOffset = 0;
   let motion: GraphMotion;
   let request: AbortController;
-  const analysis = createAnalysis(
-    ui,
-    usd,
-    player.open,
-    runUrl,
-    (a: Attempt) => {
-      const f = ws.features.find((f) => f.attempts.includes(a))!;
-      return link(featureUrl(f.code), 'text-link', a.branch);
-    },
-  );
+  const analysis = createAnalysis(ui, usd, player.open, runUrl);
   const traces = createTraces(
     {
       ...ui,
