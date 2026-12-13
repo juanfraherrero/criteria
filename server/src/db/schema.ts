@@ -302,8 +302,19 @@ export const adviceLog = pgTable(
     reason: text('reason').notNull(), // injected | no repo | no match | no insights | …
     latencyMs: doublePrecision('latency_ms').notNull(),
     createdAt: createdAt(),
+    // Stage D (docs/insight-pipeline.md): what was injected, exactly, and where
+    // it came from. An eval "with" replay copies the original's block.
+    block: text('block'), // the exact text returned ('' or null: none)
+    nodeId: text('node_id'), // the group the walk ended at (no FK: groups are recomputed)
+    fit: text('fit'), // strong | weak | none
+    kinds: jsonb('kinds').notNull().default([]), // deliver kinds in the block
+    mode: text('mode'), // ask | assume
+    intent: text('intent'), // the one-sentence intent that was embedded
   },
-  (t) => [index('advice_log_repo').on(t.repo, t.createdAt)],
+  (t) => [
+    index('advice_log_repo').on(t.repo, t.createdAt),
+    index('advice_log_session').on(t.sessionId),
+  ],
 );
 
 // Results of with/without comparisons: the same task and prompt run by an

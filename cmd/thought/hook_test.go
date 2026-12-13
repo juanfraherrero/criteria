@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Joaco-gavernet/thought/internal/advise"
 	"github.com/Joaco-gavernet/thought/internal/config"
 	"github.com/Joaco-gavernet/thought/internal/event"
 	"github.com/Joaco-gavernet/thought/internal/sender"
@@ -438,6 +439,40 @@ func TestPromptHookSendsTheAdviseMode(t *testing.T) {
 		if mode != want {
 			t.Errorf("THOUGHT_ADVISE_MODE=%q: server got mode %q, want %q", env, mode, want)
 		}
+	}
+}
+
+func TestPromptHookSendsTheEvalMarkerToAdvise(t *testing.T) {
+	cases := map[string]struct {
+		of, side string
+		want     *advise.Eval
+	}{
+		"with":    {"orig-1", "with", &advise.Eval{Of: "orig-1", Side: "with"}},
+		"invalid": {"orig-1", "both", nil},
+		"unset":   {"", "", nil},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("THOUGHT_HOME", t.TempDir())
+			t.Setenv("THOUGHT_ADVISE", "")
+			t.Setenv("THOUGHT_EVAL_OF", c.of)
+			t.Setenv("THOUGHT_EVAL_SIDE", c.side)
+			var got advise.Request
+			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				json.NewDecoder(r.Body).Decode(&got)
+				w.WriteHeader(http.StatusNoContent)
+			}))
+			t.Cleanup(s.Close)
+			t.Setenv("THOUGHT_SERVER", s.URL)
+			t.Setenv("THOUGHT_TOKEN", "0123456789abcdef0123456789abcdef")
+			orig := spawnFlush
+			spawnFlush = func() error { return nil }
+			t.Cleanup(func() { spawnFlush = orig })
+			runHook([]string{"claude"}, strings.NewReader(promptPayload("UserPromptSubmit", "add a button")))
+			if (got.Eval == nil) != (c.want == nil) || (c.want != nil && *got.Eval != *c.want) {
+				t.Errorf("server got eval %+v, want %+v", got.Eval, c.want)
+			}
+		})
 	}
 }
 

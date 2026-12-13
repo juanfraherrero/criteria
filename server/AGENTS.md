@@ -44,10 +44,12 @@ it, [../deploy/README.md](../deploy/README.md).
   service behind `POST /v1/analysis/sync` and `GET /v1/analysis/attempts/:id/digest`;
   `insights.*` (the LLM steps behind `POST`/`GET /v1/analysis/insights`:
   `llm.ts` wraps the Anthropic SDK behind the `Llm` interface, which tests fake).
-- `src/advise/` answers `POST /v1/advise` (docs/advise-api.md): embed the
-  prompt (Voyage, `analysis/voyage.ts`), nearest analysed attempts, a category
-  vote (`advise.logic.ts`, pure), its insights; each answer in `advice_log`.
-  No LLM on this path.
+- `src/advise/` answers `POST /v1/advise` (docs/advise-api.md): first prompt of
+  a session only, eval shadows replay the original block, Haiku intent
+  (`advise.intent.ts`, 2.5 s, raw prompt as fallback), Voyage embedding, a walk
+  down the repo's group tree (`advise.walk.ts`, pure; nodes cached 60 s) and
+  `pipeline/deliver`'s `buildBlock`; a repo without groups keeps the legacy
+  vote (`advise.logic.ts`). Each answer is a row of `advice_log` with its block.
 - `src/pipeline/` holds the insight pipeline's stages, one folder each: `grouping`, `complexity`, `extract` and `deliver`, each with a pure core and unit tests. `pipeline.module.ts` wires stage B so far: `POST /v1/analysis/pipeline {repo, minSplit?, minLeaf?}` (ingest token) runs `grouping/grouping.service.ts` (task embeddings, classifier, tree per category, Haiku names) over `grouping.repository.ts` and stores `groups`, `group_members` and `category_models`. See [../docs/insight-pipeline.md](../docs/insight-pipeline.md).
 - `src/viewer/` serves one page at `/ui` and the Criteria proxy serves the
   same page at `/criteria/`. Build the local workspace in `board/` with
