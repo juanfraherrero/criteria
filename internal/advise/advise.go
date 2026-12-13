@@ -35,6 +35,16 @@ type Request struct {
 	Branch         string `json:"branch,omitempty"` // current branch
 	Prompt         string `json:"prompt"`
 	Mode           string `json:"mode"` // "ask" or "assume" (THOUGHT_ADVISE_MODE)
+	// Eval is set when this session replays another for an evaluation
+	// (THOUGHT_EVAL_OF/SIDE): the server answers with the original's advice
+	// ("with") or none ("without").
+	Eval *Eval `json:"eval,omitempty"`
+}
+
+// Eval mirrors event.Eval: the replayed session and the side.
+type Eval struct {
+	Of   string `json:"of"`
+	Side string `json:"side"`
 }
 
 type response struct {

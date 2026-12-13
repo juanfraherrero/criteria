@@ -6,7 +6,7 @@ import { Test } from '@nestjs/testing';
 import { randomUUID } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, like } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
@@ -471,6 +471,7 @@ describe('Analysis sync (e2e)', () => {
   });
 
   it('advises a similar prompt with its category insights, and logs every answer', async () => {
+    let n = 0;
     const advise = (body: object) =>
       request(app.getHttpServer())
         .post('/v1/advise')
@@ -478,7 +479,7 @@ describe('Analysis sync (e2e)', () => {
         .send({
           installationId: 'i',
           agent: 'claude',
-          sessionId: adviseSession,
+          sessionId: `${adviseSession}-${n++}`, // advice is for a session's first prompt
           ...body,
         })
         .expect(200);
@@ -498,14 +499,20 @@ describe('Analysis sync (e2e)', () => {
       repo,
       prompt: 'refactor the database layer',
     });
-    expect(unrelated.body).toEqual({ additionalContext: '' });
+    expect(unrelated.body).toEqual({
+      additionalContext: '',
+      reason: 'no match',
+    });
     const noRepo = await advise({ prompt: 'add a CSV export' });
-    expect(noRepo.body).toEqual({ additionalContext: '' });
+    expect(noRepo.body).toEqual({
+      additionalContext: '',
+      reason: 'no repo',
+    });
 
     const logged = await db
       .select()
       .from(adviceLog)
-      .where(eq(adviceLog.sessionId, adviseSession));
+      .where(like(adviceLog.sessionId, `${adviseSession}-%`));
     expect(logged).toHaveLength(3);
     expect(logged.map((l) => [l.reason, l.injected, l.category])).toEqual(
       expect.arrayContaining([
