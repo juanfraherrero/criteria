@@ -56,11 +56,6 @@
 @media(max-width: 420px) {
   #dock .brand { display: none; }
 }
-@media(max-width: 370px) {
-  #dock { font-size: 12px; }
-  #dock nav a { padding-inline: 5px; }
-  #dock button { width: 34px; }
-}
 
 #finder button {
   color: var(--muted); background: none; border: 0; display:inline-flex;
