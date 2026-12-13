@@ -153,6 +153,12 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `viewer session > refuses a cookie signed with another secret, tampered with, or missing` | A forged, extended or missing cookie doesn't open the viewer. |
 | `LoginLimiter > blocks an address after 5 failures, until the window passes` | Five wrong passwords lock one address out for the window; others aren't affected. |
 
+### Server unit: `server/src/viewer/search.spec.ts`
+
+| Test | Guarantees |
+|---|---|
+| `session search > matches prompt, host, agent and either ID without changing recency order` | The viewer searches recent sessions locally, ignores case and handles missing values. |
+
 ### Server unit: `server/src/viewer/conversation.spec.ts`
 
 | Test | What it guarantees |
@@ -344,6 +350,7 @@ and add it to the PR's test plan.
 
 | Date | What | How | Versions | Result |
 |---|---|---|---|---|
+| 2026-12-13 | Thought viewer | Tested sign-in errors, keyboard search, session switching, live refresh, JSON, repository views and replay controls with sample data at 320, 390, 768, 1024 and 1360 px. Checked the deployed page and session guard without signing in. | Node 26, Chromium 148 and 158 | Both themes passed. Focus and open events survived refresh. The live page matched the tested build. The API passed its health check and returned 401 for unauthenticated session requests. |
 | 2026-12-13 | Test server moved to pgvector and migrated | `pg_dump` backup in `/opt/thought/backups`; rsync of this branch's `server/` and `deploy/` as `deploy`; `pull db`, `up --wait db` (same volume), `run migrate`, `up --wait api`; `deploy/smoke.sh` in the container over the local socket | `pgvector/pgvector:pg18` (pgvector 1.0.0), server at this PR | 5 migrations applied; 277 events, 10 sessions, 3 installations before and after; smoke passed (10 tables, pgvector, derived tables writable, cosine search); health 200; `/v1/advise` 404 as expected until the server side exists |
 | 2026-12-13 | Claude reads the advice from UserPromptSubmit | `thought` built from this branch, a local fake server answering `/v1/advise` with a made-up fact; `claude -p --settings` with only the `UserPromptSubmit` hook, temp `THOUGHT_HOME`; asked for the fact, then the same with `THOUGHT_ADVISE=0` | 2.1.326 (Claude Code), thought at the prompt-hook PR | with advice: answered the injected fact; without: "UNKNOWN" and the server got no advise call; one advise request with installation, session, cwd and prompt; no errors in `errors.log` |
 | 2026-12-13 | Conversation reply filtering | Replayed nine test-server sessions from two Macs through the built viewer summary and browser filter, using read-only database access | PR #12 | All 209 events remained available. The Claude session showed three replies from five records. Two Codex sessions each showed two replies from four records. Two Stop-only sessions showed one reply each. Four sessions had no replies. |
