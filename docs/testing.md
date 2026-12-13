@@ -53,6 +53,39 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `TestHookNeverFailsNorPrints` | A hook always exits 0 and prints nothing to stdout, whatever it gets: empty input, not JSON, no event name, a JSON array, an unknown agent. (Agents inject a hook's stdout into the model's context, and a non-zero exit reaches the user.) |
 | `TestHookStoresEventAndTranscript` | A hook call stores its event, with the fields it extracts, and the transcript's new lines in the spool; nothing printed. |
 | `TestCodexDraftTurn` | Codex turn records: a prompt and its answer linked by `parent_id`, with the instructions of that turn (not an earlier one) read from the rollout. |
+| `TestHookStartsSendingOnlyWithAServer` | A hook starts a background sender only when a server is configured, and not while one is already running. |
+| `TestCodexTurnRecordsAreSpooled` | Codex turn records also go to the spool (`kind: turn`, with a seq): the prompt once, despite a retried submit, then its answer. |
+
+### Go: `internal/config` (server, token, installation)
+
+| Test | Guarantees |
+|---|---|
+| `TestSaveAndLoadKeepTheTokenPrivate` | `config.json` round-trips, a trailing `/` is dropped, and the file is readable only by its owner (it holds the token). |
+| `TestEnvironmentOverridesConfig` | `THOUGHT_SERVER` and `THOUGHT_TOKEN` win over `config.json` (CI runners, sandboxes). |
+| `TestNoConfigMeansNoServer` | Without a config, nothing is sent: records stay in the spool, as before. |
+| `TestValidate` | `--server` must be an http(s) URL with a host; `--token` at least 32 characters. |
+| `TestInstallationIDIsCreatedOnceAndShared` | The installation ID is a UUID created once: hooks starting together all get the same one. |
+
+### Go: `internal/sender` (sending the spool to the ingest API)
+
+| Test | Guarantees |
+|---|---|
+| `TestFlushSendsTheSpoolAndEmptiesIt` | The spool goes as docs/ingest-api.md says (seq, kind, agent, session, subagent, readAt, file, raw payload, installation); a transcript line without `promptId` gets the last one seen in the same file; the spool is emptied once everything is acknowledged. |
+| `TestFlushKeepsTheSpoolWhenTheServerFails` | On a 500, 401 or 503 nothing moves; once the server is back, the same events go with the same seqs. |
+| `TestFlushWithoutTheServerRunning` | A server that can't be reached leaves the spool as it was. |
+| `TestFlushLogsRejectedEventsAndDropsRefusedBatches` | Events the server rejects are logged with their seq; a batch it refuses (400) is logged and dropped, so it can't block the spool. |
+| `TestFlushSplitsABatchTheServerFindsTooLarge` | On a 413 the batch is resent in smaller ones, and everything arrives. |
+| `TestFlushSendsAtMost500PerBatch` | No batch has more than 500 events (the server's limit). |
+| `TestFlushSkipsLinesItCantSend` | Lines spooled before records had a seq, lines that aren't JSON, and records without a session are skipped instead of sinking a whole batch. |
+| `TestFlushKeepsRecordsWrittenWhileItSends` | A record a hook writes while a batch is in flight isn't lost when the spool is emptied: it's sent too. |
+| `TestOnlyOneFlushAtATime` | A second sender returns `ErrBusy` while one runs. |
+
+### Go: `internal/store` (the spool)
+
+| Test | Guarantees |
+|---|---|
+| `TestSpoolNumbersRecordsInOrder` | Every record gets the next seq, and numbering goes on after the spool is emptied. |
+| `TestSpoolSeqIsUniqueUnderParallelWriters` | Hooks writing at once never share a seq. |
 
 ### Go: `internal/agent/claude` (installing into Claude Code)
 
@@ -157,6 +190,7 @@ and add it to the PR's test plan.
 
 | Date | What | How | Versions | Result |
 |---|---|---|---|---|
+| 2026-12-13 | thought sends a real session to the test server | `thought install --server http://189.12.111.83:3000` (token from `THOUGHT_TOKEN`) in a temp HOME; `claude -p` with one subagent through those hooks; then the server's database queried as `thought_reader` | Claude Code 2.1.326, thought at the client PR, server at #6 | the spool emptied itself (background `thought flush`), no errors; 101 events on the server, seq 1–101, none missing or repeated; one session, the subagent's 4 hooks and 28 transcript lines; `turn_id` on every line after the first prompt |
 | 2026-12-13 | Ingest API on the test server, over the internet | `curl` from a laptop to `POST /v1/events`: health, no token, a batch with one invalid event, the same batch again; Postgres port probed from outside; test rows deleted after | server at #6 | health ok; 401; `accepted 1`, one rejected with its issue; retry `duplicates 1`; 5432 closed |
 | 2026-12-13 | API container locally | `docker compose up api` + `curl`: health, 401, 400, accepted, retry; container logs checked for request bodies | server at #6 | all as expected; no bodies in logs |
 | 2026-12-13 | Database on the test server | rsync as `deploy`, `up --wait db`, `run migrate`, `deploy/smoke.sh` in the container; 5432 probed from outside | Postgres 18, server at #5 | smoke passed; 5432 bound to 127.0.0.1, closed from outside |
@@ -186,5 +220,6 @@ THOUGHT_HOME="$H/thought" claude -p --settings "$H/settings.json" --thinking-dis
 | `internal/agent/hooks` (shared hooks-file editing) has no tests of its own | Covered only through the Claude tests |
 | PR #2's end-to-end suite (`e2e/`: the built binary in a fake HOME, parallel hooks, installers on several OSes) isn't ported | Agreed to port it onto `main` (see AGENTS.md) |
 | The Deploy workflow has never run on GitHub | Needs the `production` environment's secrets; deploys so far were by hand |
-| The Go client for the ingest API doesn't exist yet | Next PR: it needs its own tests and an end-to-end run against the server |
+| Codex has never sent to the server for real | Its hooks are sync: the detached sender keeps them fast, but that's unmeasured on Codex |
+| Ephemeral machines (CI runners, sandboxes) | The sender runs detached after each hook; a machine destroyed right after the last one may lose the unsent tail (see storage-design.md) |
 | Interactive Claude Code sessions, `/clear`, `claude -p` launched from Bash | See the open issues in [storage-design.md](storage-design.md) |

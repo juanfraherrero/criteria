@@ -72,19 +72,24 @@ func runHook(args []string, stdin io.Reader) (code int) {
 		}
 	}
 
-	// TODO(db): the JSONL spool is temporary; remove it once Postgres is in place.
+	// The spool is the outbox: written here, fast and offline; sent to the
+	// server by `thought flush`, which startSending starts in the background.
 	st := store.JSONL(h)
-	// st, err := store.Postgres(os.Getenv("THOUGHT_DATABASE_URL"))
-	// if err != nil {
-	// 	logError(h, err)
-	// 	return 0
-	// }
 	if err := st.Write(recs...); err != nil {
 		logError(h, err)
 	}
 	if a.Name() == "codex" {
-		logError(h, codex.RecordTurn(h, rec))
+		turn, err := codex.RecordTurn(h, rec)
+		logError(h, err)
+		if turn != nil {
+			tr, err := event.TurnRecord(rec, turn, now)
+			if err == nil {
+				err = st.Write(tr)
+			}
+			logError(h, err)
+		}
 	}
+	startSending(h)
 	return 0
 }
 

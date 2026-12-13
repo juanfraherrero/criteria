@@ -51,7 +51,14 @@ func writeJSON(path string, v any) error {
 
 // RecordTurn stores the two versioned draft schemas. Retries reuse the first
 // snapshot for a given ID. Raw hook and transcript records stay in the spool.
-func RecordTurn(home string, r event.Record) error {
+// It returns the turn record it wrote, if any (a prompt or an answer, not the
+// usage file), so the hook can spool it for the server too.
+func RecordTurn(home string, r event.Record) (written map[string]any, err error) {
+	err = recordTurn(home, r, &written)
+	return written, err
+}
+
+func recordTurn(home string, r event.Record, written *map[string]any) error {
 	switch r.Event {
 	case "UserPromptSubmit", "PostToolUse", "Stop":
 	default:
@@ -94,7 +101,11 @@ func RecordTurn(home string, r event.Record) error {
 			payload["hook"] = r.Payload
 			payload["model"] = h.Model
 			payload["capabilities"] = capabilities(h.SessionID, r.Cwd)
-			return writeJSON(prompt, payload)
+			if err := writeJSON(prompt, payload); err != nil {
+				return err
+			}
+			*written = payload
+			return nil
 		}
 		var u usage
 		b, err := os.ReadFile(usagePath)
@@ -126,7 +137,11 @@ func RecordTurn(home string, r event.Record) error {
 			payload["parent_id"] = id
 			payload["answer"] = h.Answer
 			payload["context"] = contextFor(h, u)
-			return writeJSON(path, payload)
+			if err := writeJSON(path, payload); err != nil {
+				return err
+			}
+			*written = payload
+			return nil
 		}
 		return nil
 	})

@@ -1,9 +1,8 @@
 # Storage design
 
-How thought will store traces in Postgres, why, and what is still open.
-Status: **proposal** (2026-12-13). Nothing here is implemented yet; the
-database code in `internal/store/postgres.go` is still commented out and its
-inline schema predates this document.
+How thought stores traces in Postgres, why, and what is still open.
+Status: implemented (server/drizzle/, the ingest API, thought's sender);
+channels are still empty. Written 2026-12-13.
 
 ## Decision
 

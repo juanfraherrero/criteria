@@ -46,7 +46,9 @@ From this checkout, use `make install AGENT=claude` or `make install AGENT=codex
 thought install                 # hooks in ~/.claude/settings.json: every project
 thought install --scope project # hooks in ./.claude/settings.json: this project only
 thought install --thinking-summaries  # also ask Claude Code for reasoning summaries
-thought status                  # which hooks are installed, how many records
+thought install --server http://host:3000 --token TOKEN  # also send records to a thought server
+thought status                  # which hooks are installed, the server, how many records
+thought flush                   # send the spool to the server now
 thought uninstall               # remove thought's hooks, nothing else
 ```
 
@@ -97,18 +99,22 @@ far it read (`~/.thought/state/`).
 Each record is one JSON object:
 
 ```json
-{"kind":"hook","agent":"claude","received_at":"…","host":"…","session_id":"…","event":"PostToolUse",
+{"seq":41,"kind":"hook","agent":"claude","received_at":"…","host":"…","session_id":"…","event":"PostToolUse",
  "tool_name":"Bash","tool_use_id":"…","cwd":"…","transcript_path":"…","payload":{…}}
-{"kind":"transcript","agent":"claude","received_at":"…","session_id":"…","event":"PostToolUse",
+{"seq":42,"kind":"transcript","agent":"claude","received_at":"…","session_id":"…","event":"PostToolUse",
  "source":"…/<session>.jsonl","line":{…}}
 ```
 
 ### Where it goes
 
-For now records are appended to `~/.thought/events.jsonl` (`THOUGHT_HOME`
-changes the directory). That spool is temporary: the destination is Postgres,
-already written in `internal/store/postgres.go` but commented out until the
-database exists.
+Records are appended to `~/.thought/events.jsonl` (`THOUGHT_HOME` changes
+the directory), each with the next `seq`. With a server configured
+(`thought install --server URL --token TOKEN`, or `THOUGHT_SERVER` and
+`THOUGHT_TOKEN`), every hook starts `thought flush` in the background, which
+sends the spool to the server's ingest API and empties it once the server has
+it all; no hook waits for the network. Without one, records stay in the spool.
+The server side: [server/](server/), [deploy/](deploy/), and
+[docs/ingest-api.md](docs/ingest-api.md).
 
 **The records hold everything the agent saw**: prompts, file contents,
 command output, and any secret that appeared in them. Treat

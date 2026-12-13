@@ -5,6 +5,7 @@ package lock
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"time"
@@ -13,6 +14,12 @@ import (
 // stale is how old a lock file can get before it's taken as left behind by a
 // hook that was killed (Claude Code cancels hooks past their timeout).
 const stale = 60 * time.Second
+
+// ErrTimeout is what With returns when the lock stayed held past its wait.
+var ErrTimeout = errors.New("timed out waiting for the lock")
+
+// IsTimeout reports whether err means the lock was held by someone else.
+func IsTimeout(err error) bool { return errors.Is(err, ErrTimeout) }
 
 // With runs fn while holding path+".lock". It waits up to wait for the lock.
 func With(path string, wait time.Duration, fn func() error) error {
@@ -33,7 +40,7 @@ func With(path string, wait time.Duration, fn func() error) error {
 			continue
 		}
 		if time.Now().After(deadline) {
-			return errors.New("timed out waiting for " + lockPath)
+			return fmt.Errorf("%w: %s", ErrTimeout, lockPath)
 		}
 		time.Sleep(20 * time.Millisecond)
 	}

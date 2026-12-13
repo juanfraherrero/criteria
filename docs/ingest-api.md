@@ -101,6 +101,23 @@ else. A subagent id in the payload that contradicts the envelope's is an issue.
 | 413 | body over 10 MB | split the batch and resend |
 | 5xx / network error | server or database down | keep the spool; retry later |
 
+## The client (thought)
+
+- `thought install --server URL --token TOKEN` saves both in
+  `$THOUGHT_HOME/config.json` (mode 0600) and checks the server takes the
+  token. `THOUGHT_SERVER` / `THOUGHT_TOKEN` override it.
+- The spool (`events.jsonl`) is the outbox: each record gets the next `seq`
+  there (`events.seq`, saved before the records are written, so a crash leaves
+  a gap, never a repeat). The installation ID is in `installation-id`.
+- After writing, a hook starts `thought flush --quiet` detached and returns:
+  no hook waits for the network. One sender runs at a time (`flush.lock`).
+- The sender reads from where it stopped (`sent.json`), sends batches of up
+  to 500 events and 8 MB, and follows the status table above. Once
+  everything is acknowledged it empties the spool, under the spool's lock.
+- `thought flush` sends by hand and says what happened; `thought status`
+  shows the server.
+- Code: `internal/config`, `internal/sender`, `cmd/thought/flush.go`.
+
 ## On the server
 
 1. The installation is inserted if new, in the `default` workspace.
@@ -118,4 +135,3 @@ never logged.
 - TLS. The test server exposes the API over plain HTTP; real data needs TLS
   in front.
 - Rate limiting (`@nestjs/throttler`).
-- The client: thought (Go) sending batches from its spool. Next PR.

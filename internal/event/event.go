@@ -13,11 +13,16 @@ import (
 const (
 	KindHook       = "hook"
 	KindTranscript = "transcript"
+	KindTurn       = "turn" // a Codex turn record (internal/agent/codex)
 )
 
 // Record is one stored row. The raw payload or line is kept whole, so nothing
 // the agent sent is lost before a backend decides what to keep.
 type Record struct {
+	// Seq is assigned by the spool when the record is written: increasing per
+	// installation, it is the record's identity on the server, so a resend
+	// stores nothing twice. Records spooled before it existed have none (0).
+	Seq        int64  `json:"seq,omitempty"`
 	Kind       string `json:"kind"`
 	Agent      string `json:"agent"`
 	ReceivedAt string `json:"received_at"`
@@ -98,4 +103,22 @@ func TranscriptLine(hook Record, source, agentID string, line []byte, now time.T
 		Source:     source,
 		Line:       l,
 	}
+}
+
+// TurnRecord builds the Record of a Codex turn record the hook just wrote.
+func TurnRecord(hook Record, turn map[string]any, now time.Time) (Record, error) {
+	b, err := json.Marshal(turn)
+	if err != nil {
+		return Record{}, err
+	}
+	return Record{
+		Kind:       KindTurn,
+		Agent:      hook.Agent,
+		ReceivedAt: now.UTC().Format(time.RFC3339Nano),
+		Host:       hook.Host,
+		SessionID:  hook.SessionID,
+		Event:      hook.Event,
+		Cwd:        hook.Cwd,
+		Payload:    b,
+	}, nil
 }

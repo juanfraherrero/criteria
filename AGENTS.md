@@ -17,9 +17,10 @@ A single Go binary that records what coding agents do on a developer's machine.
    and for Codex a per-turn record (prompt → answer).
 
 Goal: every session of every developer, Claude Code or Codex, ends up in a
-database to be read and analysed later. **The database doesn't exist yet**:
-records go to a local JSONL spool, and the Postgres code is written but
-commented out (`internal/store/postgres.go`).
+database to be read and analysed later. Hooks append records to a local spool
+(the outbox), and `thought flush`, started in the background, sends them to
+the ingest API in `server/`, which stores them in Postgres
+(docs/ingest-api.md, docs/storage-design.md).
 
 The install/release design copies `github.com/juanfraherrero/keep-in-secret`
 (kis): goreleaser binaries, `install.sh` / `install.ps1` with checksum, release
@@ -47,8 +48,9 @@ internal/event/            Record (kind "hook" | "transcript") built from hook s
 internal/transcript/       incremental transcript reading: offsets in $THOUGHT_HOME/state,
                            only complete lines, restarts if the file shrank; Claude subagent
                            files under <session>/subagents/*.jsonl
-internal/store/            Store interface; jsonl.go = temporary spool (TODO(db));
-                           postgres.go = commented-out Postgres store + table schema
+internal/store/            Store interface; jsonl.go = the spool, thought's outbox (seq per record)
+internal/config/           server URL + token (config.json), installation ID
+internal/sender/           `thought flush`: sends the spool to the ingest API in batches, empties it
 internal/settings/         JSON object that keeps key order (never reorder the user's files)
 internal/lock/             cross-process file lock (hooks of one session run in parallel)
 server/                    NestJS service in front of Postgres: owns the schema (Drizzle,
@@ -94,11 +96,11 @@ turns/<id>/prompt-answer.v1.<id>.json      Codex: answer, parent_id = prompt's e
 - **Never reorder or drop the user's config.** Install/uninstall touch only
   thought's own handlers (recognised by command), keep every other key and hook
   in order, back the file up first, and are idempotent.
-- **The Go side doesn't talk to the database yet.** The database exists
-  (`deploy/`, schema in `server/drizzle/`), but `internal/store/postgres.go`
-  stays commented out: hooks will send events to the ingest API in
-  `server/` (docs/ingest-api.md), not to Postgres. The Go client is next. The JSONL spool is temporary and marked
-  `TODO(db)`; don't build features on its format.
+- **thought never talks to Postgres.** Hooks append to the spool; a detached
+  `thought flush` sends it to the ingest API in `server/`
+  (docs/ingest-api.md). A hook never waits for the network. Without
+  `--server`, records stay in the spool. A record's `seq` is its identity on
+  the server: never reuse one.
 - **Schema changes are migrations** in `server/drizzle/`, never edits to an
   applied one (see server/AGENTS.md). `events` is append-only.
 - **Tests never touch the real `~/.claude`, `~/.codex` or `~/.thought`.** Use a
@@ -195,8 +197,5 @@ make install AGENT=codex   # go install + thought install --agent $(AGENT)
   may spend up to 4 s querying the app server), every tool call (5 s timeout)
   and Stop. Analyse the latency and failure impact (slow disk, lock contention,
   app server down) and options such as sync only for UserPromptSubmit and Stop.
-- Enable Postgres (`internal/store/postgres.go`) and remove the JSONL spool.
-  The proposed schema, roadmap and open issues are in
-  [docs/storage-design.md](docs/storage-design.md); it supersedes the schema
-  in `postgres.go`'s comment.
+- The schema's roadmap and open issues: [docs/storage-design.md](docs/storage-design.md).
 - First release and the installers tested against it.

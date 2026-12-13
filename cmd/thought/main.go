@@ -18,6 +18,7 @@ import (
 	"github.com/Joaco-gavernet/thought/internal/agent"
 	"github.com/Joaco-gavernet/thought/internal/agent/claude"
 	"github.com/Joaco-gavernet/thought/internal/agent/codex"
+	"github.com/Joaco-gavernet/thought/internal/config"
 	"github.com/Joaco-gavernet/thought/internal/store"
 )
 
@@ -33,12 +34,16 @@ const usage = `thought records what your coding agents do.
 
 usage:
   thought install   [--agent claude|codex] [--scope user|project] [--settings PATH] [--thinking-summaries]
+                    [--server URL --token TOKEN]
   thought uninstall [--agent claude|codex] [--scope user|project] [--settings PATH]
   thought status    [--agent claude|codex] [--scope user|project] [--settings PATH]
+  thought flush            send the spool to the server now (hooks start it on their own)
   thought hook <agent>     (run by the agent on every event; reads its JSON on stdin)
   thought version
 
 THOUGHT_HOME sets where thought keeps its data (default ~/.thought).
+--server and --token are saved in THOUGHT_HOME/config.json; THOUGHT_SERVER and
+THOUGHT_TOKEN override them. Without a server, records stay in the spool.
 `
 
 func main() {
@@ -51,6 +56,11 @@ func main() {
 	case "hook":
 		// Never fails and never prints: see hook.go.
 		os.Exit(runHook(args, os.Stdin))
+	case "flush":
+		if err := runFlush(args, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "thought:", err)
+			os.Exit(1)
+		}
 	case "install", "uninstall", "status":
 		if err := runSettings(cmd, args, os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, "thought:", err)
@@ -79,11 +89,14 @@ func home() (string, error) {
 }
 
 func runSettings(cmd string, args []string, out io.Writer) error {
+	// --server and --token only mean something to install.
 	fl := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	agentName := fl.String("agent", claude.Name, "agent to set up: "+strings.Join(agent.Names(), ", "))
 	scope := fl.String("scope", string(agent.ScopeUser), "user (every project) or project (this directory)")
 	path := fl.String("settings", "", "settings file to change (overrides --scope)")
 	thinking := fl.Bool("thinking-summaries", false, "also ask the agent to write reasoning summaries (install only)")
+	server := fl.String("server", "", "the ingest API to send records to, e.g. http://host:3000 (install only)")
+	token := fl.String("token", "", "the ingest API's token (install only; or THOUGHT_TOKEN)")
 	if err := fl.Parse(args); err != nil {
 		return err
 	}
@@ -107,6 +120,11 @@ func runSettings(cmd string, args []string, out io.Writer) error {
 
 	switch cmd {
 	case "install":
+		if *server != "" {
+			if err := saveServer(out, *server, *token); err != nil {
+				return err
+			}
+		}
 		exe, err := executable()
 		if err != nil {
 			return err
@@ -163,6 +181,13 @@ func status(out io.Writer, a agent.Agent, settingsPath string) error {
 	h, err := home()
 	if err != nil {
 		return err
+	}
+	if cfg, err := config.Load(h); err != nil {
+		fmt.Fprintf(out, "server: %v\n", err)
+	} else if cfg.Sends() {
+		fmt.Fprintf(out, "server: %s (records are sent in the background; thought flush sends now)\n", cfg.Server)
+	} else {
+		fmt.Fprintln(out, "server: none (records stay in the spool; thought install --server URL --token TOKEN)")
 	}
 	spool := filepath.Join(h, store.SpoolFile)
 	n, err := countLines(spool)

@@ -1,0 +1,144 @@
+// Package config is where thought sends its records, and who it is: the
+// server's URL and token (config.json, written by `thought install --server`),
+// and the installation's ID, generated once.
+package config
+
+import (
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+)
+
+const (
+	File             = "config.json"
+	InstallationFile = "installation-id"
+)
+
+// Config is what thought needs to send records. An empty Server means it
+// doesn't send: records stay in the spool.
+type Config struct {
+	Server string `json:"server,omitempty"` // e.g. http://189.12.111.83:3000
+	Token  string `json:"token,omitempty"`  // the ingest API's bearer token
+}
+
+// Sends reports whether a server is configured.
+func (c Config) Sends() bool { return c.Server != "" }
+
+// Load reads config.json from home; THOUGHT_SERVER and THOUGHT_TOKEN override
+// it (a CI runner or a sandbox sets them instead of running install). A
+// missing file is an empty Config.
+func Load(home string) (Config, error) {
+	var c Config
+	b, err := os.ReadFile(filepath.Join(home, File))
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+	case err != nil:
+		return c, err
+	default:
+		if err := json.Unmarshal(b, &c); err != nil {
+			return c, fmt.Errorf("%s: %w", filepath.Join(home, File), err)
+		}
+	}
+	if v := os.Getenv("THOUGHT_SERVER"); v != "" {
+		c.Server = v
+	}
+	if v := os.Getenv("THOUGHT_TOKEN"); v != "" {
+		c.Token = v
+	}
+	c.Server = strings.TrimRight(c.Server, "/")
+	return c, nil
+}
+
+// Validate checks a Config before it's saved: an http(s) URL and a token the
+// server will take (at least 32 characters).
+func (c Config) Validate() error {
+	u, err := url.Parse(c.Server)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return fmt.Errorf("--server must be an http:// or https:// URL, got %q", c.Server)
+	}
+	if len(c.Token) < 32 {
+		return errors.New("--token must be the server's ingest token (at least 32 characters)")
+	}
+	return nil
+}
+
+// Save writes config.json, readable only by this user: it holds the token.
+func Save(home string, c Config) error {
+	if err := os.MkdirAll(home, 0o700); err != nil {
+		return err
+	}
+	b, err := json.MarshalIndent(c, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := filepath.Join(home, File+".tmp")
+	if err := os.WriteFile(tmp, append(b, '\n'), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, filepath.Join(home, File))
+}
+
+var uuidRE = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+// InstallationID is this thought's ID, created the first time it's asked for
+// and kept in home. Deleting the file makes a new installation on the server.
+func InstallationID(home string) (string, error) {
+	path := filepath.Join(home, InstallationFile)
+	if b, err := os.ReadFile(path); err == nil {
+		if id := strings.TrimSpace(string(b)); uuidRE.MatchString(id) {
+			return id, nil
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return "", err
+	}
+	id, err := newUUID()
+	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(home, 0o700); err != nil {
+		return "", err
+	}
+	// Written whole to a temp file, then linked into place: a reader never
+	// sees a half-written file, and of two hooks creating it at once, one link
+	// wins and both use its ID.
+	tmp, err := os.CreateTemp(home, InstallationFile+".*")
+	if err != nil {
+		return "", err
+	}
+	defer os.Remove(tmp.Name())
+	_, werr := tmp.WriteString(id + "\n")
+	if cerr := tmp.Close(); werr == nil {
+		werr = cerr
+	}
+	if werr != nil {
+		return "", werr
+	}
+	if err := os.Link(tmp.Name(), path); err != nil && !errors.Is(err, fs.ErrExist) {
+		return "", err
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	if got := strings.TrimSpace(string(b)); uuidRE.MatchString(got) {
+		return got, nil
+	}
+	return "", fmt.Errorf("%s doesn't hold an installation ID", path)
+}
+
+func newUUID() (string, error) { // RFC 9562 version 4
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16]), nil
+}

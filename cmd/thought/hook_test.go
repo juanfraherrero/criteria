@@ -10,7 +10,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Joaco-gavernet/thought/internal/config"
 	"github.com/Joaco-gavernet/thought/internal/event"
+	"github.com/Joaco-gavernet/thought/internal/sender"
 	"github.com/Joaco-gavernet/thought/internal/store"
 )
 
@@ -176,5 +178,88 @@ func TestCodexDraftTurn(t *testing.T) {
 	instructions := ctx["recorded_instructions"].([]any)
 	if len(instructions) != 2 || instructions[1].(map[string]any)["text"] != "this turn" {
 		t.Fatalf("instructions: %v", instructions)
+	}
+}
+
+func TestHookStartsSendingOnlyWithAServer(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("THOUGHT_HOME", home)
+	t.Setenv("THOUGHT_SERVER", "")
+	t.Setenv("THOUGHT_TOKEN", "")
+	started := 0
+	orig := spawnFlush
+	spawnFlush = func() error { started++; return nil }
+	t.Cleanup(func() { spawnFlush = orig })
+	fire := func() {
+		if runHook([]string{"claude"}, strings.NewReader(`{"session_id":"s1","hook_event_name":"Stop"}`)) != 0 {
+			t.Fatal("hook failed")
+		}
+	}
+
+	fire()
+	if started != 0 {
+		t.Fatalf("started a sender with no server configured")
+	}
+
+	if err := config.Save(home, config.Config{Server: "http://127.0.0.1:1", Token: strings.Repeat("x", 32)}); err != nil {
+		t.Fatal(err)
+	}
+	fire()
+	if started != 1 {
+		t.Fatalf("started %d senders, want 1", started)
+	}
+
+	// A sender is running: it reads to the end of the spool, so no second one.
+	if err := os.WriteFile(filepath.Join(home, sender.LockName+".lock"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fire()
+	if started != 1 {
+		t.Fatalf("started a second sender while one runs")
+	}
+}
+
+func TestCodexTurnRecordsAreSpooled(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("THOUGHT_HOME", home)
+	t.Setenv("CODEX_HOME", t.TempDir())
+	tr := filepath.Join(t.TempDir(), "rollout.jsonl")
+	if err := os.WriteFile(tr, []byte(`{"type":"event_msg","payload":{"type":"task_started","turn_id":"turn"}}`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	send := func(name string, fields map[string]any) {
+		fields["session_id"], fields["turn_id"], fields["transcript_path"], fields["hook_event_name"] = "session", "turn", tr, name
+		b, _ := json.Marshal(fields)
+		if runHook([]string{"codex"}, strings.NewReader(string(b))) != 0 {
+			t.Fatal("hook failed")
+		}
+	}
+	send("UserPromptSubmit", map[string]any{"prompt": "hello"})
+	send("UserPromptSubmit", map[string]any{"prompt": "hello"}) // a retry: no second record
+	send("Stop", map[string]any{"last_assistant_message": "done"})
+
+	b, err := os.ReadFile(filepath.Join(home, store.SpoolFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var turns []map[string]any
+	for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		var r event.Record
+		if err := json.Unmarshal([]byte(l), &r); err != nil {
+			t.Fatal(err)
+		}
+		if r.Kind == event.KindTurn {
+			var p map[string]any
+			if err := json.Unmarshal(r.Payload, &p); err != nil {
+				t.Fatal(err)
+			}
+			if r.SessionID != "session" || r.Seq == 0 {
+				t.Errorf("turn record %+v", r)
+			}
+			turns = append(turns, p)
+		}
+	}
+	if len(turns) != 2 || turns[0]["submission_id"] != "turn" || turns[1]["parent_id"] != turns[0]["event_id"] {
+		t.Fatalf("spooled turn records %v; want the prompt, then its answer", turns)
 	}
 }
