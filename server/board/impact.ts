@@ -1,5 +1,10 @@
 import { Play } from 'lucide';
-import type { Bucket, Impact } from '../src/viewer/impact.js';
+import {
+  matchedTask,
+  summarizeImpact,
+  type Impact,
+  type SideImpact,
+} from '../src/viewer/impact.js';
 import {
   comparable,
   deltaLabel,
@@ -8,17 +13,74 @@ import {
   usd,
 } from './impact-model.js';
 import { el, icon, metric } from './ui.js';
-import './groups.css';
+import './impact.css';
 
-export interface ImpactRun {
+interface ImpactRun {
   experiment: string;
   task: string;
   side: string;
   session: unknown;
 }
 
-// Headline numbers for the repository, then one row per task with a link to
-// the side-by-side player. Every value goes in as text.
+function summary(data: Impact) {
+  const total = summarizeImpact(data);
+  const stat = (label: string, value: string, note: string) => {
+    const box = metric(label, value);
+    box.append(el('dd', 'caption', note));
+    return box;
+  };
+  const before = total.without.costPerSuccessUsd;
+  const after = total.with.costPerSuccessUsd;
+  const headline = el(
+    'dl',
+    'cost-evidence task-impact',
+    stat('Cost per success', usd(after), usd(before) + ' without Thought'),
+    stat(
+      'Hidden tests passed',
+      percent(data.with.hiddenPassRate),
+      percent(data.without.hiddenPassRate) + ' without Thought',
+    ),
+    stat(
+      'Tests run',
+      percent(data.with.testsRunRate),
+      percent(data.without.testsRunRate) + ' without Thought',
+    ),
+    stat('Judge wins', String(data.with.judge.win), judgeLabel(data.with)),
+  );
+  const change = deltaLabel(before, after);
+  const note = el(
+    'p',
+    'sub task-summary',
+    change !== '–'
+      ? el(
+          'strong',
+          '',
+          change === 'Same cost'
+            ? 'Cost per success stayed the same. '
+            : 'Cost per success was ' + change + ' with Thought. ',
+        )
+      : '',
+    'We compared ' +
+      total.matched +
+      ' of ' +
+      total.tasks +
+      (total.tasks === 1 ? ' task' : ' tasks') +
+      ' with complete costs and equal run counts. ',
+    'Costs include failed runs. Test and judge results include all runs.',
+  );
+  return [headline, note];
+}
+
+function price(side: SideImpact) {
+  return el(
+    'td',
+    '',
+    el('strong', '', usd(side.costPerSuccessUsd)),
+    el('small', '', side.successes + ' of ' + side.runs + ' succeeded'),
+  );
+}
+
+// Show incomplete tasks too, so the user can see why the total excludes them.
 export function impactView<R extends ImpactRun>(
   data: Impact,
   replays: R[],
@@ -29,57 +91,24 @@ export function impactView<R extends ImpactRun>(
       el(
         'p',
         'empty',
-        'No runs yet. Run `thought eval` to compare tasks with and without Thought.',
+        'No runs yet. Use ',
+        el('code', '', 'thought eval'),
+        ' to compare a task with and without Thought.',
       ),
     ];
-  const stat = (label: string, value: string, note: string) => {
-    const box = metric(label, value);
-    box.append(el('small', '', note));
-    return box;
-  };
-  const sides = (pick: (b: Bucket['with']) => string) =>
-    pick(data.without) + ' without · ' + pick(data.with) + ' with';
-  const headline = el(
-    'dl',
-    'impact-stats',
-    stat(
-      'Cost per success',
-      usd(data.with.costPerSuccessUsd),
-      usd(data.without.costPerSuccessUsd) +
-        ' without · ' +
-        deltaLabel(data.without.costPerSuccessUsd, data.with.costPerSuccessUsd),
-    ),
-    stat(
-      'Hidden tests passed',
-      percent(data.with.hiddenPassRate),
-      sides((s) => percent(s.hiddenPassRate)),
-    ),
-    stat(
-      'Tests that run',
-      percent(data.with.testsRunRate),
-      sides((s) => percent(s.testsRunRate)),
-    ),
-    stat('Judge wins', String(data.with.judge.win), judgeLabel(data.with)),
-  );
-  const note = el(
-    'p',
-    'sub',
-    'Cost per success is the total cost of all runs divided by the runs that wrote code and passed the check and the hidden tests. Headline values are with Thought.',
-  );
 
-  const table = el('table', 'impact-table');
-  table.createCaption().textContent = 'Impact per task';
+  const table = el('table', 'task-costs');
+  table.createCaption().textContent =
+    'Cost per successful task and test results with Thought';
   table.caption!.className = 'sr-only';
   const head = table.createTHead().insertRow();
   for (const h of [
     'Task',
-    'Runs',
-    'Cost per success, without',
-    'Cost per success, with',
+    'Without Thought',
+    'With Thought',
     'Change',
-    'Hidden tests, with',
-    'Judge, with',
-    '',
+    'Results with Thought',
+    'Replays',
   ])
     head.append(el('th', '', h));
   const body = table.createTBody();
@@ -89,27 +118,28 @@ export function impactView<R extends ImpactRun>(
         (r) => r.experiment === exp.experiment && r.task === t.task,
       );
       const row = body.insertRow();
-      const name = el('td', 'impact-task', el('strong', '', 'Task ' + t.task));
-      name.append(el('small', '', exp.experiment), el('p', '', t.prompt));
-      row.append(
-        name,
-        el('td', '', t.without.runs + ' / ' + t.with.runs),
-        el('td', '', usd(t.without.costPerSuccessUsd)),
-        el('td', '', usd(t.with.costPerSuccessUsd)),
-        el(
-          'td',
-          '',
-          deltaLabel(t.without.costPerSuccessUsd, t.with.costPerSuccessUsd),
-        ),
-        el(
-          'td',
-          '',
-          t.with.hiddenTotal
-            ? t.with.hiddenPassed + '/' + t.with.hiddenTotal
-            : '–',
-        ),
-        el('td', '', judgeLabel(t.with)),
+      const name = el(
+        'th',
+        '',
+        el('strong', '', 'Task ' + t.task),
+        el('small', '', exp.experiment),
+        el('p', '', t.prompt),
       );
+      name.scope = 'row';
+      const before = t.without.costPerSuccessUsd;
+      const after = t.with.costPerSuccessUsd;
+      const change = matchedTask(t)
+        ? deltaLabel(before, after)
+        : t.without.runs !== t.with.runs
+          ? 'Unequal runs'
+          : 'Missing cost';
+      const results = t.with.hiddenTotal
+        ? t.with.hiddenPassed +
+          '/' +
+          t.with.hiddenTotal +
+          ' hidden tests passed'
+        : 'No hidden tests';
+      const judge = t.with.judge;
       const cell = el('td', '');
       if (comparable(runs)) {
         const play = el(
@@ -118,10 +148,31 @@ export function impactView<R extends ImpactRun>(
           icon(Play),
           'Compare runs',
         );
+        play.setAttribute('aria-label', 'Compare runs for task ' + t.task);
         play.onclick = () => open(runs);
         cell.append(play);
       }
-      row.append(cell);
+      row.append(
+        name,
+        price(t.without),
+        price(t.with),
+        el('td', '', change),
+        el(
+          'td',
+          '',
+          results,
+          el(
+            'small',
+            '',
+            judge.win + judge.loss + judge.tie
+              ? judgeLabel(t.with)
+              : 'No judge verdict',
+          ),
+        ),
+        cell,
+      );
+      for (const item of row.cells)
+        item.dataset.label = head.cells[item.cellIndex].textContent;
     }
-  return [headline, note, el('div', 'impact-scroll', table)];
+  return [...summary(data), el('div', 'task-table', table)];
 }

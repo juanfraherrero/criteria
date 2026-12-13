@@ -9,8 +9,7 @@ import { GroupingService } from './grouping/grouping.service.js';
 
 export type PipelineResult = GroupingResult & { extract: ExtractResult };
 
-// Grouping, then extraction of every node: what `POST /v1/analysis/pipeline`
-// and the workspace's Engine view both run.
+// The analysis and engine APIs both group attempts before extracting insights.
 @Injectable()
 export class PipelineService {
   constructor(

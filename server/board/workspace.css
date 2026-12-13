@@ -1,13 +1,72 @@
-/* One header and navigation system for the three views. */
-#find, #finder button {
+:root {
+  --dock-gap: max(clamp(12px, 2vw, 22px), env(safe-area-inset-bottom));
+  --dock-height: 52px;
+  --dock-space: calc(var(--dock-height) + var(--dock-gap) + 16px);
+  scroll-padding-bottom: var(--dock-space);
+}
+#dock:not([hidden]) ~ #view { padding-bottom: var(--dock-space); }
+#dock:not([hidden]) ~ #view::after {
+  content: "";
+  position: fixed;
+  inset: auto 0 0;
+  height: var(--dock-space);
+  background: linear-gradient(transparent, var(--canvas) 90%);
+  pointer-events: none;
+  z-index: 2;
+}
+#dock {
+  position: fixed;
+  z-index: 5;
+  inset-inline: 0;
+  bottom: var(--dock-gap);
+  margin-inline: auto;
+  width: max-content;
+  height: var(--dock-height);
+  display: flex;
+  padding: 5px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  box-shadow: 0 2px 5px #0000000a, 0 8px 28px #00000018;
+}
+#dock nav { display: flex; align-items: center; }
+#dock nav::after { content: ""; height: 18px; margin-inline: 6px; border-left: 1px solid var(--line); }
+#dock :is(a, button) {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+}
+#dock nav a { padding-inline: 14px; font-weight: 500; }
+#dock button, #dock .brand { aspect-ratio: 1; }
+#dock .ui-icon { color: inherit; width: 18px; height: 18px; }
+#dock .brand { color: var(--text); margin-right: 5px; }
+#dock :is(a, button):hover { color: var(--text); background: var(--subtle); }
+#dock a[aria-current] { background: var(--text); color: var(--surface); }
+@media(max-width: 500px) {
+  #dock { font-size: 13px; }
+  #dock nav a { padding-inline: 8px; }
+  #dock nav::after { margin-inline: 3px; }
+  #dock .brand { margin-right: 0; }
+}
+@media(max-width: 420px) {
+  #dock .brand { display: none; }
+}
+@media(max-width: 370px) {
+  #dock { font-size: 12px; }
+  #dock nav a { padding-inline: 5px; }
+  #dock button { width: 34px; }
+}
+
+#finder button {
   color: var(--muted); background: none; border: 0; display:inline-flex;
   align-items:center; justify-content:center; border-radius:7px; min-height:34px;
 }
-#find { margin-left:auto; background:var(--canvas); border:1px solid var(--line); padding:0 7px 0 10px; gap:8px; font-size:13px; }
-#find kbd::before { content:attr(data-shortcut); }
-#find kbd { margin-left:26px; font:11px/18px var(--sans); border:1px solid var(--line); border-radius:4px; padding:0 5px; background:var(--surface); }
-#logout { margin-left:-10px; }
-#find:hover,#finder button:hover { color:var(--text); background:var(--subtle); }
+#finder button:hover { color:var(--text); background:var(--subtle); }
 #finder { padding:0; border:1px solid var(--line); color:var(--text); background:var(--surface); border-radius:14px; width:min(560px,calc(100% - 24px)); max-width:none; margin: min(15dvh,120px) auto auto; box-shadow:0 15px 70px #0002; }
 #finder::backdrop { background:#0005; }
 .find-bar { display:flex; align-items:center; padding:8px 10px 8px 18px; gap:10px; border-bottom:1px solid var(--line); }
@@ -26,50 +85,34 @@
 .analysis-nav a:hover, .analysis-nav a[aria-current] { color:var(--text); }
 .analysis-nav a[aria-current] { box-shadow:0 2px var(--text); }
 .analysis .empty { line-height:28px; }
-#traces { height:calc(100dvh - 64px); }
+#traces { height:100dvh; }
+#traces aside { padding-bottom:var(--dock-space); }
 #traces .session-info { max-width:100%; }
 #traces .session { color:var(--text); }
 #traces aside h1 { margin-top:22px; }
 #live { font-size:12px; font-weight:400; letter-spacing:0; }
-#detail { overflow:auto; }
+#detail { overflow:auto; max-height:calc(100dvh - var(--dock-space)); padding-bottom:0; }
 #detail > #bar { flex:none; }
-#timeline { min-height:min(220px,50dvh); }
+#timeline { min-height:min(220px,25dvh); }
 #back { flex:none; }
 .trace-context { display:flex; flex-wrap:wrap; margin-top:6px; gap:8px; }
 .trace-context a { display:inline-flex; align-items:center; gap:6px; max-width:100%; font-weight:500; font-size:13px; }
 .trace-context a:hover { text-decoration:underline; }
 .trace-context .ui-icon { width:14px; height:14px; }
 #traces .byline .ui-icon,#traces .badge .ui-icon { color:inherit; }
-@media(max-width:960px) {
-  #find kbd { display:none; }
-  #find { padding:6px 10px; }
+@media(max-height:480px) {
+  #detail { padding-top:8px; }
+  #bar { gap:8px; margin-bottom:12px; }
+  #traces .session-info { flex:1 1 250px; }
+  #traces .segmented { width:auto; }
 }
 @media(max-width:740px) {
-  #find span,#logout span { display:none; }
-  #find { background:none; border:none; width:34px; flex:none; padding:0; }
-  #logout { margin-left:-14px; }
   #finder a { display:grid; grid-template-columns:auto minmax(0,1fr); gap:2px 10px; }
   #finder a .ui-icon { grid-row:1/3; }
   #finder small { margin-left:0; max-width:100%; }
   .analysis-nav { font-size:13px; gap:16px; }
 }
-@media(max-width:640px) {
-  #traces { height:calc(100dvh - 56px); }
-}
-@media(max-width:490px) {
-  .topbar .brand { font-size:0; gap:0; }
-  .topbar { gap:12px; }
-  .topbar nav { gap:12px; }
-}
 @media(max-width:370px) {
-  .topbar { gap:8px; }
-  .topbar nav { gap:7px; }
-  #logout { margin-left:-8px; }
   .analysis-nav { gap:0; justify-content:space-between; font-size:12px; }
   #traces .segmented a { font-size:12px; padding-inline:4px; }
-}
-@media(max-width:350px) {
-  .topbar { padding-inline:10px; gap:5px; }
-  .topbar nav { gap:6px; font-size:12px; }
-  #logout { margin-left:-5px; padding-inline:7px; margin-right:-7px; }
 }

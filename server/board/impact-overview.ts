@@ -1,0 +1,383 @@
+import {
+  ArrowRight,
+  BookMarked,
+  Building2,
+  ChevronDown,
+  ChevronRight,
+  CircleCheck,
+  FlaskConical,
+  Info,
+  Layers,
+  Repeat2,
+  type IconNode,
+} from 'lucide';
+import type { Feature, Workspace } from '../src/criteria/workspace.js';
+import {
+  combine,
+  type ImpactSummary,
+  type RepositoryImpact,
+} from '../src/viewer/impact.js';
+import { coverage } from './attempts.js';
+import { costChart, emptyChart } from './impact-chart.js';
+import {
+  changeValue,
+  costRows,
+  delta,
+  deltaLabel,
+  impactScope,
+  percent,
+  usd,
+} from './impact-model.js';
+import { read } from './live.js';
+import { picker } from './picker.js';
+import { address, impactUrl, insightsUrl } from './routes.js';
+import { amount, el, icon, link } from './ui.js';
+import './impact.css';
+
+function metric(shape: IconNode, name: string, value: string, note: string) {
+  return el(
+    'div',
+    '',
+    el('dt', '', icon(shape), name),
+    el('dd', '', value),
+    el('dd', 'caption', note),
+  );
+}
+
+function evidence(data: ImpactSummary) {
+  const { with: current, without: base, tasks, matched } = data;
+  const rate = (passed: number, total: number) =>
+    percent(total ? passed / total : null);
+  return el(
+    'dl',
+    'cost-evidence',
+    metric(
+      Layers,
+      'Tasks compared',
+      String(matched),
+      'of ' + amount(tasks, 'replayed task'),
+    ),
+    metric(
+      Repeat2,
+      'Replay runs',
+      String(current.runs + base.runs),
+      current.runs + ' per side',
+    ),
+    metric(
+      CircleCheck,
+      'Success rate',
+      rate(current.successes, current.runs),
+      rate(base.successes, base.runs) + ' without Thought',
+    ),
+    metric(
+      FlaskConical,
+      'Hidden tests passed',
+      rate(current.hiddenPassed, current.hiddenTotal),
+      base.hiddenTotal
+        ? rate(base.hiddenPassed, base.hiddenTotal) + ' without Thought'
+        : 'No baseline tests',
+    ),
+  );
+}
+
+function method(data: ImpactSummary) {
+  const math = el(
+    'details',
+    'cost-method',
+    el('summary', '', icon(Info), 'How we measure impact', icon(ChevronDown)),
+    el(
+      'p',
+      '',
+      'We compare the same task in the same experiment, with and without Thought. Both sides need the same number of runs and a recorded cost for every run.',
+    ),
+    el(
+      'p',
+      '',
+      'We divide total replay cost, including failed runs, by the number of successes. A run succeeds if it changes code, passes the check and passes all available hidden tests.',
+    ),
+  );
+  for (const [label, side] of [
+    ['Without Thought', data.without],
+    ['With Thought', data.with],
+  ] as const) {
+    math.append(
+      el(
+        'p',
+        'calculation',
+        el('strong', '', label),
+        !side.successes
+          ? 'No successful runs'
+          : usd(side.totalCostUsd) +
+              ' ÷ ' +
+              side.successes +
+              ' = ' +
+              usd(side.costPerSuccessUsd),
+      ),
+    );
+  }
+  return math;
+}
+
+function comparison(data: ImpactSummary) {
+  const before = data.without.costPerSuccessUsd;
+  const after = data.with.costPerSuccessUsd;
+  const copy = el('div', 'cost-copy', el('h2', '', 'Cost per successful task'));
+  const headline = el('div', 'cost-hero', copy);
+  if (before == null || after == null) {
+    const which =
+      before == null && after == null
+        ? 'on either side'
+        : before == null
+          ? 'without Thought'
+          : 'with Thought';
+    copy.append(
+      el('p', 'cost-message', 'No comparison yet'),
+      el(
+        'p',
+        'cost-explanation',
+        'No run succeeded ' +
+          which +
+          '. Both sides need a successful run to compare costs.',
+      ),
+    );
+    headline.append(emptyChart());
+  } else {
+    const change = delta(before, after)!;
+    const difference = change.change;
+    const lower = difference < 0;
+    const direction = difference === 0 ? 'same' : lower ? 'lower' : 'higher';
+    headline.classList.add(direction);
+    const result = el('p', 'cost-result');
+    const description = el('p', 'cost-explanation');
+    if (difference) {
+      result.append(
+        el('strong', '', changeValue(change)),
+        el('span', '', direction),
+      );
+      description.append(
+        'In these replays, each success cost ',
+        el(
+          'strong',
+          '',
+          usd(Math.abs(difference)) + (lower ? ' less' : ' more'),
+        ),
+        ' with Thought.',
+      );
+    } else {
+      result.append(el('strong', '', 'No change'));
+      description.append(
+        'A successful replay cost ' + usd(before) + ' with or without Thought.',
+      );
+    }
+    copy.append(result, description);
+    headline.append(costChart(before, after));
+  }
+  copy.append(method(data));
+  return el('section', 'cost-panel', headline, evidence(data));
+}
+
+function recordedCost(features: Feature[], repos: string[]) {
+  const attempts = features
+    .filter((f) => repos.includes(f.repo))
+    .flatMap((f) => f.attempts);
+  return coverage(attempts).cost;
+}
+
+function unmeasured(features: Feature[], repos: string[], data: ImpactSummary) {
+  const cost = recordedCost(features, repos);
+  const copy = el('div', 'cost-copy');
+  if (cost.value != null) {
+    copy.append(
+      el('h2', '', 'Recorded agent cost'),
+      el('p', 'cost-result', el('strong', '', usd(cost.value))),
+      el(
+        'p',
+        'cost-explanation',
+        'Across ' +
+          amount(cost.count, 'priced trace') +
+          '. No replay comparison yet.',
+      ),
+    );
+  } else
+    copy.append(el('h2', 'cost-message', 'Measure cost per successful task'));
+  if (data.tasks)
+    copy.append(
+      el(
+        'p',
+        'cost-explanation',
+        'Each task needs equal run counts and complete costs on both sides. Check the task results below.',
+      ),
+    );
+  else
+    copy.append(
+      el(
+        'p',
+        'cost-explanation',
+        'Use ',
+        el('code', '', 'thought eval --session <id>'),
+        ' to compare a task with and without Thought. Replays use model credits.',
+      ),
+      link(address('traces'), 'button', 'Find a trace', icon(ArrowRight)),
+    );
+  return el(
+    'section',
+    'cost-panel',
+    el('div', 'cost-hero', copy, emptyChart()),
+  );
+}
+
+function breakdown(
+  { byOrg, groups }: ReturnType<typeof impactScope>,
+  results: RepositoryImpact[],
+  features: Feature[],
+) {
+  const list = el('div', 'repo-costs');
+  const labels = [
+    byOrg ? 'Organization' : 'Repository',
+    'Tasks compared',
+    'Without Thought',
+    'With Thought',
+    'Change',
+  ];
+  if (results.length) {
+    const head = el(
+      'div',
+      'cost-row cost-head',
+      ...labels.map((label) => el('span', '', label)),
+    );
+    head.setAttribute('aria-hidden', 'true');
+    list.append(head);
+  }
+  function cell(label: string, value: string, cls = '') {
+    return el('span', cls, el('span', 'cell-label', label + ' '), value);
+  }
+
+  for (const result of costRows(groups, results)) {
+    const { name, repos, tasks } = result;
+    const [owner, repo] = name.split('/');
+    const count =
+      repos.length === 1 ? '1 repository' : repos.length + ' repositories';
+    const row = link(
+      byOrg
+        ? impactUrl(name)
+        : insightsUrl(tasks ? 'impact' : 'attempts', name),
+      'cost-row',
+      el(
+        'span',
+        'cost-repo',
+        icon(byOrg ? Building2 : BookMarked),
+        byOrg
+          ? el('span', '', el('strong', '', name), ' · ' + count)
+          : el('span', '', owner + ' / ', el('strong', '', repo)),
+      ),
+    );
+    if (tasks) {
+      const before = result.without.costPerSuccessUsd;
+      const after = result.with.costPerSuccessUsd;
+      const change = delta(before, after);
+      row.append(
+        cell(labels[1], result.matched + ' of ' + result.tasks, 'task-count'),
+        cell(labels[2], usd(before)),
+        cell(labels[3], usd(after), 'with-price'),
+        cell(
+          labels[4],
+          deltaLabel(before, after),
+          'row-change ' +
+            (!change?.change ? '' : change.change < 0 ? 'lower' : 'higher'),
+        ),
+      );
+    } else {
+      const cost = recordedCost(features, repos).value;
+      row.append(
+        el(
+          'span',
+          'no-runs',
+          cost == null ? 'No replays' : usd(cost) + ' recorded',
+          byOrg ? ' · View repositories' : ' · View attempts',
+        ),
+      );
+    }
+    row.append(icon(ChevronRight));
+    list.append(row);
+  }
+  return el(
+    'section',
+    'cost-breakdown',
+    el(
+      'h2',
+      '',
+      results.length
+        ? byOrg
+          ? 'Impact by organization'
+          : 'Impact by repository'
+        : byOrg
+          ? 'Organizations'
+          : 'Repositories',
+    ),
+    list,
+  );
+}
+
+export function impactOverview(
+  repositories: string[],
+  params: URLSearchParams,
+  signal: AbortSignal,
+  loadWorkspace: () => Promise<Workspace>,
+) {
+  const org = params.get('org') ?? '';
+  const scope = impactScope(repositories, org);
+  const { repos, owners } = scope;
+  const top = el('div', 'page-bar', el('h1', '', 'Impact'));
+  if (org && !repos.length)
+    return el(
+      'article',
+      'workspace-page view-stack cost-page',
+      top,
+      el(
+        'p',
+        'empty',
+        'No repositories found for ' + org + '. ',
+        link(impactUrl(), 'text-link', 'View all organizations'),
+      ),
+    );
+  if (owners.length > 1) {
+    const options = ['', ...owners].map((value) => ({
+      label: value || 'All organizations',
+      value,
+      href: impactUrl(value),
+    }));
+    top.append(
+      picker('Organization', options, org, undefined, (label) =>
+        el('span', 'picker-label', icon(Building2), label),
+      ),
+    );
+  } else if (owners.length)
+    top.append(el('span', 'picker-label', icon(Building2), owners[0]));
+  const content = el('div', 'cost-content');
+  content.setAttribute('aria-live', 'polite');
+  async function load() {
+    content.replaceChildren(el('p', 'empty', 'Loading cost comparisons…'));
+    try {
+      const data = await read<RepositoryImpact[]>('impact/summary', signal);
+      if (signal.aborted) return;
+      const results = data.filter((r) => repos.includes(r.repo));
+      const total = combine(results);
+      const features =
+        !total.matched && repos.length ? (await loadWorkspace()).features : [];
+      if (signal.aborted) return;
+      content.replaceChildren(
+        total.matched ? comparison(total) : unmeasured(features, repos, total),
+      );
+      if (repos.length) content.append(breakdown(scope, results, features));
+    } catch {
+      if (signal.aborted) return;
+      const retry = el('button', 'btn', 'Try again');
+      retry.onclick = () => void load();
+      content.replaceChildren(
+        el('p', 'empty', 'Could not load cost comparisons. ', retry),
+      );
+    }
+  }
+  void load();
+  return el('article', 'workspace-page view-stack cost-page', top, content);
+}

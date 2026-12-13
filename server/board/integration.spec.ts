@@ -1,4 +1,11 @@
-import { address, featureUrl, insightsUrl, route, runUrl } from './routes.js';
+import {
+  address,
+  featureUrl,
+  impactUrl,
+  insightsUrl,
+  route,
+  runUrl,
+} from './routes.js';
 import { positions } from './feature-map.js';
 import { fromViewer } from './live.js';
 import { traceTurns } from '../src/viewer/graph.js';
@@ -58,6 +65,15 @@ describe('Thought workspace', () => {
   afterEach(() => vi.unstubAllGlobals());
   it('keeps deep links and data requests under the active mount', () => {
     for (const mount of ['/ui', '/criteria']) {
+      vi.stubGlobal('location', { pathname: mount });
+      expect(route()).toBe('impact');
+      expect(impactUrl()).toBe(mount + '/impact');
+      expect(impactUrl('org')).toBe(mount + '/impact?org=org');
+      expect(insightsUrl('impact', 'org/one')).toBe(
+        mount + '/insights/impact?repo=org%2Fone',
+      );
+      vi.stubGlobal('location', { pathname: mount + '/' });
+      expect(route()).toBe('impact');
       vi.stubGlobal('location', {
         pathname: mount + '/features/org~one~pr-7/replays',
       });

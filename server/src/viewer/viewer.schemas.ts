@@ -27,8 +27,7 @@ export const ownerParam = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}$/);
 export const uuidParam = z.uuid();
 export const seqParam = z.coerce.number().int().min(1);
 
-// The Engine view's actions. The pipeline's thresholds are optional: the view
-// lowers them for small repos.
+// The engine API accepts optional pipeline thresholds.
 export const engineRunSchema = z.strictObject({
   repo: repoQuerySchema.shape.repo,
 });

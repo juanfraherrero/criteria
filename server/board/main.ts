@@ -17,12 +17,12 @@ import { searchSessions } from '../src/viewer/search.js';
 import { createTraces } from '../src/viewer/client/traces.js';
 import { createAnalysis } from '../src/viewer/client/features.js';
 import { createPlayer } from '../src/viewer/client/player.js';
-import { read, viewerWorkspace, signIn } from './live.js';
+import { read, workspaceLoader, signIn } from './live.js';
 import { boardView } from './board.js';
 import { compareView } from './compare.js';
 import { contributorView } from './contributors.js';
 import { traceView } from './trace.js';
-import { engineView } from './engine.js';
+import { impactOverview } from './impact-overview.js';
 import { homeView } from './home.js';
 import { analysisView } from './analysis.js';
 import { categoryLabel, relatedFeatures } from './model.js';
@@ -82,7 +82,9 @@ const usd = (v: number | null) =>
   v == null ? '–' : '$' + Number(v).toFixed(3);
 const player = createPlayer(ui, usd);
 
-function workspace(ws: Workspace) {
+function workspace(repos: string[]) {
+  const load = workspaceLoader(repos);
+  let ws: Workspace;
   let boardOffset = 0;
   let motion: GraphMotion;
   let request: AbortController;
@@ -118,7 +120,7 @@ function workspace(ws: Workspace) {
   );
   $('back').prepend(icon(ArrowLeft));
   document.querySelector('.trace-search')!.prepend(icon(Search));
-  installSearch(ws);
+  installSearch(load);
   function stop() {
     motion?.dispose();
     request?.abort();
@@ -144,8 +146,8 @@ function workspace(ws: Workspace) {
     const parts = route().split('/');
     const [page, id, child, mode] = parts;
     const params = new URLSearchParams(location.search);
-    const isHome = page === 'features' && (!id || id === 'launched') && !child;
-    const f = ws.features.find((item) => item.code === id);
+    const featureList =
+      page === 'features' && (!id || id === 'launched') && !child;
     const root = link(
       address('features'),
       'crumb',
@@ -153,18 +155,31 @@ function workspace(ws: Workspace) {
       'Features',
     );
     const trail: HTMLElement[] =
-      !isHome && ['features', 'board', 'compare'].includes(page) ? [root] : [];
+      !featureList && ['features', 'board', 'compare'].includes(page)
+        ? [root]
+        : [];
     const section =
       page === 'traces'
         ? 'tab-traces'
-        : page === 'insights'
-          ? 'insights'
-          : page === 'engine'
-            ? 'engine'
-            : 'features';
-    for (const tab of document.querySelectorAll('.topbar nav a')) {
+        : page === 'insights' || page === 'impact'
+          ? page
+          : 'features';
+    for (const tab of document.querySelectorAll('#dock nav a')) {
       if (tab.id === section) tab.setAttribute('aria-current', 'page');
       else tab.removeAttribute('aria-current');
+    }
+    if (page !== 'impact' && !ws) {
+      view.replaceChildren(el('p', 'caption', 'Loading workspace…'));
+      void load().then(
+        (data) => {
+          ws = data;
+          if (!signal.aborted) render();
+        },
+        () => {
+          if (!signal.aborted) unavailable(render);
+        },
+      );
+      return;
     }
     function showTrace(session?: SessionView) {
       view.replaceChildren();
@@ -219,8 +234,13 @@ function workspace(ws: Workspace) {
           );
         });
     }
-    if (isHome) content = homeView(ws, id === 'launched', motion, view, signal);
-    if (page === 'features' && f) {
+    if (page === 'impact' && parts.length === 1)
+      content = impactOverview(repos, params, signal, load);
+    if (featureList)
+      content = homeView(ws, id === 'launched', motion, view, signal);
+    const f =
+      page === 'features' && ws.features.find((item) => item.code === id);
+    if (f) {
       if (
         parts.length === 2 ||
         (parts.length === 3 &&
@@ -251,8 +271,7 @@ function workspace(ws: Workspace) {
     if (
       page === 'insights' &&
       (parts.length === 1 ||
-        (parts.length === 2 &&
-          ['attempts', 'replays', 'groups', 'impact'].includes(id)))
+        (parts.length === 2 && ['attempts', 'replays', 'impact'].includes(id)))
     )
       content = analysisView(
         ws,
@@ -263,8 +282,6 @@ function workspace(ws: Workspace) {
         signal,
         player.open,
       );
-    if (page === 'engine' && parts.length === 1)
-      content = engineView(ws, params, motion, signal);
     if (page === 'board' && parts.length === 1) content = boardView(ws, motion);
     if (page === 'compare' && (parts.length === 1 || parts.length === 3)) {
       const ordered = ws.features
@@ -284,7 +301,7 @@ function workspace(ws: Workspace) {
         'section',
         'detail-page',
         el('h1', '', 'Page not found'),
-        link(address('features'), 'text-link', 'Return to features'),
+        link(address('impact'), 'text-link', 'Return to impact'),
       );
     const previousPicker = view.querySelector<HTMLElement>(
       '.picker:focus-within',
@@ -334,10 +351,11 @@ function workspace(ws: Workspace) {
     if (view.querySelector('.viewer-login')) return;
     const href = location.href;
     const path = route();
-    const home = (p: string) => p === 'features' || p === 'features/launched';
+    const featureList = (p: string) =>
+      p === 'features' || p === 'features/launched';
     const sameView =
       displayedPath === path ||
-      (home(displayedPath) && home(path)) ||
+      (featureList(displayedPath) && featureList(path)) ||
       displayedPath.startsWith('traces') ||
       path.startsWith('traces') ||
       (displayedPath.startsWith('compare') && path.startsWith('compare'));
@@ -364,9 +382,22 @@ function workspace(ws: Workspace) {
   });
 }
 
+function unavailable(retry: () => void) {
+  const button = el('button', 'button', 'Try again');
+  button.onclick = retry;
+  view.replaceChildren(
+    el(
+      'section',
+      'detail-page',
+      el('h1', '', 'Could not load the workspace'),
+      button,
+    ),
+  );
+}
+
 async function start() {
   try {
-    const ws = await viewerWorkspace();
+    const repos = await read<string[]>('repos');
     const logout = $('logout');
     logout.append(icon(LogOut));
     logout.onclick = async () => {
@@ -375,27 +406,20 @@ async function start() {
         if (!result.ok) throw new Error();
         location.reload();
       } catch {
-        logout.firstElementChild!.textContent = 'Retry sign out';
-        logout.setAttribute('aria-label', 'Retry sign out');
+        logout.replaceChildren(icon(RotateCcw));
+        logout.title = 'Retry sign out';
+        logout.setAttribute('aria-label', logout.title);
       }
     };
-    document.querySelector<HTMLElement>('.topbar')!.hidden = false;
-    workspace(ws);
+    $('dock').hidden = false;
+    workspace(repos);
   } catch (error) {
     if (signIn(error, view)) return;
-    const retry = el('button', 'button', 'Try again');
-    retry.onclick = () => void start();
-    view.replaceChildren(
-      el(
-        'section',
-        'detail-page',
-        el('h1', '', 'Could not load the workspace'),
-        retry,
-      ),
-    );
+    unavailable(() => void start());
   }
 }
-if (!route()) history.replaceState(null, '', address('features'));
+if (route() === 'impact' && location.pathname !== address('impact'))
+  history.replaceState(null, '', address('impact') + location.search);
 for (const a of document.querySelectorAll<HTMLAnchorElement>('a[data-page]'))
   a.href = address(a.dataset.page!);
 void start();

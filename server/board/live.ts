@@ -152,53 +152,8 @@ export async function read<T>(path: string, signal?: AbortSignal): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-// An error response, with its status and parsed body (the Engine's 409 carries
-// the running state).
-export class ApiError extends Error {
-  constructor(
-    readonly status: number,
-    readonly body: unknown,
-  ) {
-    super('The server answered ' + status);
-  }
-}
-
-// A POST to the viewer's API (the Engine's actions).
-export async function send<T>(
-  path: string,
-  body: unknown,
-  signal?: AbortSignal,
-): Promise<T> {
-  const response = await fetch(address('api/' + path), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    cache: 'no-store',
-    signal,
-  });
-  if (response.status === 401) {
-    const error = new SignInRequired();
-    window.dispatchEvent(new CustomEvent('session-expired', { detail: error }));
-    throw error;
-  }
-  if (!response.ok) {
-    let data: unknown;
-    try {
-      data = await response.json();
-    } catch {
-      data = undefined;
-    }
-    throw new ApiError(response.status, data);
-  }
-  return response.json() as Promise<T>;
-}
-
-export async function viewerWorkspace() {
-  const [repos, sessions] = await Promise.all([
-    read<string[]>('repos'),
-    read<SessionView[]>('sessions?limit=200'),
-  ]);
-  const sources = await Promise.all(
+async function viewerWorkspace(repos: string[]) {
+  const attempts = Promise.all(
     repos.map(async (repo) => ({
       repo,
       attempts: await read<Attempt[]>(
@@ -206,13 +161,30 @@ export async function viewerWorkspace() {
       ),
     })),
   );
+  const [sources, sessions] = await Promise.all([
+    attempts,
+    read<SessionView[]>('sessions?limit=200'),
+  ]);
   return fromViewer(sources, sessions);
+}
+
+// Impact needs only repository names and replay totals. Search and the
+// detailed views share one load of the feature and trace index when needed.
+export function workspaceLoader(repos: string[]) {
+  let request: Promise<Workspace> | undefined;
+  return () => {
+    request ??= viewerWorkspace(repos).catch((error: unknown) => {
+      request = undefined;
+      throw error;
+    });
+    return request;
+  };
 }
 
 export function signIn(error: unknown, target: HTMLElement) {
   if (!(error instanceof SignInRequired)) return false;
-  const header = document.querySelector<HTMLElement>('.topbar')!;
-  header.hidden = true;
+  const dock = document.getElementById('dock')!;
+  dock.hidden = true;
   target.hidden = false;
   document.querySelector<HTMLElement>('#traces')!.hidden = true;
   for (const dialog of document.querySelectorAll('dialog[open]'))
@@ -250,7 +222,7 @@ export function signIn(error: unknown, target: HTMLElement) {
   const form = el(
     'form',
     'viewer-login',
-    header.querySelector('.brand-mark')!.cloneNode(true),
+    dock.querySelector('.brand-mark')!.cloneNode(true),
     el('h1', '', 'Sign in to Thought'),
     label,
     el('div', 'password-field', password, reveal),

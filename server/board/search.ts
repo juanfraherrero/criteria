@@ -28,15 +28,14 @@ export function workspaceSearch(ws: Workspace, input: string) {
   };
 }
 
-export function installSearch(ws: Workspace) {
+export function installSearch(load: () => Promise<Workspace>) {
   const dialog = document.querySelector<HTMLDialogElement>('#finder')!;
   const trigger = document.querySelector<HTMLButtonElement>('#find')!;
   trigger.prepend(icon(Search));
-  trigger.querySelector('kbd')!.dataset.shortcut = /Mac|iPhone|iPad/.test(
-    navigator.platform,
-  )
+  const shortcut = /Mac|iPhone|iPad/.test(navigator.platform)
     ? '⌘ K'
     : 'Ctrl K';
+  trigger.title = 'Search workspace (' + shortcut + ')';
   const input = el('input', '');
   input.type = 'search';
   input.placeholder = 'Search features and traces…';
@@ -52,7 +51,9 @@ export function installSearch(ws: Workspace) {
     status,
     results,
   );
+  let ws: Workspace | undefined;
   function draw() {
+    if (!ws) return;
     const { features, sessions } = workspaceSearch(ws, input.value);
     const output = [];
     if (features.length)
@@ -90,13 +91,26 @@ export function installSearch(ws: Workspace) {
     );
     results.scrollTop = 0;
   }
-  function open() {
+  async function open() {
     if (trigger.closest('[hidden]') || document.querySelector('dialog[open]'))
       return;
     input.value = '';
-    draw();
     dialog.showModal();
     input.focus();
+    if (!ws)
+      results.replaceChildren(el('p', 'empty', 'Loading features and traces…'));
+    try {
+      ws = await load();
+      if (dialog.open) draw();
+    } catch {
+      results.replaceChildren(
+        el(
+          'p',
+          'empty',
+          'Could not load search results. Close search and try again.',
+        ),
+      );
+    }
   }
   trigger.onclick = open;
   document.addEventListener('keydown', (event) => {
@@ -106,7 +120,7 @@ export function installSearch(ws: Workspace) {
       !trigger.closest('[hidden]')
     ) {
       event.preventDefault();
-      open();
+      void open();
     }
   });
   dialog.onkeydown = (event) => {

@@ -238,6 +238,9 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `Impact > divides all the cost by the runs that passed the check and the hidden tests` | Cost per success is total cost over runs that wrote code, passed the check and passed every hidden test; the median cost counts only runs that wrote code; no success gives no value. |
 | `Impact > measures the share of runs whose own tests run and counts judge verdicts` | Tests-run rate ignores runs that did not report it; judge wins, losses and ties are counted; malformed evaluations are ignored. |
 | `Impact > groups per experiment and task, and overall` | Runs split by experiment and task, both sides present, and an overall bucket; no runs give an empty result. |
+| `Impact > keeps missing prices unknown and includes real zero costs` | An unpriced run makes the cost unknown. A recorded zero remains zero. |
+| `Impact > compares only fully priced task pairs in the same repository and experiment` | The summary drops prompts and excludes tasks with missing prices or different run counts, even if task names repeat. |
+| `Impact > pools costs including failures and divides by successful runs across repositories` | Costs and success counts add across repositories before division. A failure still costs money. |
 
 ### Server unit: `server/src/viewer/summarize.spec.ts` (one line per event)
 
@@ -709,11 +712,10 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `Codex attempts in the insight pipeline (e2e) > uses reported thread USD in the digest and viewer instead of the token estimate` | After HTTP ingestion the digest, attempt and trace use the cumulative reported cost. The viewer excludes token estimates. |
 | `Codex attempts in the insight pipeline (e2e) > extracts a playbook from Codex steps` | With no stored cost, the pipeline rates Codex attempts by their estimated cost and writes a playbook and a done list from their steps. |
 
-### Server e2e: `server/test/engine.e2e-spec.ts` (the Engine view over real Postgres, fake LLM, embedder and GitHub)
+### Server e2e: `server/test/engine.e2e-spec.ts` (the Engine API over real Postgres, fake LLM, embedder and GitHub)
 
 | Test | Guarantees |
 |---|---|
-| `Engine (e2e) > serves the page at /ui/engine with the nonce CSP` | The engine path serves the page with the nonce CSP and the Engine navigation entry. |
 | `Engine (e2e) > keeps the API and the actions closed without a session, and validates the repo` | The data and the three actions are 401 without a session; a bad repo, a missing repo or an unknown field is 400. |
 | `Engine (e2e) > answers an empty list for a repo with no groups` | A repo without groups gets an empty list. |
 | `Engine (e2e) > runs sync in process and returns the service result` | The sync action returns the analysis sync's own JSON. |
@@ -751,7 +753,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | Test | Guarantees |
 |---|---|
 | `Viewer (e2e) > shows the demo view: repos, replays with their sessions and evaluation, the player, features and insights` | `POST /v1/analysis/replays` needs the ingest token and replaces on re-upload; behind the UI session, the repo is listed and its replays come with their session and evaluation (hidden tests, tests run, judge); a run's session plays back as a timeline (401 without a session, 404 for an unknown one); features and insights answer; a bad repo is a 400. Owner photos require a known repository owner and an image response. |
-| `Viewer (e2e) > serves the page with a strict, nonce-based CSP` | `/ui` is HTML with `default-src 'none'` and a per-request script nonce that matches the page. Section paths load the workspace with the layers icon and indexing disabled. Unknown API paths return 404. |
+| `Viewer (e2e) > serves the page with a strict, nonce-based CSP` | `/ui` is HTML with `default-src 'none'` and a per-request script nonce that matches the page. Section paths load the workspace with the layers icon and indexing disabled. The bottom bar starts hidden, lists Impact first and labels search and sign-out for screen readers. The Engine and Groups pages and unknown API paths return 404. |
 | `Viewer (e2e) > keeps the API closed without a session, and refuses a wrong password` | Sessions and owner photos require a cookie. A wrong password returns 401. A missing password returns 400. |
 | `Viewer (e2e) > signs in with the master password: an HttpOnly, SameSite=Strict cookie` | The right password sets a 12-hour session cookie with `HttpOnly` and `SameSite=Strict`. |
 | `Viewer (e2e) > remembers the viewer for 30 days when requested` | With `rememberMe: true`, the same cookie protections apply for 30 days and the API accepts the session. |
@@ -759,7 +761,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `Viewer (e2e) > returns a session’s events after a seq, summarized, so the page polls only what is new` | Events come summarized and in order; `after=<last seq>` returns only new ones; a bad session ID is 400. |
 | `Viewer (e2e) > returns one event’s raw payload, and 404 for one that does not exist` | Clicking an event loads its raw JSON; a missing one is 404. |
 | `Viewer (e2e) > signs out` | Sign-out clears the cookie. |
-| `Viewer (e2e) > serves the repo’s groups tree with its insights, and the impact of its replays` | `/ui/api/groups` and `/ui/api/impact` need the UI session (401) and a valid `owner/name` repo (400). Groups return one tree per category with the new-category alarm from `category_models.unsure_rate`, nodes nested by parent, no-fit attempts, and each node's active insights (kind, source, steps, evidence count, saving); insights without a node or inactive stay out; an unknown repo returns `[]`. Impact aggregates the uploaded replay runs per side, task and experiment: cost per success, median cost, hidden-test rate, tests-run rate, judge verdicts. |
+| `Viewer (e2e) > serves the repo’s groups tree with its insights, and the impact of its replays` | `/ui/api/groups` and `/ui/api/impact` need the UI session (401) and a valid `owner/name` repo (400). Groups return one tree per category with the new-category alarm from `category_models.unsure_rate`, nodes nested by parent, no-fit attempts, and each node's active insights (kind, source, steps, evidence count, saving); insights without a node or inactive stay out; an unknown repo returns `[]`. Impact aggregates the uploaded replay runs per side, task and experiment: cost per success, median cost, hidden-test rate, tests-run rate, judge verdicts. The protected `/ui/api/impact/summary` reports each repository’s totals without prompts. |
 
 ### Thought workspace
 
@@ -767,6 +769,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 |---|---|
 | `traceTurns > pairs repeated prompts by turn and keeps activity out of the response` | Interim replies, child replies, and tool calls stay in the turn's steps. |
 | `live workspace > finds a board card by its visible PR number, title or feature code` | Search includes the PR number shown on the card and ignores case and outer whitespace. |
+| `live workspace > loads features and sessions on demand, shares the request and retries errors` | The cost overview can load before the trace index. Search and the other pages share the same data request and can retry it after a failure. |
 | `live workspace > groups PR attempts, keeps unlinked sessions separate and uses recorded ownership` | Live data uses the viewer’s session links and account names. Missing usage stays unknown. |
 | `graph motion > draws intermediate frames and stops at the target` | A transition reaches the end value and stops requesting frames. |
 | `graph motion > stops replaced gestures and pending frames from a closed view` | A new gesture replaces the previous one. Navigation cancels pending draws. |
@@ -795,48 +798,15 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `pricing > matches GPT-6 ids by exact id, dated suffix or provider prefix` | Dated and `openai/` ids work; unlisted versions, a bare `gpt-6.2` or a combined session string never borrow a neighbour's price. |
 | `Attempt data > attributes categories to their evidence` | Stored analysis takes precedence. Ambiguous evidence does not produce a category. |
 | `Attempt data > measures shared traces once and omits synthetic costs` | Branch rows share the same trace readings. Repository totals count each trace once. |
-| `Thought workspace > keeps deep links and data requests under the active mount` | Both mounts give sections their own paths and send API requests to their own root. |
+| `Thought workspace > keeps deep links and data requests under the active mount` | Both mounts open Impact, keep the selected organization or repository in links, and send API requests to their own root. |
 | `Thought workspace > fits the feature circles without overlap in wide and narrow maps` | Circle edges stay inside the map and clear of other circles at desktop and phone sizes. |
 | `Thought workspace > keeps earlier exchanges stable when a reply or a later turn arrives` | Turns stay in order. A live update changes only the exchanges with new content or activity. |
-| `Groups view > lists the nodes depth first and hides what a collapsed node holds` | The tree shows nodes in depth-first order; collapsing a node hides its descendants and flags it as collapsed. |
-| `Groups view > selects the node in the URL, else the first category’s root` | A `node` query selects that node in any category; an unknown or missing one falls back to the first root; no trees select nothing. |
-| `Groups view > groups a node’s insights by kind in reading order and keeps unknown kinds` | Facts, playbook, before finishing, asks, in that order; empty kinds are skipped. |
-| `Groups view > gives Groups and Impact their own direct links under the mount` | `/insights/groups` and `/insights/impact` keep the active mount and the repository. |
-| `Impact view > shows the cost change with Thought, lower or higher, and a dash without a baseline` | The change is relative to the run without Thought, with no value when there is no baseline. |
+| `Impact view > shows the cost change with Thought, lower or higher, and a dash without a baseline` | The change is relative to the cost without Thought. A zero baseline shows a dollar difference. Missing prices show a dash. |
+| `Impact view > filters by the full organization name without mixing owners` | Only repositories with the selected owner appear. Similar names remain separate. |
+| `Impact view > ranks organizations by savings per success and opens their repository totals` | Each organization pools charges and successes across its repositories. Owners without replays remain visible. |
 | `Impact view > formats money, rates and judge counts` | Money, percentages and judge counts read as the view shows them. |
 | `Impact view > offers the side-by-side player only when both sides have a session` | A task row links to the player only when both sides recorded a session. |
-| `Engine expand and collapse > shows the children of an expanded group only, one level at a time` | Expanding a group shows its children; the deepest level on screen follows the expanded ones. |
-| `Engine expand and collapse > collapsing folds everything below, so opening again shows one level` | Collapsing removes the group and its descendants from the open set, without changing the old set. |
-| `Engine expand and collapse > counts the levels below a group` | A leaf has no levels below it. |
-| `Engine explorer > counts attempts once and separates group insights from older category insights` | Totals count members at the roots and insights at every group, excluding category history. |
-| `Engine explorer > finds nested groups by name or category without opening their parents` | Search covers collapsed groups, ignores case and matches category display names. |
-| `Engine explorer > collects the attempts of the selected branch in tree order` | Each group shows attempts from its own leaves, including leaves with no sessions. |
-| `Engine expand and collapse > finds a node in any tree, else falls back to the first root` | The selected node comes from the URL, else the first category's root. |
-| `Engine level breadcrumb > goes category → level 1 → level 2 down to the selected node` | The breadcrumb names each step from the category to the selected node as Category, Level 1, Level 2. |
-| `Engine level breadcrumb > falls back to the category for an unknown node` | An unknown node id shows the category alone. |
-| `Engine changes after a run > marks new nodes and nodes whose members, no-fit or insights changed` | The refresh diff finds new groups and groups whose member count, no-fit bucket or insights moved. |
-| `Engine changes after a run > marks nothing on the first load or when nothing moved` | No earlier tree, or an equal one, highlights nothing. |
-| `Engine changes after a run > shows a change under a collapsed group on the group that is on screen` | A change inside a collapsed group is highlighted on the nearest group that is visible. |
-| `Engine actions > lowers the pipeline thresholds under 50 attempts and keeps the defaults above` | Under 50 attempts the view sends minSplit 3, minLeaf 2 and minCount 3; otherwise it sends none. |
-| `Engine actions > summarises each action with counts and merges the LLM usage per model` | Sync, Insights and Pipeline results become labelled counts, and usage is summed per model across grouping and extraction. |
-| `Engine actions > reads durations and error responses as one line` | Durations read in s and min; a 409 names the running action and start time; validation messages join into one line. |
-| `Engine drag maths > follows the pointer from where the group already was` | The drag offset is the previous offset plus the pointer's movement, after a 5 px threshold. |
-| `Engine drag maths > keeps a group inside the canvas` | A dragged group is clamped to the canvas, and a group wider than the canvas stays in place. |
-| `Engine drag maths > makes neighbours give way, more the closer they are, and not at all when far` | Neighbours move away from the dragged group in proportion to how close it is, up to a cap, and not beyond the reach. |
-| `Engine drag maths > measures the release velocity over the last moments only` | Release velocity uses the last 80 ms of pointer samples. |
-| `Engine drag maths > settles a spring to zero with a small overshoot` | The settle spring ends within about a second and overshoots only a few pixels. |
-| `Engine reduced motion > jumps to the end without a single frame when motion is reduced` | With reduced motion the settle applies its end value at once and requests no frame. |
-| `Engine reduced motion > runs frames only until settled, then stops by itself` | The spring schedules frames only while moving; nothing runs when idle. |
-| `Engine reduced motion > does nothing when there is nothing to settle` | A zero displacement with no velocity requests no frame. |
-| `Engine reduced motion > staggers children one after another and finishes them all together` | Children come out in order, and a finished (reduced) animation shows them all. |
 <!-- catalog:end -->
-| `Groups view > lists the nodes depth first and hides what a collapsed node holds` | The tree shows nodes in depth-first order; collapsing a node hides its descendants and flags it as collapsed. |
-| `Groups view > selects the node in the URL, else the first category’s root` | A `node` query selects that node in any category; an unknown or missing one falls back to the first root; no trees select nothing. |
-| `Groups view > groups a node’s insights by kind in reading order and keeps unknown kinds` | Facts, playbook, before finishing, asks, in that order; empty kinds are skipped. |
-| `Groups view > gives Groups and Impact their own direct links under the mount` | `/insights/groups` and `/insights/impact` keep the active mount and the repository. |
-| `Impact view > shows the cost change with Thought, lower or higher, and a dash without a baseline` | The change is relative to the run without Thought, with no value when there is no baseline. |
-| `Impact view > formats money, rates and judge counts` | Money, percentages and judge counts read as the view shows them. |
-| `Impact view > offers the side-by-side player only when both sides have a session` | A task row links to the player only when both sides recorded a session. |
 
 ### Checks in CI that aren't test functions
 
@@ -856,6 +826,8 @@ and add it to the PR's test plan.
 
 | Date | What | How | Versions | Result |
 |---|---|---|---|---|
+| 2026-12-13 | Floating navigation | Checked both workspace paths at 58 widths from 320 to 1920 px. Checked scrolling, feature and trace controls, active links, keyboard search, sign-out retry and the sign-in screen with local sample data. | Playwright 1.60, axe-core 4.14, Node 26 | All 348 layout checks and 48 additional page and screen size combinations passed, including landscape layouts. Five accessibility scans found no violations. |
+| 2026-12-13 | Organization impact and task costs | Used local sample data at both workspace paths. Checked organization selection, repository links, playback, keyboard navigation, both themes, missing and zero costs, errors and sign-in. Tested 52 widths from 320 to 1920 px. | Playwright 1.60, axe-core 4.14, Node 26 | All 312 layout checks passed. The five accessibility scans found no violations. No live jobs ran. |
 | 2026-12-13 | Codex thread cost | Checked the installed app server schemas. Ran the built hook and detached sender against a simulated Unix socket, the local ingest API and a temporary database. | Codex 0.177.1 and 0.177.4 schemas, Go 1.27.5, Node 26, PostgreSQL 16 with default compression | Stop returned in 19 ms with a 900 ms simulated delay. The database held one usage event with the thread ID and 123456 millionths of a dollar. The test used no live billing data. |
 | 2026-12-13 | Engine groups and attempts | Used sample data on the UI and Criteria routes. Checked both themes, keyboard navigation, group search, drag and reset, trace links, and simulated runs and errors. Checked layout at 33 widths from 320 to 1440 px. | Playwright 1.60, axe-core 4.14, Node 26 | No page overflow or accessibility violations in the tested views. No live analysis jobs ran. |
 | 2026-12-13 | Automatic deployment | Ran the release twice on the VPS with separate Compose projects, ports, test credentials and a new database. Changed a response header on the second run. Tried an unrelated command with the restricted Actions SSH key. | Rocky Linux 9.9, Docker 29.10, Compose 5.8, PostgreSQL 18 | All 14 migrations applied. The API and proxy were healthy. Nginx returned the new header. Session requests without a cookie returned 401. Both environment files stayed identical. SSH refused the unrelated command. |

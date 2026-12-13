@@ -141,15 +141,21 @@ use the browser's Back and Forward controls. A refresh keeps the current page.
 
 | Section | Path after the workspace prefix |
 |---|---|
+| Impact (home) | `/impact` compares cost per successful task by organization. Select an organization to see its repositories at `/impact?org=owner`. |
 | Features | `/features`, `/features/launched` |
 | Feature details | `/features/:code` and its `/attempts`, `/insights`, `/replays`, `/contributors` and `/contributors/traces` pages |
 | Traces | `/traces`, `/traces/:id`, `/traces/:id/turns`, `/traces/:id/events` |
 | Repository insights | `/insights`, `/insights/attempts`, `/insights/replays` with the repository in the `repo` query parameter |
-| Groups and impact | `/insights/groups` (tree per category, `node` selects a node; fill it with `POST /v1/analysis/pipeline`) and `/insights/impact` (cost per success, hidden tests, judge wins, side-by-side player), both with `repo` |
-| Engine | `/engine` with `repo` and optional `node`. Search for a group, then select Insights or Attempts. Run engine opens Sync GitHub, Analyze attempts and Run pipeline (`POST /ui/api/engine/{sync,insights,pipeline}`). Analysis and pipeline runs use model tokens. |
+| Task costs | `/insights/impact?repo=owner/name` shows costs and test results for each task and links to the replay player. |
 | Board and comparison | `/board`, `/compare`, `/compare/:left/:right` |
 
-Circle size shows the number of traces. Hover over a circle or focus it with
+Impact groups repositories by owner. If there is only one owner, Impact shows
+the repositories directly. It compares tasks from the same experiment
+with equal run counts and complete prices on both sides. For each side it divides
+the cost of all matched runs by the number of successful runs. The figures
+measure replay results. Use [thought eval](../docs/eval.md) to record a comparison.
+
+On Features, circle size shows the number of traces. Hover over a circle or focus it with
 the keyboard to highlight the corresponding feature in the list. Select a
 count to open the trace links. Traces refresh every three seconds.
 On Replays, drag the slider to pause and inspect both recordings.

@@ -15,7 +15,7 @@ const favicon = encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><style>path{fill:#171717}@media(prefers-color-scheme:dark){path{fill:#fafafa}}</style><path d="${layers}"/></svg>`,
 );
 const description =
-  'Explore features, inspect agent traces and compare how coding tasks run with and without Thought.';
+  'Compare cost per successful task with and without Thought, then inspect the replays, features and traces.';
 
 export function page(nonce: string): string {
   styles ??= asset('workspace.css');
@@ -39,23 +39,22 @@ export function page(nonce: string): string {
     <meta property="og:description" content="${description}">
     <meta name="apple-mobile-web-app-title" content="Thought">
     <style nonce="${nonce}">${styles}</style>
-    <title>Features · Thought</title>
+    <title>Impact · Thought</title>
   </head>
   <body>
-    <header class="topbar" hidden>
-      <a class="brand" data-page="features" aria-label="Thought home">
-        <svg class="brand-mark" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${layers}"/></svg>
-        Thought
+    <footer id="dock" hidden>
+      <a class="brand" data-page="impact" aria-label="Thought home" title="Thought home">
+        <svg class="brand-mark" width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${layers}"/></svg>
       </a>
       <nav aria-label="Workspace">
+        <a data-page="impact" id="impact">Impact</a>
+        <a data-page="insights" id="insights">Insights</a>
         <a data-page="features" id="features">Features</a>
         <a data-page="traces" id="tab-traces">Traces</a>
-        <a data-page="insights" id="insights">Insights</a>
-        <a data-page="engine" id="engine">Engine</a>
       </nav>
-      <button id="find" aria-label="Search workspace" aria-keyshortcuts="Meta+k Control+k"><span>Search</span><kbd></kbd></button>
-      <button id="logout" aria-label="Sign out"><span>Sign out</span></button>
-    </header>
+      <button id="find" aria-label="Search workspace" aria-keyshortcuts="Meta+k Control+k"></button>
+      <button id="logout" aria-label="Sign out" title="Sign out"></button>
+    </footer>
     <nav aria-label="Breadcrumb" id="crumbs"></nav>
     <main id="view"><p class="caption">Loading workspace…</p></main>
     <dialog id="finder" aria-label="Search workspace"></dialog>

@@ -1,4 +1,10 @@
-import { impact, median, type RunRow } from './impact.js';
+import {
+  combine,
+  impact,
+  median,
+  repositoryImpact,
+  type RunRow,
+} from './impact.js';
 
 const run = (over: Partial<RunRow> = {}): RunRow => ({
   experiment: 'e1',
@@ -75,5 +81,90 @@ describe('Impact', () => {
       without: { runs: 1, totalCostUsd: 2 },
     });
     expect(impact([])).toMatchObject({ with: { runs: 0 }, experiments: [] });
+  });
+
+  it('keeps missing prices unknown and includes real zero costs', () => {
+    const data = impact([
+      run({ costUsd: null, checkPassed: false }),
+      run(),
+      run({ side: 'without', costUsd: 0 }),
+    ]);
+    expect(data.with).toMatchObject({
+      totalCostUsd: null,
+      costPerSuccessUsd: null,
+    });
+    expect(data.without.costPerSuccessUsd).toBe(0);
+  });
+
+  it('compares only fully priced task pairs in the same repository and experiment', () => {
+    const a = { repo: 'org/a', ...run() };
+    const b = { repo: 'org/b', ...run({ side: 'without' }) };
+    const summaries = repositoryImpact([
+      a,
+      b,
+      { ...a, experiment: 'other', side: 'without' },
+      { ...a, task: 'missing', costUsd: null },
+      { ...a, task: 'missing', side: 'without' },
+      { ...a, task: 'uneven' },
+      { ...a, task: 'uneven' },
+      { ...a, task: 'uneven', side: 'without' },
+      { ...a, task: 'complete', costUsd: 0 },
+      { ...a, task: 'complete', side: 'without', costUsd: 2 },
+    ]);
+    expect(summaries).toMatchObject([
+      {
+        repo: 'org/a',
+        tasks: 5,
+        matched: 1,
+        with: { runs: 1, costPerSuccessUsd: 0 },
+      },
+      {
+        repo: 'org/b',
+        tasks: 1,
+        matched: 0,
+        with: { runs: 0, costPerSuccessUsd: null },
+      },
+    ]);
+    expect(JSON.stringify(summaries)).not.toContain('Add a button');
+  });
+
+  it('pools costs including failures and divides by successful runs across repositories', () => {
+    const pair = (repo: string, costUsd: number, checkPassed: boolean) => [
+      {
+        repo,
+        ...run({
+          costUsd,
+          checkPassed,
+          evaluation: { hiddenPassed: 3, hiddenTotal: 3 },
+        }),
+      },
+      { repo, ...run({ side: 'without', costUsd: 4 }) },
+    ];
+    const summary = combine(
+      repositoryImpact([
+        ...pair('org/a', 1, true),
+        ...pair('org/a', 2, true),
+        ...pair('org/b', 5, false),
+      ]),
+    );
+    expect(summary).toMatchObject({
+      tasks: 2,
+      matched: 2,
+      with: {
+        runs: 3,
+        successes: 2,
+        totalCostUsd: 8,
+        costPerSuccessUsd: 4,
+        hiddenPassed: 9,
+        hiddenTotal: 9,
+      },
+      without: {
+        runs: 3,
+        successes: 3,
+        totalCostUsd: 12,
+        costPerSuccessUsd: 4,
+      },
+    });
+    expect(combine([]).with.costPerSuccessUsd).toBeNull();
   });
 });

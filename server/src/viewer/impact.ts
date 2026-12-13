@@ -18,15 +18,18 @@ export interface Judge {
   tie: number;
 }
 
-export interface SideImpact {
+interface Totals {
   runs: number;
-  codeRuns: number; // runs that wrote code
-  medianCostUsd: number | null; // of the runs that wrote code
-  totalCostUsd: number;
+  totalCostUsd: number | null;
   successes: number; // wrote code, passed the check and the hidden tests when there are any
   costPerSuccessUsd: number | null; // total cost / successes
   hiddenPassed: number;
   hiddenTotal: number;
+}
+
+export interface SideImpact extends Totals {
+  codeRuns: number; // runs that wrote code
+  medianCostUsd: number | null; // of the runs that wrote code
   hiddenPassRate: number | null; // hidden tests passed / hidden tests run
   testsRunRate: number | null; // share of runs whose own tests run
   judge: Judge;
@@ -49,6 +52,17 @@ export interface ExperimentImpact extends Bucket {
 
 export interface Impact extends Bucket {
   experiments: ExperimentImpact[];
+}
+
+export interface ImpactSummary {
+  tasks: number;
+  matched: number;
+  with: Totals;
+  without: Totals;
+}
+
+export interface RepositoryImpact extends ImpactSummary {
+  repo: string;
 }
 
 interface Evaluation {
@@ -90,7 +104,13 @@ export function succeeded(r: RunRow): boolean {
 export function sideImpact(runs: RunRow[]): SideImpact {
   const code = runs.filter((r) => r.patchLines > 0);
   const evals = runs.map((r) => evaluation(r.evaluation));
-  const totalCostUsd = runs.reduce((n, r) => n + (r.costUsd ?? 0), 0);
+  const totalCostUsd = runs.reduce<number | null>(
+    (sum, { costUsd }) =>
+      sum != null && costUsd != null && costUsd >= 0 && Number.isFinite(costUsd)
+        ? sum + costUsd
+        : null,
+    0,
+  );
   const successes = runs.filter(succeeded).length;
   const hidden = evals.filter((e) => e.hiddenTotal);
   const hiddenPassed = hidden.reduce((n, e) => n + (e.hiddenPassed ?? 0), 0);
@@ -108,7 +128,8 @@ export function sideImpact(runs: RunRow[]): SideImpact {
     ),
     totalCostUsd,
     successes,
-    costPerSuccessUsd: successes ? totalCostUsd / successes : null,
+    costPerSuccessUsd:
+      successes && totalCostUsd != null ? totalCostUsd / successes : null,
     hiddenPassed,
     hiddenTotal,
     hiddenPassRate: hiddenTotal ? hiddenPassed / hiddenTotal : null,
@@ -124,11 +145,13 @@ const bucket = (runs: RunRow[]): Bucket => ({
   without: sideImpact(runs.filter((r) => r.side === 'without')),
 });
 
-const groupBy = <T>(items: T[], key: (t: T) => string) => {
+export const groupBy = <T>(items: T[], key: (t: T) => string) => {
   const m = new Map<string, T[]>();
   for (const i of items) {
     const k = key(i);
-    m.set(k, [...(m.get(k) ?? []), i]);
+    const group = m.get(k);
+    if (group) group.push(i);
+    else m.set(k, [i]);
   }
   return m;
 };
@@ -146,4 +169,67 @@ export function impact(runs: RunRow[]): Impact {
     }),
   );
   return { ...bucket(runs), experiments };
+}
+
+// The two sides must represent the same work. Keep failed runs in the cost,
+// even when a whole task has no successes on one side.
+export function matchedTask(task: Bucket) {
+  return (
+    task.with.runs > 0 &&
+    task.with.runs === task.without.runs &&
+    task.with.totalCostUsd != null &&
+    task.without.totalCostUsd != null
+  );
+}
+
+// Pool charges and successes before dividing. Averaging the percentages of
+// repositories would give a single replay the same weight as hundreds.
+function pool(items: Pick<ImpactSummary, 'with' | 'without'>[]) {
+  function side(key: 'with' | 'without'): Totals {
+    let runs = 0,
+      successes = 0,
+      totalCostUsd = 0,
+      hiddenPassed = 0,
+      hiddenTotal = 0;
+    for (const item of items) {
+      const s = item[key];
+      runs += s.runs;
+      successes += s.successes;
+      totalCostUsd += s.totalCostUsd!;
+      hiddenPassed += s.hiddenPassed;
+      hiddenTotal += s.hiddenTotal;
+    }
+    return {
+      runs,
+      successes,
+      totalCostUsd,
+      hiddenPassed,
+      hiddenTotal,
+      costPerSuccessUsd: successes ? totalCostUsd / successes : null,
+    };
+  }
+  return { with: side('with'), without: side('without') };
+}
+
+export function summarizeImpact(data: Impact): ImpactSummary {
+  const tasks = data.experiments.flatMap((e) => e.tasks);
+  const matched = tasks.filter(matchedTask);
+  return { tasks: tasks.length, matched: matched.length, ...pool(matched) };
+}
+
+export function repositoryImpact(
+  runs: (RunRow & { repo: string })[],
+): RepositoryImpact[] {
+  return [...groupBy(runs, (r) => r.repo)].map(([repo, rows]) => ({
+    repo,
+    ...summarizeImpact(impact(rows)),
+  }));
+}
+
+export function combine(items: ImpactSummary[]): ImpactSummary {
+  return {
+    tasks: items.reduce((n, item) => n + item.tasks, 0),
+    matched: items.reduce((n, item) => n + item.matched, 0),
+    ...pool(items),
+  };
 }

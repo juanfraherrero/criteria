@@ -1,4 +1,4 @@
-/* Keep the header and pointer targets stable while the main view changes. */
+/* Keep navigation stable while the main view changes. */
 @media (prefers-reduced-motion: no-preference) {
   :root {
     --motion-fast: 130ms;
@@ -8,6 +8,8 @@
   }
 
   #view { view-transition-name: workspace; }
+  #dock { view-transition-name: dock; }
+  ::view-transition-group(dock) { animation-duration: 0s; }
   ::view-transition { pointer-events: none; }
   ::view-transition-group(workspace) { animation-duration: var(--motion-panel); }
   ::view-transition-old(workspace) { animation: workspace-leave 100ms ease-out both; }
