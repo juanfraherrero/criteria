@@ -125,10 +125,19 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `viewer session > refuses a cookie signed with another secret, tampered with, or missing` | A forged, extended or missing cookie doesn't open the viewer. |
 | `LoginLimiter > blocks an address after 5 failures, until the window passes` | Five wrong passwords lock one address out for the window; others aren't affected. |
 
+### Server unit: `server/src/viewer/conversation.spec.ts`
+
+| Test | What it guarantees |
+| --- | --- |
+| `conversationEvents > shows each reply once for both agents and keeps Stop-only replies` | The same rule matches copies across formats and retains each turn and the full timeline. |
+| `conversationEvents > keeps separate lanes, repeated messages and replies with identical previews` | Distinct speakers, occurrences and full reply texts survive filtering. |
+
 ### Server unit: `server/src/viewer/summarize.spec.ts` (one line per event)
 
 | Test | Guarantees |
 |---|---|
+| `summarize > includes submitted prompts from both agents in conversation only` | A nonempty Claude or Codex submission appears as a user message, even without a transcript. |
+| `summarize > shows assistant replies from stop hooks, Codex turns and rollout messages` | Conversation only shows the reply text and skips empty replies. |
 | `summarize > reads Claude hooks: prompt, tool call, answer, subagent` | Claude hooks read as prompt, tool + input, answer, subagent start. |
 | `summarize > reads Claude transcript lines: text, thinking, tool use and result, and hides meta lines` | Transcript lines read as user/assistant text, reasoning, tool use, tool result; meta lines and non-message lines stay out of the conversation view. |
 | `summarize > reads Codex rollout items and turn records` | Codex messages, tool calls and turn records (prompt, answer) read right. |
@@ -224,6 +233,7 @@ and add it to the PR's test plan.
 
 | Date | What | How | Versions | Result |
 |---|---|---|---|---|
+| 2026-12-13 | Conversation reply filtering | Replayed nine test-server sessions from two Macs through the built viewer summary and browser filter, using read-only database access | PR #12 | All 209 events remained available. The Claude session showed three replies from five records. Two Codex sessions each showed two replies from four records. Two Stop-only sessions showed one reply each. Four sessions had no replies. |
 | 2026-12-13 | Trace viewer on the test server, over the internet | deployed with the README's steps (password generated on the server, only its hash in `.env`); `curl` from a laptop: the page, the API without a session, a wrong and the right password, the session list, one session's events | server at the viewer PR | page 200 with its CSP; API 401 without a session; wrong password 401; sign-in 204 with the cookie; 3 sessions listed (2 Codex, 1 Claude with a subagent); the Claude session's 101 events, 16 in the conversation view (prompt, tool calls, results, reasoning, the subagent's lane) |
 | 2026-12-13 | Codex sends real sessions to the test server | On a developer's Mac: `thought install --agent codex --server http://189.12.111.83:3000` (Claude untouched, checked by hash); the user trusted the hooks in Codex's `/hooks`; two `codex exec` runs (read a file; read two files and try a subagent); the server's database queried as `thought_reader` | codex-cli 0.174.0-alpha.17 (ChatGPT app), thought at #8 + the turn fix | both runs answered right; every hook "Completed"; the spool emptied itself, no errors; 80 events, seq 1–80, none missing or repeated, 2 sessions, `codex.hook` + `codex.rollout` + `codex.turn` (prompt and answer); rollout lines with a turn 9/25 before the fix, 34/35 after (the one left is `session_meta`, before any turn). Codex didn't spawn a subagent: `codex exec` has delegation off |
 | 2026-12-13 | Reinstalling thought for Codex | `thought install --agent codex --server …` run twice, the second without a token | thought at #8 | first try failed without a token (fixed in #9); after the fix: `hooks.json` identical (11 events, 11 handlers), `config.json` unchanged, `~/.claude/settings.json` untouched |

@@ -1,6 +1,37 @@
 import { summarize } from './summarize.js';
 
 describe('summarize', () => {
+  it('includes submitted prompts from both agents in conversation only', () => {
+    const prompt = '<question>Which file changed?</question>';
+    for (const source of ['claude.hook', 'codex.hook']) {
+      expect(summarize(source, 'UserPromptSubmit', { prompt })).toEqual({
+        role: 'user',
+        text: prompt,
+        conversation: true,
+      });
+      expect(summarize(source, 'UserPromptSubmit', {}).conversation).toBe(false);
+    }
+  });
+
+  it('shows assistant replies from stop hooks, Codex turns and rollout messages', () => {
+    for (const reply of ['The answer is four.', '   ']) {
+      const expected = { role: 'assistant', conversation: Boolean(reply.trim()) };
+      const results = [
+        ...['claude.hook', 'codex.hook'].map((source) =>
+          summarize(source, 'Stop', { last_assistant_message: reply }),
+        ),
+        summarize('codex.turn', 'prompt-answer', { answer: reply }),
+        summarize('codex.rollout', 'event_msg', {
+          payload: { type: 'agent_message', message: reply },
+        }),
+      ];
+      for (const result of results) {
+        expect(result).toMatchObject(expected);
+        if (expected.conversation) expect(result.text).toBe(reply);
+      }
+    }
+  });
+
   it('reads Claude hooks: prompt, tool call, answer, subagent', () => {
     expect(
       summarize('claude.hook', 'UserPromptSubmit', { prompt: 'hola' }),
