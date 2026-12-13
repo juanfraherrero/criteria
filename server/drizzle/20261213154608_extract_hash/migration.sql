@@ -1,0 +1,1 @@
+ALTER TABLE "groups" ADD COLUMN "extract_hash" text;

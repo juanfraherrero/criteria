@@ -363,6 +363,9 @@ export const groups = pgTable(
     name: text('name'),
     noFit: jsonb('no_fit').notNull().default([]), // attempt ids that fit no child
     version: integer('version').notNull(),
+    // Hash of the members and their analyses at the last extraction (stage C);
+    // equal now means nothing to extract again.
+    extractHash: text('extract_hash'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

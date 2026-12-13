@@ -16,7 +16,7 @@ import { EMBEDDER, embedderProvider } from './voyage.js';
   imports: [EnvModule],
   controllers: [AnalysisController],
   // The pipeline module shares the same LLM and embedder.
-  exports: [LLM, EMBEDDER],
+  exports: [LLM, EMBEDDER, AnalysisRepository],
   providers: [
     AnalysisService,
     AnalysisRepository,
