@@ -113,8 +113,8 @@ It prints the counts of each step and the link to the insights UI
 attempts (2 to 3) before it gets insights, so a new repository shows more
 after several PRs. Each step can take minutes.
 
-The server needs `ANTHROPIC_API_KEY` and `VOYAGE_API_KEY` for steps 2 and 3,
-and `GITHUB_TOKEN` (or `GITHUB_OWNER_TOKENS`) to sync private repositories;
+The server needs `ANTHROPIC_API_KEY` for steps 2 and 3, `VOYAGE_API_KEY` for
+step 3 (the grouping embeds each attempt), and `GITHUB_TOKEN` (or `GITHUB_OWNER_TOKENS`) to sync private repositories;
 public ones work without it. See [docs/insight-pipeline.md](docs/insight-pipeline.md).
 
 ### Codex
