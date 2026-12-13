@@ -41,8 +41,8 @@ usage:
   criteria eval --session ID [--runs 3] [--model claude-sonnet-5-5] [--check "make check"] [--repo-dir PATH]
                             replay a recorded session with and without advice (docs/eval.md)
   criteria analyze [--repo owner/name] [--min-split N] [--min-leaf N]
-                            sync the repo's pull requests, rebuild its groups and insights,
-                            and print where to see them
+                            sync the repo's pull requests, analyze new attempts, rebuild its
+                            groups and insights, and print where to see them
   criteria hook <agent>    (run by the agent on every event; reads its JSON on stdin)
   criteria version
 
