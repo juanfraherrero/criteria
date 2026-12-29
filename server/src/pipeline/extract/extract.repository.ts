@@ -15,7 +15,7 @@ import {
   groups,
   insights,
 } from '../../db/schema.js';
-import { DEFAULT_WORKSPACE } from '../../ingest/ingest.repository.js';
+import { orgOfRepo } from '../../db/organization.js';
 import type { PrFile } from '../complexity/complexity.js';
 
 // An analysed attempt of the repo.
@@ -225,7 +225,7 @@ export class ExtractRepository implements ExtractStore {
       if (drafts.length) {
         await tx.insert(insights).values(
           drafts.map((d) => ({
-            workspaceId: DEFAULT_WORKSPACE,
+            organizationId: orgOfRepo(repo),
             repo,
             category: node.category,
             kind: d.kind,

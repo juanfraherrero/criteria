@@ -65,24 +65,55 @@ export async function verifyPassword(
   return got.length === expected.length && timingSafeEqual(got, expected);
 }
 
-// A viewer session is a cookie holding its expiry, signed with
-// UI_SESSION_SECRET: nothing to store server-side, and changing the secret
-// signs everyone out.
+// A viewer session is a cookie holding its expiry, organization and user,
+// signed with UI_SESSION_SECRET: nothing to store server-side, and changing
+// the secret signs everyone out. Membership is checked again on every request
+// (UiSessionGuard), so removing someone takes effect at once.
+//   <expiry ms>.<organization id>.<user id, or "-" for the master password>.<mac>
 export const SESSION_COOKIE = 'criteria_ui';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const REMEMBERED_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const sign = (secret: string, payload: string) =>
   createHmac('sha256', secret).update(payload).digest('base64url');
 
+export interface UiSession {
+  organizationId: string;
+  userId: string | null; // null: signed in with the master password
+}
+
 export function issueSession(
   secret: string,
+  who: UiSession,
   rememberMe = false,
   now = Date.now(),
 ) {
   const maxAge = rememberMe ? REMEMBERED_SESSION_TTL_MS : SESSION_TTL_MS;
-  const payload = String(now + maxAge);
+  const payload = `${now + maxAge}.${who.organizationId}.${who.userId ?? '-'}`;
   return { token: `${payload}.${sign(secret, payload)}`, maxAge };
+}
+
+export function readSession(
+  secret: string,
+  token: string | undefined,
+  now = Date.now(),
+): UiSession | null {
+  if (!token) return null;
+  const parts = token.split('.');
+  if (parts.length !== 4) return null;
+  const [exp, org, user, mac] = parts;
+  if (!/^\d+$/.test(exp) || !UUID.test(org)) return null;
+  if (user !== '-' && !UUID.test(user)) return null;
+  const expected = Buffer.from(sign(secret, `${exp}.${org}.${user}`));
+  const got = Buffer.from(mac);
+  if (
+    got.length !== expected.length ||
+    !timingSafeEqual(got, expected) ||
+    Number(exp) <= now
+  )
+    return null;
+  return { organizationId: org, userId: user === '-' ? null : user };
 }
 
 export function sessionIsValid(
@@ -90,16 +121,7 @@ export function sessionIsValid(
   token: string | undefined,
   now = Date.now(),
 ): boolean {
-  if (!token) return false;
-  const [payload, mac] = token.split('.');
-  if (!payload || !mac || !/^\d+$/.test(payload)) return false;
-  const expected = Buffer.from(sign(secret, payload));
-  const got = Buffer.from(mac);
-  return (
-    got.length === expected.length &&
-    timingSafeEqual(got, expected) &&
-    Number(payload) > now
-  );
+  return readSession(secret, token, now) !== null;
 }
 
 // Failed logins per IP: 5 per 15 minutes, then 429 until the window passes.

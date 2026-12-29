@@ -194,11 +194,21 @@ export function signIn(error: unknown, target: HTMLElement) {
   const password = el('input', '');
   password.name = password.id = 'password';
   password.setAttribute('aria-describedby', 'login-err');
-  const label = el('label', '', 'Viewer password');
+  const label = el('label', '', 'Personal token or password');
   label.htmlFor = password.id;
   const reveal = el('button', '', icon(Eye));
   reveal.type = 'button';
   reveal.setAttribute('aria-label', 'Show password');
+  // GitHub sign-in, when the server has it (GITHUB_CLIENT_ID).
+  const github = el('a', 'github-login', 'Continue with GitHub');
+  github.href = address('auth/github');
+  github.hidden = true;
+  void fetch(address('auth/providers'))
+    .then((r) => (r.ok ? r.json() : null))
+    .then((p: { github?: boolean } | null) => {
+      github.hidden = !p?.github;
+    })
+    .catch(() => undefined);
   reveal.onclick = () => {
     const visible = password.type === 'password';
     password.type = visible ? 'text' : 'password';
@@ -224,6 +234,7 @@ export function signIn(error: unknown, target: HTMLElement) {
     'viewer-login',
     dock.querySelector('.brand-mark')!.cloneNode(true),
     el('h1', '', 'Sign in to Criteria'),
+    github,
     label,
     el('div', 'password-field', password, reveal),
     el('label', 'remember-login', remember, 'Keep me signed in for 30 days'),
@@ -252,7 +263,7 @@ export function signIn(error: unknown, target: HTMLElement) {
         result.status === 429
           ? 'Too many attempts. Try again in 15 minutes.'
           : result.status === 401
-            ? 'Incorrect password. Try again.'
+            ? 'Incorrect token or password. Try again.'
             : 'Sign-in failed. Try again.';
       password.select();
     } catch {

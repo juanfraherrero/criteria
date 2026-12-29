@@ -1,7 +1,10 @@
-# Postgres for Criteria, and the job that migrates it. See deploy/README.md.
+# A self-hosted Criteria: Postgres, the API (which serves the UI) and, with
+# the `https` profile, Caddy in front with automatic HTTPS. deploy/setup.sh does
+# all of this in one step; by hand (see deploy/README.md):
 #   docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --build --wait db
 #   docker compose -f deploy/compose.yaml --env-file deploy/.env run --rm --build migrate
 #   docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --wait api
+#   docker compose -f deploy/compose.yaml --env-file deploy/.env --profile https up -d   # with CRITERIA_DOMAIN
 name: criteria
 
 services:
@@ -36,10 +39,19 @@ services:
     restart: unless-stopped
     environment:
       DATABASE_URL: postgres://criteria_writer:${CRITERIA_WRITER_PASSWORD}@db:5432/criteria
-      INGEST_TOKEN: ${CRITERIA_INGEST_TOKEN:?set it in deploy/.env}
-      # The trace viewer at /ui: off unless both are set (deploy/README.md).
-      UI_PASSWORD_HASH: ${CRITERIA_UI_PASSWORD_HASH:-}
+      # Where people reach the server: links in `criteria login`, GitHub's callback.
+      PUBLIC_URL: ${CRITERIA_PUBLIC_URL:-}
+      # 1 behind Caddy (the https profile) or another reverse proxy.
+      TRUST_PROXY: ${CRITERIA_TRUST_PROXY:-}
+      # Legacy: one shared token for the default organization. Optional.
+      INGEST_TOKEN: ${CRITERIA_INGEST_TOKEN:-}
+      # The UI at /ui: on when the session secret is set. People sign in with
+      # GitHub, a personal token, or the master password (optional hash).
       UI_SESSION_SECRET: ${CRITERIA_UI_SESSION_SECRET:-}
+      UI_PASSWORD_HASH: ${CRITERIA_UI_PASSWORD_HASH:-}
+      # GitHub sign-in: an OAuth App with callback PUBLIC_URL/ui/auth/github/callback.
+      GITHUB_CLIENT_ID: ${CRITERIA_GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${CRITERIA_GITHUB_CLIENT_SECRET:-}
       # Analysis: optional, each feature that needs one says so (deploy/README.md).
       ANTHROPIC_API_KEY: ${CRITERIA_ANTHROPIC_API_KEY:-}
       VOYAGE_API_KEY: ${CRITERIA_VOYAGE_API_KEY:-}
@@ -60,6 +72,23 @@ services:
       timeout: 5s
       retries: 6
 
+  # HTTPS in front of the API, certificates from Let's Encrypt, for
+  # CRITERIA_DOMAIN (its DNS must point here; ports 80 and 443 open).
+  caddy:
+    image: caddy:2
+    profiles: [https]
+    restart: unless-stopped
+    command: ["caddy", "reverse-proxy", "--from", "${CRITERIA_DOMAIN:-localhost}", "--to", "api:3000"]
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+
   # Applies pending migrations as the owner, then exits. Not started by `up`.
   migrate:
     build: ../server
@@ -74,3 +103,5 @@ services:
 
 volumes:
   pgdata:
+  caddy_data:
+  caddy_config:

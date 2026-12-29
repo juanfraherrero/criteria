@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AnalysisModule } from '../analysis/analysis.module.js';
 import { EnvModule } from '../env/env.module.js';
-import { IngestTokenGuard } from '../ingest/ingest-token.guard.js';
 import {
   GROUPING_STORE,
   GroupingRepository,
@@ -29,7 +28,6 @@ import { PipelineService } from './pipeline.service.js';
     { provide: EXTRACT_STORE, useExisting: ExtractRepository },
     GroupingRepository,
     { provide: GROUPING_STORE, useExisting: GroupingRepository },
-    IngestTokenGuard,
   ],
 })
 export class PipelineModule {}

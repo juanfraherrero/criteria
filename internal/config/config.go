@@ -24,8 +24,12 @@ const (
 // Config is what Criteria needs to send records. An empty Server means it
 // doesn't send: records stay in the spool.
 type Config struct {
-	Server string `json:"server,omitempty"` // e.g. http://189.12.111.83:3000
-	Token  string `json:"token,omitempty"`  // the ingest API's bearer token
+	Server string `json:"server,omitempty"` // e.g. https://criteria.acme.dev
+	Token  string `json:"token,omitempty"`  // a personal API token (crt_…) or the legacy shared token
+	// Who the token is, as the server said at `criteria login`: shown by
+	// `criteria status`; a different organization starts a new installation.
+	Organization string `json:"organization,omitempty"` // the organization's slug
+	User         string `json:"user,omitempty"`         // the user's login
 }
 
 // Sends reports whether a server is configured.
@@ -64,7 +68,7 @@ func (c Config) Validate() error {
 		return fmt.Errorf("--server must be an http:// or https:// URL, got %q", c.Server)
 	}
 	if len(c.Token) < 32 {
-		return errors.New("--token must be the server's ingest token (at least 32 characters)")
+		return errors.New("--token must be a Criteria API token (crt_…, from `criteria login` or the server's settings)")
 	}
 	return nil
 }
@@ -131,6 +135,17 @@ func InstallationID(home string) (string, error) {
 		return got, nil
 	}
 	return "", fmt.Errorf("%s doesn't hold an installation ID", path)
+}
+
+// ResetInstallationID forgets this machine's installation ID: the next one
+// is new. A server keeps an installation in the organization that first sent
+// it, so signing in to another organization needs a new one.
+func ResetInstallationID(home string) error {
+	err := os.Remove(filepath.Join(home, InstallationFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return err
 }
 
 func newUUID() (string, error) { // RFC 9562 version 4

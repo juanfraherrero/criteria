@@ -1,11 +1,25 @@
 import { z } from 'zod';
 import { similarityThresholdSchema } from '../pipeline/extract/extract.schemas.js';
 
+// `password`: the master password or a personal API token (crt_…).
 export const loginSchema = z.strictObject({
   password: z.string().min(1).max(512),
   rememberMe: z.boolean().optional(),
 });
 export type Login = z.infer<typeof loginSchema>;
+
+export const githubStartSchema = z.strictObject({
+  next: z.enum(['device']).optional(),
+  code: z.string().regex(/^[A-Za-z-]{8,9}$/).optional(),
+});
+export type GithubStart = z.infer<typeof githubStartSchema>;
+
+// GitHub adds its own parameters on errors (error, error_description, …).
+export const githubCallbackSchema = z.looseObject({
+  code: z.string().max(200).optional(),
+  state: z.string().max(200).optional(),
+});
+export type GithubCallback = z.infer<typeof githubCallbackSchema>;
 
 export const sessionsQuerySchema = z.strictObject({
   limit: z.coerce.number().int().min(1).max(200).default(50),

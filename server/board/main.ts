@@ -32,6 +32,7 @@ import { installSearch } from './search.js';
 import {
   ArrowLeft,
   LogOut,
+  Settings,
   Activity,
   Bot,
   User,
@@ -393,6 +394,9 @@ function unavailable(retry: () => void) {
 async function start() {
   try {
     const repos = await read<string[]>('repos');
+    const settings = $('settings');
+    settings.append(icon(Settings));
+    settings.onclick = () => location.assign(address('settings'));
     const logout = $('logout');
     logout.append(icon(LogOut));
     logout.onclick = async () => {

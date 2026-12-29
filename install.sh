@@ -3,6 +3,8 @@
 #   curl -fsSL https://raw.githubusercontent.com/juanfraherrero/criteria/main/install.sh | sh
 # CRITERIA_VERSION=v0.1.0 pins a release; CRITERIA_INSTALL_DIR picks the directory;
 # CRITERIA_NO_HOOKS=1 installs the binary without touching agent settings.
+# CRITERIA_SERVER=https://criteria.example.com also signs this machine in to
+# that server (a browser opens to approve it; CRITERIA_TOKEN skips that).
 set -eu
 
 repo=juanfraherrero/criteria
@@ -53,7 +55,11 @@ echo "installed $("$dir/criteria" version) to $dir/criteria"
 # The hooks point at this binary's absolute path, so they work even when
 # $dir isn't on PATH.
 if [ -z "${CRITERIA_NO_HOOKS:-}" ]; then
-  "$dir/criteria" install
+  if [ -n "${CRITERIA_SERVER:-}" ]; then
+    "$dir/criteria" install --server "$CRITERIA_SERVER"
+  else
+    "$dir/criteria" install
+  fi
 fi
 
 case ":$PATH:" in

@@ -10,7 +10,7 @@ import {
   features,
   insights,
 } from '../db/schema.js';
-import { DEFAULT_WORKSPACE } from '../ingest/ingest.repository.js';
+import { orgOfRepo } from '../db/organization.js';
 import type { Synthesis } from './insights.schemas.js';
 import type { Usage } from './llm.js';
 
@@ -196,7 +196,7 @@ export class InsightsRepository {
       if (!found.length) return;
       await tx.insert(insights).values(
         found.map((i) => ({
-          workspaceId: DEFAULT_WORKSPACE,
+          organizationId: orgOfRepo(repo),
           repo,
           category,
           kind: i.kind,

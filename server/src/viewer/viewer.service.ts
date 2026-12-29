@@ -67,13 +67,25 @@ export class ViewerService {
     return Array.isArray(result) ? (result[0]?.rows ?? []) : result.rows;
   }
 
-  async session(id: string) {
-    const [session] = await this.sessions(1, id);
+  // 404 unless the session was recorded by one of the organization's installations.
+  async assertSession(organizationId: string, id: string): Promise<void> {
+    const rows = await this.rows(sql`
+      select 1 from sessions s join installations i on i.id = s.installation_id
+      where s.id = ${id} and i.organization_id = ${organizationId}`);
+    if (!rows.length) throw new NotFoundException('Session not found');
+  }
+
+  async session(organizationId: string, id: string) {
+    const [session] = await this.sessions(organizationId, 1, id);
     if (!session) throw new NotFoundException('Session not found');
     return session;
   }
 
-  async sessions(limit: number, id?: string): Promise<SessionView[]> {
+  async sessions(
+    organizationId: string,
+    limit: number,
+    id?: string,
+  ): Promise<SessionView[]> {
     const rows = await this.rows(sql`
       select s.id, s.agent, s.external_id, s.started_at, s.parent_session_id,
              i.data->>'host' as host, i.data->>'osUser' as os_user,
@@ -88,7 +100,8 @@ export class ViewerService {
         select count(*)::int as events, count(distinct subagent_id)::int as subagents, max(captured_at) as last_at
         from events where session_id = s.id
       ) st on true
-      ${id ? sql`where s.id = ${id}` : sql``}
+      where i.organization_id = ${organizationId}
+      ${id ? sql`and s.id = ${id}` : sql``}
       order by st.last_at desc nulls last
       limit ${limit}`);
     return rows.map((r) => ({
@@ -161,17 +174,21 @@ export class ViewerService {
     });
   }
 
-  // Include repositories with replays even when there are no linked attempts.
-  async repos(): Promise<string[]> {
+  // The organization's repositories that have something to show: attempts,
+  // pull requests, or replays (even without linked attempts).
+  async repos(organizationId: string): Promise<string[]> {
     const rows = await this.rows(sql`
-      select repo from attempts union select repo from features union select repo from replay_runs
+      select repo from (
+        select repo from attempts union select repo from features union select repo from replay_runs
+      ) r
+      where repo in (select full_name from repositories where organization_id = ${organizationId})
       order by 1`);
     return rows.map((r) => String(r.repo));
   }
 
   // Only request public owner photos. Never send a repository path or machine account.
-  async avatar(owner: string) {
-    const repos = await this.repos();
+  async avatar(organizationId: string, owner: string) {
+    const repos = await this.repos(organizationId);
     if (!repos.some((repo) => repo.startsWith(owner + '/'))) return null;
     try {
       const response = await fetch(
@@ -386,12 +403,13 @@ export class ViewerService {
   }
 
   // The workspace summary needs no prompts or session identifiers.
-  private async impactRuns(repo?: string) {
+  private async impactRuns(repo?: string, organizationId?: string) {
     const rows = await this.rows(sql`
       select repo, experiment, task, ${repo ? sql`left(prompt, 300)` : sql`''`} as prompt,
              side, cost_usd, patch_lines, check_passed,
              evaluation - 'files' - 'judgeReason' as evaluation
-      from replay_runs ${repo ? sql`where repo = ${repo}` : sql``}
+      from replay_runs
+      ${repo ? sql`where repo = ${repo}` : sql`where repo in (select full_name from repositories where organization_id = ${organizationId})`}
       order by repo, experiment, task, side desc, run`);
     return rows.map((r) => ({
       repo: String(r.repo),
@@ -406,8 +424,8 @@ export class ViewerService {
     }));
   }
 
-  async impactSummary() {
-    return repositoryImpact(await this.impactRuns());
+  async impactSummary(organizationId: string) {
+    return repositoryImpact(await this.impactRuns(undefined, organizationId));
   }
 
   async impact(repo: string) {
@@ -437,9 +455,15 @@ export class ViewerService {
     );
   }
 
-  async event(installationId: string, seq: number): Promise<unknown> {
+  async event(
+    organizationId: string,
+    installationId: string,
+    seq: number,
+  ): Promise<unknown> {
     const rows = await this.rows(sql`
-      select data from events where installation_id = ${installationId} and seq = ${seq}`);
+      select e.data from events e join installations i on i.id = e.installation_id
+      where e.installation_id = ${installationId} and e.seq = ${seq}
+        and i.organization_id = ${organizationId}`);
     if (!rows.length) throw new NotFoundException('No such event');
     return rows[0].data;
   }

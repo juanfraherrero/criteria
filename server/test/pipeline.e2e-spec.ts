@@ -28,8 +28,9 @@ import {
   insights,
   sessions,
 } from './../src/db/schema.js';
-import { DEFAULT_WORKSPACE } from './../src/ingest/ingest.repository.js';
+import { DEFAULT_ORGANIZATION } from './../src/auth/principal.js';
 import { configureApp } from './../src/setup.js';
+import { claimRepo } from './organization.js';
 
 // Needs a migrated database, as criteria_writer (see app.e2e-spec.ts). The
 // attempts and their analyses are inserted directly; the LLM and the embedder
@@ -197,6 +198,7 @@ describe('Pipeline grouping (e2e)', () => {
     ) as INestApplication<App>;
     await app.init();
     db = app.get(getDrizzleToken());
+    await claimRepo(db, repo);
 
     // 12 ux attempts (two kinds of task) and 4 tests attempts.
     const rows = [
@@ -213,7 +215,7 @@ describe('Pipeline grouping (e2e)', () => {
       const [a] = await db
         .insert(attempts)
         .values({
-          workspaceId: DEFAULT_WORKSPACE,
+          organizationId: DEFAULT_ORGANIZATION,
           repo,
           branch: `feat/${i}`,
           outcome: bad(i) ? 'closed' : 'merged',
@@ -255,7 +257,7 @@ describe('Pipeline grouping (e2e)', () => {
     }
     // An insight of the older synthesis, which extraction must leave alone.
     await db.insert(insights).values({
-      workspaceId: DEFAULT_WORKSPACE,
+      organizationId: DEFAULT_ORGANIZATION,
       repo,
       category: 'ux',
       kind: 'repo',
@@ -463,6 +465,7 @@ describe('Pipeline grouping (e2e)', () => {
 
   it('pairs attempts of different pull requests that close the same issue, and a contrast insight comes out', async () => {
     const repo2 = `acme/issue-${randomUUID().slice(0, 8)}`;
+    await claimRepo(db, repo2);
     const batch: object[] = [];
     const sessionOf = new Map<string, string>();
     // Eight pull requests, each its own attempt, all closing issue #7:
@@ -472,7 +475,7 @@ describe('Pipeline grouping (e2e)', () => {
       const [f] = await db
         .insert(features)
         .values({
-          workspaceId: DEFAULT_WORKSPACE,
+          organizationId: DEFAULT_ORGANIZATION,
           repo: repo2,
           prNumber: i + 1,
           title: `PR ${i + 1}`,
@@ -484,7 +487,7 @@ describe('Pipeline grouping (e2e)', () => {
       const [a] = await db
         .insert(attempts)
         .values({
-          workspaceId: DEFAULT_WORKSPACE,
+          organizationId: DEFAULT_ORGANIZATION,
           repo: repo2,
           featureId: f.id,
           branch: `feat/${i}`,

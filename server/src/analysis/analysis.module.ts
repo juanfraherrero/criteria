@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ENV, type Env } from '../env/env.js';
 import { EnvModule } from '../env/env.module.js';
-import { IngestTokenGuard } from '../ingest/ingest-token.guard.js';
 import { AnalysisController } from './analysis.controller.js';
 import { AnalysisRepository } from './analysis.repository.js';
 import { AnalysisService, GITHUB_CLIENT } from './analysis.service.js';
@@ -28,7 +27,6 @@ import { EMBEDDER, embedderProvider } from './voyage.js';
     AnalysisRepository,
     InsightsService,
     InsightsRepository,
-    IngestTokenGuard,
     embedderProvider,
     ReplaysRepository,
     {

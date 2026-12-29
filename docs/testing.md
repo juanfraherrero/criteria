@@ -61,7 +61,12 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `TestPromptHookWithTheServerDown` | An unreachable server: exit 0, nothing printed, the failure in `errors.log`. |
 | `TestHookRecordsWhereTheSessionStandsInGit` | `SessionStart` and `UserPromptSubmit` records carry the repo (`owner/name`), branch and commit of `cwd`; other hooks don't run git. |
 | `TestCriteriaHome` | The CLI uses `~/.criteria` by default and uses the directory set in `CRITERIA_HOME` when specified. |
-| `TestReinstallKeepsTheSavedToken` | Running `criteria install --server URL` again without `--token` keeps the saved token instead of failing; a first install without a token is still refused. |
+| `TestReinstallKeepsTheSavedToken` | Running `criteria install --server URL` again without `--token` keeps the saved token instead of failing; a first install without a token signs in (`criteria login`), which fails while the server is down. |
+| `TestLoginSavesTheTokenOrganizationAndUser` | `criteria login` against a device-flow server: prints the code, opens the link (stubbed browser), polls past `pending`, and saves server, token, organization and user in `config.json`. |
+| `TestLoginToAnotherOrganizationStartsANewInstallation` | Signing in again to the same organization keeps the installation ID; another organization gets a new one (a server keeps an installation in its first organization). |
+| `TestLoginDeniedSavesNothing` | A denied login is an error and writes no `config.json`; login without any server is refused. |
+| `TestLogoutKeepsTheServerAndDropsTheToken` | `criteria logout` removes the token, organization and user, keeping the server for the next login. |
+| `TestInstallWithATokenAsksTheServerWhoItIs` | `criteria install --server … --token …` asks `GET /v1/me`, saves the organization and user, and prints who the token is. |
 | `TestAnalyzeSyncsAnalyzesAttemptsThenRunsThePipeline` | `criteria analyze` calls `/v1/analysis/sync`, `/v1/analysis/insights` (the per-attempt analysis the pipeline groups) and `/v1/analysis/pipeline`, in that order, with the bearer token; passes the repo and split thresholds, prints the features, attempts analyzed, insights written and the UI link, and never prints the token. |
 | `TestAnalyzeStopsWhenSyncFails` | A failed sync (e.g. 403) is reported with the server's status and the pipeline is not run. |
 | `TestAnalyzeStopsWhenAttemptAnalysisFails` | A failed attempt analysis (e.g. 500) is reported as `attempts:` with the server's status and the pipeline is not run. |
@@ -189,6 +194,30 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `master password > verifies the right password against its hash and refuses others` | The master password is checked against its scrypt hash; a near miss or a malformed hash is refused; the hash has no `$` (safe in `.env` and compose). |
 | `viewer session > accepts a cookie it signed until it expires` | The signed expiry matches the cookie lifetime of 12 hours or 30 days. |
 | `viewer session > refuses a cookie signed with another secret, tampered with, or missing` | A forged, extended or missing cookie doesn't open the viewer. |
+| `viewer session > carries the organization and the user, or no user for the master password` | The cookie reads back as the organization and user it was issued for; the master password has no user. |
+| `viewer session > refuses a cookie whose organization or user was swapped` | Changing the organization or the user in a signed cookie invalidates it: nobody opens another organization by editing their cookie. |
+
+### Server unit: `server/src/auth/rules.spec.ts` (the organization model's rules)
+
+| Test | Guarantees |
+|---|---|
+| `claimant > gives a repository to the organization that lists its owner, case aside` | A repository goes to the organization listing its GitHub owner, whatever the case. |
+| `claimant > never lets another organization take a listed owner’s repository` | An organization can't claim a repository whose owner another organization lists, even one that takes any repository. |
+| `claimant > lets an organization without owners take what nobody lists` | An organization with no GitHub owners claims repositories no one lists (the single-team default). |
+| `claimant > keeps an organization with owners to its own` | An organization with owners never claims a repository of an unlisted owner. |
+| `autoJoin > joins organizations listing the login or one of its GitHub organizations` | GitHub sign-in joins the organizations that list the account's login or one of its GitHub organizations. |
+| `autoJoin > never joins an organization that lists no owners` | An organization without GitHub owners is never joined automatically. |
+| `roles and slugs > lets owners and admins manage, not members` | Only owners and admins manage members, tokens and repositories. |
+| `roles and slugs > turns a name into a valid slug` | Any organization name becomes a valid URL slug. |
+
+### Server unit: `server/src/auth/tokens.spec.ts` (API tokens and device codes)
+
+| Test | Guarantees |
+|---|---|
+| `API tokens > are crt_ and 40 base62 characters, all different` | Tokens have the recognisable `crt_` form and don't repeat. |
+| `API tokens > are stored as a SHA-256 and shown by a short prefix` | Only a deterministic SHA-256 is stored; lists show the first characters only. |
+| `user codes > are XXXX-XXXX without vowels and read back however they are typed` | Device codes avoid words and look-alikes, and lower case, spaces or a missing dash still match. |
+| `RateLimiter > allows max hits per window and key` | The unauthenticated endpoints (device codes) are limited per IP and window. |
 | `LoginLimiter > blocks an address after 5 failures, until the window passes` | Five wrong passwords lock one address out for the window; others aren't affected. |
 
 ### Server unit: `server/src/viewer/search.spec.ts`
@@ -725,7 +754,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | Test | Guarantees |
 |---|---|
 | `Engine (e2e) > keeps the API and the actions closed without a session, and validates the repo` | The data and the three actions are 401 without a session; a bad repo, a missing repo or an unknown field is 400. |
-| `Engine (e2e) > answers an empty list for a repo with no groups` | A repo without groups gets an empty list. |
+| `Engine (e2e) > answers an empty list for a repo with no groups, 404 for one of no organization` | A repository of the organization without groups gets an empty list; one that isn't the organization's is a 404. |
 | `Engine (e2e) > runs sync in process and returns the service result` | The sync action returns the analysis sync's own JSON. |
 | `Engine (e2e) > runs grouping then extraction, one run at a time, and then shows the tree` | The pipeline action groups then extracts and returns both; a second call while it runs is 409 with the running state, another action is not blocked. |
 | `Engine (e2e) > returns the tree with attempts on leaves and the category legacy insights` | The data endpoint returns categories with the root node, leaf attempts (intent, outcome, cost, sessions) and the legacy insights. |
@@ -820,6 +849,22 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `Impact view > explains changes using unrounded prices and handles a zero baseline` | The explanation matches the headline percentage and gives the dollar difference when the baseline is zero. |
 | `Impact view > formats money, rates and judge counts` | Money, percentages and judge counts read as the view shows them. |
 | `Impact view > offers the side-by-side player only when both sides have a session` | A task row links to the player only when both sides recorded a session. |
+### Server e2e: `server/test/organizations.e2e-spec.ts` (organizations, tokens, device login, GitHub sign-in)
+
+| Test | Guarantees |
+|---|---|
+| `Organizations (e2e) > says who a token is, and refuses unknown tokens` | `GET /v1/me` names the token's organization, user and role; an unknown or missing token is a 401. |
+| `Organizations (e2e) > records into the token’s organization and claims its repositories only` | Ingest registers the installation in the token's organization and claims only the repositories the rules give it; another organization's repository stays its owner's. |
+| `Organizations (e2e) > refuses a token of another organization on a registered installation (409)` | A token of organization B can't write to an installation of A; the error says to run `criteria login`. |
+| `Organizations (e2e) > answers 404 for another organization’s repository on every repo endpoint` | Sync, insights, pipeline, eval seed: 404 for another organization's repository or session; advise answers nothing (`repo not in organization`). |
+| `Organizations (e2e) > shows each organization only its own sessions and events in the UI` | Signed in with a token, the UI lists only the organization's sessions; another organization's session, events, raw event and features are 404. |
+| `Organizations (e2e) > logs in a device: code, approval in the browser, one token` | The device flow: pending until a member approves the code, then one token for that member and organization, never twice. |
+| `Organizations (e2e) > lets owners manage members and tokens, and members only their own` | Owners add members and create their tokens; members can't manage and see only their tokens; removing a member revokes their tokens and UI session at once; the last owner can't be removed. |
+| `Organizations (e2e) > revokes a token` | A revoked token is a 401 right away. |
+| `Organizations (e2e) > switches between the organizations a person belongs to` | A member of two organizations switches between them; an organization they aren't in is a 404. |
+| `Organizations (e2e) > signs in with GitHub and joins the organization that lists its GitHub organization` | GitHub OAuth (fake GitHub): the state is checked, the account is created and joins the organization listing its GitHub organization, and the session cookie comes from a same-site page. |
+| `Organizations (e2e) > serves the device and settings pages with a nonce CSP` | `/ui/device` and `/ui/settings` load with the nonce CSP; the providers endpoint reports GitHub and tokens. |
+
 <!-- catalog:end -->
 
 ### Checks in CI that aren't test functions
@@ -841,6 +886,7 @@ path and variable names.
 
 | Date | What | How | Versions | Result |
 |---|---|---|---|---|
+| 2026-12-29 | Organizations: self-host and login | Upgraded a database with rows recorded before organizations (all landed in `default`, its repositories registered), and migrated a fresh one; ran migrations twice and `deploy/smoke.sh`. Ran `deploy/setup.sh --org … --owner … --github-owner …` on a clean Compose project; ran `criteria login --no-browser` with a temporary HOME, approved the code through the UI API with the owner's token, then sent a SessionStart hook from a git repo of the listed GitHub owner. Browser UI not checked (extension unavailable). | Go 1.27.4, Node 26, PostgreSQL 18 (pgvector), Docker Compose 5.8 | Setup printed the owner token and links. The CLI saved token, organization and user; `criteria status` showed them. The session appeared in the organization's sessions and the repository was claimed (`source: ingest`). |
 | 2026-12-13 | Task costs | Checked eight sample tasks, a set with no valid comparisons and a set with no runs at 390 and 1366 px. | Playwright 1.60, Node 26 | The table showed three complete comparisons, including a zero cost. The summary still included failed runs. Each empty view showed the correct message. |
 | 2026-12-13 | Criteria rename | Tested a fresh Compose stack and a separate database with an installation, a session and an event. Ran the schema step twice. Tested both CLI builds with temporary homes. Checked both workspace paths at 320, 390 and 1280 px. | Go 1.27.5, Node 24, PostgreSQL 18.7, Chromium 148 | The original event, logins and grants survived. Both clients sent Claude and Codex events once. The API rejected an extra version field. Sign-in, navigation, refresh, cookie paths and sign-out passed on both paths. |
 | 2026-12-13 | Mobile navigation | Scrolled the organization list with a simulated Safari toolbar and bottom safe area. Checked widths of 320, 390, 440, 932 and 1280 px in both themes. | Playwright 1.60, WebKit 26.4 | All 12 layouts passed. The background covered the toolbar area. The last row cleared the dock by 16 px. All three tabs worked. |

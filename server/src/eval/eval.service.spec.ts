@@ -53,11 +53,11 @@ describe('EvalService.seed', () => {
 
   it('answers 404 for an unknown session', async () => {
     const s = new EvalService(repo({ session: async () => null }));
-    await expect(s.seed('nope')).rejects.toBeInstanceOf(NotFoundException);
+    await expect(s.seed('nope', 'org')).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it('assembles repo, base commit, prompt and no feature', async () => {
-    expect(await new EvalService(repo()).seed('sid')).toEqual({
+    expect(await new EvalService(repo()).seed('sid', 'org')).toEqual({
       sessionId: 'sid',
       repo: 'a/b',
       baseCommit: 'c0ffee',
@@ -69,7 +69,7 @@ describe('EvalService.seed', () => {
 
   it('returns the block injected on the first prompt', async () => {
     const s = new EvalService(repo({ adviceBlock: async () => '[criteria] x' }));
-    expect((await s.seed('sid')).adviceBlock).toBe('[criteria] x');
+    expect((await s.seed('sid', 'org')).adviceBlock).toBe('[criteria] x');
   });
 
   it('includes the linked pull request', async () => {
@@ -82,7 +82,7 @@ describe('EvalService.seed', () => {
         }),
       }),
     );
-    expect((await s.seed('sid')).feature).toEqual({
+    expect((await s.seed('sid', 'org')).feature).toEqual({
       prNumber: 9,
       merged: true,
       mergeCommit: 'm1',

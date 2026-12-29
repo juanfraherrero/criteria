@@ -5,7 +5,7 @@ what to decide. The detail lives in the linked docs; this list says what and
 why. Update it in the PR that closes an item (delete the row) or finds a new
 one (add it).
 
-Last reviewed: 2026-12-13.
+Last reviewed: 2026-12-29.
 
 ## Next
 
@@ -14,7 +14,21 @@ Last reviewed: 2026-12-13.
 | `install.sh` / `install.ps1` can't install Codex alone | They run `criteria install` with no `--agent`, which installs **Claude** hooks: on a Codex-only machine, or one where Claude must stay unconnected, the installer does the wrong thing. Add an agent choice (e.g. `CRITERIA_AGENT=codex`) and `--server`/`--token` passthrough | `install.sh`, `install.ps1` |
 | `criteria install` with no `--agent` always picks Claude | Same root as above, for the CLI | `cmd/criteria/main.go` |
 | First release | `install.sh` downloads a release and none exists; the repo is private, so it can't download without auth either. Until then installs are `go install` / `make install`. Publishing needs the team's OK | AGENTS.md → Build, test, release |
-| TLS for the ingest API | The test server takes events over plain HTTP: prompts, file contents and secrets travel in the clear. Fine for test data only. Needs a domain (Caddy + DNS-01, or Cloudflare Tunnel; 80/443 are IceWarp's on the test server) | [deploy/README.md](../deploy/README.md#reaching-the-api) |
+| TLS on the test server | Self-hosters get Caddy (`setup.sh --domain`), but the test server still takes events over plain HTTP: 80/443 are IceWarp's there. Needs DNS-01 or a Cloudflare Tunnel | [deploy/README.md](../deploy/README.md#reaching-the-api) |
+| Move the test server to organizations | Deploying this branch renames `workspaces` → `organizations` (data stays in `default`). Then: create the team's organization, `criteria login` on each machine, unset `INGEST_TOKEN`; decide whether `default`'s history moves to the new organization (a SQL update of `installations.organization_id` and `repositories`) | [organizations.md](organizations.md#operating-it) |
+
+## Organizations and access
+
+| Item | Why | Where |
+|---|---|---|
+| Generic OIDC sign-in | GitHub covers "everyone in our GitHub org"; companies on Keycloak, Authentik, Okta or a self-hosted Gitea/Forgejo need OIDC: an identity plus groups mapped to organizations, same shape as `exchangeCode` + `autoJoin` | `server/src/auth/github-oauth.ts` |
+| Per-organization API keys | `ANTHROPIC_API_KEY`, `VOYAGE_API_KEY` and `GITHUB_TOKEN` are server-wide: one server serving several companies bills one account. Store them per organization (encrypted) | `server/src/env/env.ts` |
+| Audit log | Who created or revoked a token, changed a role or added a repository: today only `created_at` / `revoked_at` | `server/src/auth/` |
+| Token expiry by default | Tokens never expire unless `expires_at` is set (no UI for it yet). Offer an expiry for CI tokens | `/ui/settings`, admin CLI |
+| Organization switcher in the workspace | The settings and device pages switch organizations; the main workspace shows only the current one | `server/board/` |
+| GitHub sign-in behind the `/criteria/` proxy | The callback is `PUBLIC_URL/ui/auth/github/callback`; the proxy serves `/criteria/` only | `deploy/criteria/default.conf` |
+| Flush before a login switches organizations | Records still in the spool when `criteria login` moves to another organization go out with the new installation, into the new organization | `cmd/criteria/login.go` |
+| Check the new pages in a browser | `/ui/device`, `/ui/settings` and the GitHub button were tested through HTTP and e2e, not visually | `server/src/viewer/pages.ts` |
 
 ## Advice (context for a prompt)
 

@@ -23,7 +23,7 @@ import {
   insights,
   sessions,
 } from './../src/db/schema.js';
-import { DEFAULT_WORKSPACE } from './../src/ingest/ingest.repository.js';
+import { DEFAULT_ORGANIZATION } from './../src/auth/principal.js';
 import { configureApp } from './../src/setup.js';
 import { ViewerService } from './../src/viewer/viewer.service.js';
 
@@ -182,7 +182,7 @@ describe('Codex attempts in the insight pipeline (e2e)', () => {
       const [a] = await db
         .insert(attempts)
         .values({
-          workspaceId: DEFAULT_WORKSPACE,
+          organizationId: DEFAULT_ORGANIZATION,
           repo,
           branch: `feat/${i}`,
           outcome: bad(i) ? 'closed' : 'merged',

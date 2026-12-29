@@ -8,6 +8,7 @@ import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
 import { configureApp } from './../src/setup.js';
+import { claimRepo } from './organization.js';
 import {
   adviceLog,
   replayRuns,
@@ -17,7 +18,7 @@ import {
   insights,
 } from './../src/db/schema.js';
 import { sessionId } from './../src/ingest/ids.js';
-import { DEFAULT_WORKSPACE } from './../src/ingest/ingest.repository.js';
+import { DEFAULT_ORGANIZATION } from './../src/auth/principal.js';
 import { hashPassword } from './../src/viewer/auth.js';
 
 // The viewer over a real database: sign-in, the session list, polling a
@@ -192,6 +193,7 @@ describe('Viewer (e2e)', () => {
 
   it('shows the demo view: repos, replays with their sessions and evaluation, the player, features and insights', async () => {
     const repo = `acme/viewer-${randomUUID().slice(0, 8)}`;
+    await claimRepo(app.get(getDrizzleToken()), repo);
     const run = (side: 'with' | 'without', n: number, cost: number) => ({
       task: '4',
       side,
@@ -318,6 +320,7 @@ describe('Viewer (e2e)', () => {
 
   it('serves the repo’s groups tree with its insights, and the impact of its replays', async () => {
     const repo = `acme/groups-${randomUUID().slice(0, 8)}`;
+    await claimRepo(app.get(getDrizzleToken()), repo);
     const db: NodePgDatabase = app.get(getDrizzleToken());
     const id = (n: string) => `${repo}#${n}`;
     const centroid = Array<number>(EMBEDDING_DIMENSIONS).fill(0);
@@ -352,7 +355,7 @@ describe('Viewer (e2e)', () => {
       unsureRate: 0.4,
     });
     const insight = (over: Partial<typeof insights.$inferInsert>) => ({
-      workspaceId: DEFAULT_WORKSPACE,
+      organizationId: DEFAULT_ORGANIZATION,
       repo,
       category: 'ux',
       kind: 'repo',
@@ -441,8 +444,16 @@ describe('Viewer (e2e)', () => {
         savingUsd: 0.25,
       }),
     ]);
+    // A repository of the organization with no groups yet: an empty list.
+    // One that isn't the organization's: 404, whether it exists or not.
+    const empty = `acme/none-${randomUUID().slice(0, 8)}`;
     await server()
-      .get(`/ui/api/groups?repo=acme/none-${randomUUID().slice(0, 8)}`)
+      .get(`/ui/api/groups?repo=${empty}`)
+      .set('Cookie', cookie)
+      .expect(404);
+    await claimRepo(db, empty);
+    await server()
+      .get(`/ui/api/groups?repo=${empty}`)
       .set('Cookie', cookie)
       .expect(200, []);
 
@@ -615,6 +626,7 @@ describe('Viewer (e2e)', () => {
     const db: NodePgDatabase = app.get(getDrizzleToken());
     const external = randomUUID();
     const repo = 'acme/' + external;
+    await claimRepo(db, repo);
     const prompt = 'Run the checks';
     const block = '[criteria] Use make check';
     const hook = {

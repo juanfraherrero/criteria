@@ -1,5 +1,6 @@
 import { Body, Controller, HttpCode, Post, UseGuards } from '@nestjs/common';
-import { IngestTokenGuard } from './ingest-token.guard.js';
+import { ApiTokenGuard } from '../auth/api-token.guard.js';
+import { CurrentPrincipal, type Principal } from '../auth/principal.js';
 import {
   type IngestBatch,
   ingestBatchSchema,
@@ -8,7 +9,7 @@ import {
 import { IngestService } from './ingest.service.js';
 
 @Controller('v1/events')
-@UseGuards(IngestTokenGuard)
+@UseGuards(ApiTokenGuard)
 export class IngestController {
   constructor(private readonly ingest: IngestService) {}
 
@@ -17,7 +18,8 @@ export class IngestController {
   @HttpCode(200)
   append(
     @Body({ schema: ingestBatchSchema }) batch: IngestBatch,
+    @CurrentPrincipal() principal: Principal,
   ): Promise<IngestResult> {
-    return this.ingest.ingest(batch);
+    return this.ingest.ingest(batch, principal);
   }
 }

@@ -26,8 +26,8 @@ export function featureSeed(f: FeatureFacts): NonNullable<Seed['feature']> {
 export class EvalService {
   constructor(private readonly repository: EvalRepository) {}
 
-  async seed(externalId: string): Promise<Seed> {
-    const session = await this.repository.session(externalId);
+  async seed(externalId: string, organizationId: string): Promise<Seed> {
+    const session = await this.repository.session(externalId, organizationId);
     if (!session) throw new NotFoundException('Session not found');
     const first = await this.repository.firstPrompt(session.id);
     const ref = await this.repository.refAt(session.id, first?.seq ?? null);

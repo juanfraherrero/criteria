@@ -33,8 +33,12 @@ func init() {
 const usage = `Criteria records what your coding agents do.
 
 usage:
+  criteria login     [--server URL] [--no-browser]
+                            sign this machine in to a Criteria server: approve it in the
+                            browser, and it gets its own token for your organization
+  criteria logout           forget this machine's token
   criteria install   [--agent claude|codex] [--scope user|project] [--settings PATH] [--thinking-summaries]
-                     [--server URL --token TOKEN]
+                     [--server URL [--token TOKEN]]   (no token: signs in like criteria login)
   criteria uninstall [--agent claude|codex] [--scope user|project] [--settings PATH]
   criteria status    [--agent claude|codex] [--scope user|project] [--settings PATH]
   criteria flush            send the spool to the server now (hooks start it on their own)
@@ -47,7 +51,7 @@ usage:
   criteria version
 
 CRITERIA_HOME sets where Criteria keeps its data (default ~/.criteria).
---server and --token are saved in CRITERIA_HOME/config.json; CRITERIA_SERVER and
+The server and token are saved in CRITERIA_HOME/config.json; CRITERIA_SERVER and
 CRITERIA_TOKEN override them. Without a server, records stay in the spool.
 `
 
@@ -73,6 +77,16 @@ func main() {
 		}
 	case "analyze":
 		if err := runAnalyze(args, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "criteria:", err)
+			os.Exit(1)
+		}
+	case "login":
+		if err := runLogin(args, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "criteria:", err)
+			os.Exit(1)
+		}
+	case "logout":
+		if err := runLogout(args, os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, "criteria:", err)
 			os.Exit(1)
 		}
@@ -110,8 +124,8 @@ func runSettings(cmd string, args []string, out io.Writer) error {
 	scope := fl.String("scope", string(agent.ScopeUser), "user (every project) or project (this directory)")
 	path := fl.String("settings", "", "settings file to change (overrides --scope)")
 	thinking := fl.Bool("thinking-summaries", false, "also ask the agent to write reasoning summaries (install only)")
-	server := fl.String("server", "", "the ingest API to send records to, e.g. http://host:3000 (install only)")
-	token := fl.String("token", "", "the ingest API's token (install only; or CRITERIA_TOKEN)")
+	server := fl.String("server", "", "the Criteria server to send records to, e.g. https://criteria.acme.dev (install only)")
+	token := fl.String("token", "", "an API token (install only; or CRITERIA_TOKEN); without one, install signs in in the browser")
 	if err := fl.Parse(args); err != nil {
 		return err
 	}
@@ -201,8 +215,16 @@ func status(out io.Writer, a agent.Agent, settingsPath string) error {
 		fmt.Fprintf(out, "server: %v\n", err)
 	} else if cfg.Sends() {
 		fmt.Fprintf(out, "server: %s (records are sent in the background; criteria flush sends now)\n", cfg.Server)
+		switch {
+		case cfg.Token == "":
+			fmt.Fprintln(out, "account: signed out (criteria login)")
+		case cfg.User != "":
+			fmt.Fprintf(out, "account: %s in organization %s\n", cfg.User, cfg.Organization)
+		case cfg.Organization != "":
+			fmt.Fprintf(out, "account: organization %s\n", cfg.Organization)
+		}
 	} else {
-		fmt.Fprintln(out, "server: none (records stay in the spool; criteria install --server URL --token TOKEN)")
+		fmt.Fprintln(out, "server: none (records stay in the spool; criteria login --server URL)")
 	}
 	spool := filepath.Join(h, store.SpoolFile)
 	n, err := countLines(spool)

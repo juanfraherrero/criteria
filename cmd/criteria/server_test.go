@@ -41,7 +41,8 @@ func TestReinstallKeepsTheSavedToken(t *testing.T) {
 	if err != nil || c.Token != token {
 		t.Fatalf("token after reinstall %q, %v; want the saved one", c.Token, err)
 	}
-	// A first install without any token is still refused.
+	// A first install without any token signs in; with the server down, that fails.
+	fastLogin(t) // never a real browser in tests
 	t.Setenv("CRITERIA_HOME", t.TempDir())
 	if err := saveServer(io.Discard, "http://127.0.0.1:1", ""); err == nil {
 		t.Fatal("first install without a token: want an error")

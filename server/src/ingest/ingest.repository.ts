@@ -3,8 +3,6 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { events, installations, sessionRefs, sessions } from '../db/schema.js';
 
-export const DEFAULT_WORKSPACE = '00000000-0000-0000-0000-000000000000';
-
 export type InstallationRow = typeof installations.$inferInsert;
 export type SessionRow = typeof sessions.$inferInsert;
 export type EventRow = typeof events.$inferInsert;
