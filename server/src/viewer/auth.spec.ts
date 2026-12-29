@@ -3,11 +3,16 @@ import {
   hashPassword,
   isPasswordHash,
   issueSession,
+  readSession,
   sessionIsValid,
   verifyPassword,
 } from './auth.js';
 
 const secret = 's'.repeat(32);
+const who = {
+  organizationId: '11111111-2222-3333-4444-555555555555',
+  userId: '66666666-7777-8888-9999-000000000000',
+};
 
 describe('master password', () => {
   it('verifies the right password against its hash and refuses others', async () => {
@@ -29,7 +34,7 @@ describe('viewer session', () => {
     const now = 1_000_000;
     const hour = 60 * 60 * 1000;
     for (const rememberMe of [false, true]) {
-      const { token, maxAge } = issueSession(secret, rememberMe, now);
+      const { token, maxAge } = issueSession(secret, who, rememberMe, now);
       expect(maxAge).toBe(rememberMe ? 30 * 24 * hour : 12 * hour);
       expect(sessionIsValid(secret, token, now + maxAge - 1)).toBe(true);
       expect(sessionIsValid(secret, token, now + maxAge)).toBe(false);
@@ -37,14 +42,31 @@ describe('viewer session', () => {
   });
 
   it('refuses a cookie signed with another secret, tampered with, or missing', () => {
-    const { token, maxAge } = issueSession(secret);
+    const { token, maxAge } = issueSession(secret, who);
     expect(sessionIsValid('o'.repeat(32), token)).toBe(false);
-    const [, mac] = token.split('.');
-    expect(sessionIsValid(secret, `${Date.now() + 10 * maxAge}.${mac}`)).toBe(
+    const [, org, user, mac] = token.split('.');
+    expect(
+      sessionIsValid(secret, `${Date.now() + 10 * maxAge}.${org}.${user}.${mac}`),
+    ).toBe(
       false,
     );
     expect(sessionIsValid(secret, undefined)).toBe(false);
     expect(sessionIsValid(secret, 'garbage')).toBe(false);
+  });
+
+  it('carries the organization and the user, or no user for the master password', () => {
+    expect(readSession(secret, issueSession(secret, who).token)).toEqual(who);
+    const admin = { organizationId: who.organizationId, userId: null };
+    expect(readSession(secret, issueSession(secret, admin).token)).toEqual(admin);
+  });
+
+  it('refuses a cookie whose organization or user was swapped', () => {
+    const { token } = issueSession(secret, who);
+    const [exp, , user, mac] = token.split('.');
+    const other = '99999999-2222-3333-4444-555555555555';
+    expect(readSession(secret, `${exp}.${other}.${user}.${mac}`)).toBeNull();
+    const [e2, org, , mac2] = token.split('.');
+    expect(readSession(secret, `${e2}.${org}.-.${mac2}`)).toBeNull();
   });
 });
 

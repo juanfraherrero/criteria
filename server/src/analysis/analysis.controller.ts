@@ -22,7 +22,9 @@ import {
   replayUploadSchema,
   ReplaysRepository,
 } from './replays.js';
-import { IngestTokenGuard } from '../ingest/ingest-token.guard.js';
+import { ApiTokenGuard } from '../auth/api-token.guard.js';
+import { CurrentPrincipal, type Principal } from '../auth/principal.js';
+import { AuthService } from '../auth/auth.service.js';
 import {
   type SyncRequest,
   syncRequestSchema,
@@ -30,14 +32,16 @@ import {
 } from './analysis.schemas.js';
 import { AnalysisService } from './analysis.service.js';
 
-// Analysis jobs, run on demand. Same token as ingest for the POC.
+// Analysis jobs, run on demand by any member, on their organization's
+// repositories only (404 for any other).
 @Controller('v1/analysis')
-@UseGuards(IngestTokenGuard)
+@UseGuards(ApiTokenGuard)
 export class AnalysisController {
   constructor(
     private readonly analysis: AnalysisService,
     private readonly insights: InsightsService,
     private readonly replays: ReplaysRepository,
+    private readonly auth: AuthService,
   ) {}
 
   // Uploads a with/without comparison's results (re-uploading replaces them).
@@ -45,39 +49,53 @@ export class AnalysisController {
   @HttpCode(200)
   async uploadReplays(
     @Body({ schema: replayUploadSchema }) u: ReplayUpload,
+    @CurrentPrincipal() p: Principal,
   ): Promise<{ saved: number }> {
+    await this.auth.assertRepo(p, u.repo);
     return { saved: await this.replays.save(u) };
   }
 
   // Runs the LLM analysis of a repo's attempts and writes its insights.
   @Post('insights')
   @HttpCode(200)
-  runInsights(
+  async runInsights(
     @Body({ schema: insightsRequestSchema }) req: InsightsRequest,
+    @CurrentPrincipal() p: Principal,
   ): Promise<InsightsResult> {
+    await this.auth.assertRepo(p, req.repo);
     return this.insights.run(req);
   }
 
   @Get('insights')
-  listInsights(
+  async listInsights(
     @Query('repo', { schema: z.string().regex(/^[\w.-]+\/[\w.-]+$/) })
     repo: string,
+    @CurrentPrincipal() p: Principal,
   ): Promise<InsightRow[]> {
+    await this.auth.assertRepo(p, repo);
     return this.insights.list(repo);
   }
 
   @Post('sync')
   @HttpCode(200)
-  sync(
+  async sync(
     @Body({ schema: syncRequestSchema }) req: SyncRequest,
+    @CurrentPrincipal() p: Principal,
   ): Promise<SyncResult> {
+    // A repository nobody has recorded yet can be synced by an organization
+    // the claim rules give it to (docs/organizations.md).
+    await this.auth.claimSeen(p.organizationId, [req.repo]);
+    await this.auth.assertRepo(p, req.repo);
     return this.analysis.sync(req);
   }
 
   @Get('attempts/:id/digest')
-  digest(
+  async digest(
     @Param('id', ParseUUIDPipe) id: string,
+    @CurrentPrincipal() p: Principal,
   ): Promise<{ digest: Digest; text: string }> {
+    const repo = await this.analysis.repoOfAttempt(id);
+    if (repo) await this.auth.assertRepo(p, repo);
     return this.analysis.digestOf(id);
   }
 }

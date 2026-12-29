@@ -14,7 +14,7 @@ import {
   features,
   sessions,
 } from './../src/db/schema.js';
-import { DEFAULT_WORKSPACE } from './../src/ingest/ingest.repository.js';
+import { DEFAULT_ORGANIZATION } from './../src/auth/principal.js';
 import { configureApp } from './../src/setup.js';
 
 // Needs a migrated database, as criteria_writer (see app.e2e-spec.ts).
@@ -77,7 +77,7 @@ describe('GET /v1/eval/seed (e2e)', () => {
     const [feature] = await db
       .insert(features)
       .values({
-        workspaceId: DEFAULT_WORKSPACE,
+        organizationId: DEFAULT_ORGANIZATION,
         repo,
         prNumber: 12,
         title: 'Export',
@@ -96,7 +96,7 @@ describe('GET /v1/eval/seed (e2e)', () => {
     const [attempt] = await db
       .insert(attempts)
       .values({
-        workspaceId: DEFAULT_WORKSPACE,
+        organizationId: DEFAULT_ORGANIZATION,
         repo,
         branch: 'feat/x',
         featureId: feature.id,

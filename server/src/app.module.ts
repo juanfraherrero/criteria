@@ -5,6 +5,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { ENV, type Env } from './env/env.js';
 import { AdviseModule } from './advise/advise.module.js';
 import { AnalysisModule } from './analysis/analysis.module.js';
+import { AuthModule } from './auth/auth.module.js';
 import { EvalModule } from './eval/eval.module.js';
 import { EnvModule } from './env/env.module.js';
 import { HealthController } from './health.controller.js';
@@ -23,6 +24,7 @@ import { ViewerModule } from './viewer/viewer.module.js';
       inject: [ENV],
       useFactory: (env: Env) => ({ drizzle, connection: env.DATABASE_URL }),
     }),
+    AuthModule,
     IngestModule,
     ViewerModule,
     AnalysisModule,

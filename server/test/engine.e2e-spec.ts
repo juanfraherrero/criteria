@@ -19,13 +19,14 @@ import {
   insights,
   sessions,
 } from './../src/db/schema.js';
-import { DEFAULT_WORKSPACE } from './../src/ingest/ingest.repository.js';
+import { DEFAULT_ORGANIZATION } from './../src/auth/principal.js';
 import {
   frictionCheckSchema,
   pairAnalysisSchema,
 } from './../src/pipeline/extract/prompts.js';
 import { nodeNameSchema } from './../src/pipeline/grouping/grouping.schemas.js';
 import { configureApp } from './../src/setup.js';
+import { claimRepo } from './organization.js';
 import { hashPassword } from './../src/viewer/auth.js';
 
 // The Engine API over a real database, as criteria_writer: the tree, and
@@ -96,6 +97,7 @@ describe('Engine (e2e)', () => {
     ) as INestApplication<App>;
     await app.init();
     db = app.get(getDrizzleToken());
+    await claimRepo(db, repo);
     const login = await server().post('/ui/login').send({ password });
     cookie = String(login.headers['set-cookie']).split(';')[0];
 
@@ -137,7 +139,7 @@ describe('Engine (e2e)', () => {
       const [a] = await db
         .insert(attempts)
         .values({
-          workspaceId: DEFAULT_WORKSPACE,
+          organizationId: DEFAULT_ORGANIZATION,
           repo,
           branch: `feat/${i}`,
           outcome: i === 5 ? 'abandoned' : 'merged',
@@ -158,7 +160,7 @@ describe('Engine (e2e)', () => {
           .values({ attemptId: a.id, sessionId: stored.id });
     }
     await db.insert(insights).values({
-      workspaceId: DEFAULT_WORKSPACE,
+      organizationId: DEFAULT_ORGANIZATION,
       repo,
       category: 'ux',
       kind: 'repo',
@@ -194,9 +196,12 @@ describe('Engine (e2e)', () => {
     await post('pipeline', { repo, minSplit: 1 }).expect(400);
   });
 
-  it('answers an empty list for a repo with no groups', async () => {
+  it('answers an empty list for a repo with no groups, 404 for one of no organization', async () => {
+    const none = `acme/none-${randomUUID().slice(0, 8)}`;
+    await server().get(`/ui/api/engine?repo=${none}`).set('Cookie', cookie).expect(404);
+    await claimRepo(db, none);
     await server()
-      .get(`/ui/api/engine?repo=acme/none-${randomUUID().slice(0, 8)}`)
+      .get(`/ui/api/engine?repo=${none}`)
       .set('Cookie', cookie)
       .expect(200, []);
   });

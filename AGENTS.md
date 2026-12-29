@@ -31,6 +31,8 @@ on `v*` tags, CI on the three OSes.
 ```
 cmd/criteria/main.go        CLI: install | uninstall | status | hook | version; agent registry init
 cmd/criteria/eval.go        `criteria eval`: flag wiring only (docs/eval.md)
+cmd/criteria/login.go       `criteria login` (device flow → personal token, organization, user in config.json) and `logout`
+cmd/criteria/server.go      saving the server: `GET /v1/me` says who the token is; no token → login
 cmd/criteria/analyze.go     `criteria analyze`: POST /v1/analysis/sync, /v1/analysis/insights, then /v1/analysis/pipeline
                            for the current repo, prints a summary and the UI link
 cmd/criteria/hook.go        `criteria hook <agent>`: stdin → event.Record (+ transcript lines) → store;
@@ -52,7 +54,7 @@ internal/transcript/       incremental transcript reading: offsets in $CRITERIA_
                            only complete lines, restarts if the file shrank; Claude subagent
                            files under <session>/subagents/*.jsonl
 internal/store/            Store interface; jsonl.go = the spool, Criteria's outbox (seq per record)
-internal/config/           server URL + token (config.json), installation ID
+internal/config/           server URL, token, organization, user (config.json), installation ID (reset on a new organization)
 internal/sender/           `criteria flush`: sends the spool to the ingest API in batches, empties it
 internal/gitref/           repo (owner/name of origin), branch, commit of a directory; sent with
                            SessionStart and UserPromptSubmit hooks (server: session_refs)
@@ -66,7 +68,11 @@ server/                    NestJS service in front of Postgres: owns the schema 
                            server/drizzle/), POST /v1/events (ingest, Zod-validated),
                            POST /v1/analysis/sync (GitHub PRs → features, sessions → attempts),
                            GET /v1/eval/seed/:sessionId (what `criteria eval` replays),
-                           GET /health. Has its own AGENTS.md
+                           GET /health, /v1/me, /v1/auth/device*. Has its own AGENTS.md
+server/src/auth/           organizations, users, memberships, API tokens, repository ownership,
+                           device codes, GitHub OAuth; ApiTokenGuard + Principal on every request
+server/src/admin.ts        the server's admin CLI (node dist/admin.js): orgs, members, tokens, repos
+docs/organizations.md      organizations → repositories → sessions, tokens, login, GitHub sign-in, security
 docs/ingest-api.md         the ingest API contract Criteria's client follows
 docs/advise-api.md         the advise API contract (context for a prompt)
 docs/eval.md               `criteria eval`: shadow runs with and without advice, env vars, cost
@@ -74,8 +80,8 @@ docs/insight-pipeline.md   the insight pipeline: stages (group, complexity, extr
 docs/testing.md            test rules for every PR, the catalog of every test, checks run by hand
 docs/backlog.md            everything pending: fixes, checks, decisions
 scripts/test-catalog.mjs   CI check: the catalog lists exactly the tests in the code
-deploy/                    compose.yaml (Postgres 18 with pgvector + migrate job), initdb roles, smoke.sh,
-                           README (local run, server setup, SSH deploy)
+deploy/                    setup.sh (one-step self-host), compose.yaml (Postgres 18 with pgvector, API,
+                           migrate job, Caddy for HTTPS), initdb roles, smoke.sh, README
 docs/storage-design.md     the schema, why, roadmap, open issues
 install.sh / install.ps1   release installers (download, checksum, install, `criteria install`)
 .goreleaser.yaml           linux/darwin/windows × amd64/arm64 → criteria_<os>_<arch>.{tar.gz,zip}
@@ -189,7 +195,14 @@ make install AGENT=codex   # go install + criteria install --agent $(AGENT)
 - Don't change agent behaviour (event lists, sync/async, turn records) as a
   side effect of another task: propose it in its own PR.
 
-## Current state (2026-12-13)
+## Current state (2026-12-29)
+
+- **Organizations** (docs/organizations.md): every session, repository and
+  derived row belongs to one organization; `criteria` authenticates with a
+  personal token from `criteria login`; the UI signs in with GitHub, a token
+  or the master password and scopes every query to the organization. The
+  legacy `INGEST_TOKEN` still works, as the `default` organization.
+  `deploy/setup.sh` self-hosts in one step (Caddy for HTTPS).
 
 - `main` has the whole pipeline: hooks → spool (seq per record) → detached
   `criteria flush` → ingest API (`server/`, `POST /v1/events`) → Postgres.

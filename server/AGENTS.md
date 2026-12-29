@@ -70,6 +70,20 @@ it, [../deploy/README.md](../deploy/README.md).
 - The groups and engine APIs remain behind `UiSessionGuard`. The Criteria
   proxy gives engine requests a long timeout. `engine.runs.ts` limits each
   repository to one run per action.
+- `src/auth/` is who may do what (docs/organizations.md). Every `/v1`
+  controller uses `ApiTokenGuard` (personal `crt_` tokens, or the legacy
+  `INGEST_TOKEN` as owner of `default`); every `/ui/api` one `UiSessionGuard`
+  (signed cookie: expiry, organization, user; membership re-checked per
+  request). Both set the request's `Principal`, read with `@CurrentPrincipal()`.
+  **A new endpoint that takes a repo calls `auth.assertRepo(p, repo)`** (404
+  for another organization's); one without a repo filters by
+  `p.organizationId` in SQL (sessions through `installations.organization_id`).
+  Derived rows take their organization from the repo (`db/organization.ts`).
+  Ingest claims repositories (`claimSeen`, rules in `auth/rules.ts`). The
+  writer may update and delete `organizations`, `users`, `memberships`,
+  `api_tokens`, `device_codes` and `repositories`. `test/organizations.e2e-spec.ts`
+  proves the isolation; tests that insert derived rows directly register their
+  repo first (`test/organization.ts`).
 - Never log request bodies.
 - The data is sensitive (prompts, file contents, secrets): no telemetry to
   third-party services. The scaffold's `@nestjs/observe` was removed on purpose.

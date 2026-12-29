@@ -20,7 +20,7 @@ knows them, without coupling the schema to any orchestrator.
 
 | Concept | What it is | In the POC |
 |---|---|---|
-| Workspace | Owner of the data. Later: users, roles, access. | One fixed row, `default`. |
+| Organization (was Workspace) | Owner of the data: members, tokens, repositories ([organizations.md](organizations.md)). | `default` holds what was recorded before organizations. |
 | Installation | Who writes: one Criteria installation on one machine. Gives provenance and idempotency. | Criteria registers it itself, no token. |
 | Session | One run of Claude Code or Codex, subagents included. The unit of a trace. | Used. |
 | Event | Anything that happened, raw JSONB, read through `source` + `type` + `version`. | Used. |
@@ -135,9 +135,11 @@ create table channel_sessions (
   (`user`, `assistant`, `attachment`, `system`, …), hooks theirs.
 - **No coupling to Board or Orca.** We store what we see; each orchestrator
   contributes its grouping through `channel_sessions`.
-- **Multi-user later.** Everything hangs off `workspace_id`: `users`,
-  `workspace_members(role)` and per-channel access can be added without
-  touching `events`.
+- **Multi-user, done without touching `events`.** `workspaces` became
+  `organizations` (`workspace_id` → `organization_id`), with `users`,
+  `memberships(role)`, `api_tokens`, `device_codes` and `repositories`
+  around it. An event's organization is its installation's
+  ([organizations.md](organizations.md)).
 - Borrowed from Vercel Board as ideas, not format: an append-only log, threads
   as the unit of a conversation, parent links, actor = principal + profile,
   versioned payloads, idempotency keys.

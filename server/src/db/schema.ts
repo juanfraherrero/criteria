@@ -25,20 +25,118 @@ const updatedAt = () =>
   timestamp('updated_at', { withTimezone: true }).notNull().defaultNow();
 const data = () => jsonb('data').notNull().default({});
 
-// Owner of the data. One row in the POC, 'default', seeded by a migration.
-export const workspaces = pgTable('workspaces', {
+// The tenant: everything below belongs to one organization
+// (docs/organizations.md). 'default' (the all-zero id) is seeded by a
+// migration and owns what the legacy INGEST_TOKEN sends.
+export const organizations = pgTable('organizations', {
   id: uuid('id').primaryKey(),
   name: text('name').notNull(),
+  slug: text('slug').notNull().unique(), // url-safe handle: acme
+  // GitHub owners (orgs or users) whose repositories this organization claims
+  // when its members record a session in them. Empty: any owner no other
+  // organization lists.
+  githubOwners: text('github_owners').array().notNull().default([]),
   createdAt: createdAt(),
+  data: data(),
 });
 
-// Who writes: one Criteria installation on one machine. Registers itself.
+// A person (or a bot) that signs in to the UI and owns API tokens.
+export const users = pgTable('users', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  login: text('login').notNull().unique(), // the GitHub login when from GitHub
+  name: text('name'),
+  email: text('email'),
+  githubId: bigint('github_id', { mode: 'number' }).unique(),
+  createdAt: createdAt(),
+  disabledAt: timestamp('disabled_at', { withTimezone: true }),
+  data: data(),
+});
+
+// Who belongs to which organization, and with what role.
+export const memberships = pgTable(
+  'memberships',
+  {
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    role: text('role').notNull().default('member'), // owner | admin | member
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.organizationId, t.userId] }),
+    index('memberships_user').on(t.userId),
+  ],
+);
+
+// A personal API token: what `criteria` sends as its bearer token. Only its
+// SHA-256 is stored; the token itself is shown once (docs/organizations.md).
+export const apiTokens = pgTable(
+  'api_tokens',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(), // laptop, ci, …
+    tokenHash: text('token_hash').notNull().unique(), // sha256 hex
+    prefix: text('prefix').notNull(), // first characters, to recognise it
+    createdAt: createdAt(),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  },
+  (t) => [index('api_tokens_user').on(t.userId)],
+);
+
+// `criteria login`: a device asks for a code, a signed-in person approves it
+// in the browser, the device then picks up a new API token once.
+export const deviceCodes = pgTable('device_codes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  deviceCodeHash: text('device_code_hash').notNull().unique(), // sha256 hex
+  userCode: text('user_code').notNull().unique(), // ABCD-EFGH, typed by a person
+  clientName: text('client_name').notNull(), // the device's host name
+  status: text('status').notNull().default('pending'), // pending | approved | denied | used
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }),
+  organizationId: uuid('organization_id').references(() => organizations.id, {
+    onDelete: 'cascade',
+  }),
+  createdAt: createdAt(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+});
+
+// A GitHub repository (owner/name) and the one organization that owns its
+// data. A repository belongs to at most one organization on a server: the
+// derived tables below are keyed by its name.
+export const repositories = pgTable(
+  'repositories',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    fullName: text('full_name').notNull().unique(), // owner/name
+    source: text('source').notNull(), // ingest | admin
+    createdAt: createdAt(),
+    data: data(),
+  },
+  (t) => [index('repositories_organization').on(t.organizationId)],
+);
+
+// Who writes: one Criteria installation on one machine. Registers itself with
+// its first batch, in the organization of the token that sent it.
 export const installations = pgTable('installations', {
   id: uuid('id').primaryKey(),
-  workspaceId: uuid('workspace_id')
+  organizationId: uuid('organization_id')
     .notNull()
-    .references(() => workspaces.id),
-  writeTokenHash: text('write_token_hash').unique(), // null in the POC: no auth
+    .references(() => organizations.id),
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+  writeTokenHash: text('write_token_hash').unique(), // unused: tokens are api_tokens
   createdAt: createdAt(),
   data: data(), // host, os_user, criteria version
 });
@@ -95,9 +193,9 @@ export const events = pgTable(
 // Phase 4: empty for now. Filled by whoever knows the channel (Board, Orca, …).
 export const channels = pgTable('channels', {
   id: uuid('id').primaryKey(),
-  workspaceId: uuid('workspace_id')
+  organizationId: uuid('organization_id')
     .notNull()
-    .references(() => workspaces.id),
+    .references(() => organizations.id),
   name: text('name'),
   createdAt: createdAt(),
   data: data(),
@@ -126,9 +224,9 @@ export const features = pgTable(
   'features',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    workspaceId: uuid('workspace_id')
+    organizationId: uuid('organization_id')
       .notNull()
-      .references(() => workspaces.id),
+      .references(() => organizations.id),
     repo: text('repo').notNull(), // owner/name
     prNumber: integer('pr_number').notNull(),
     title: text('title').notNull(),
@@ -176,9 +274,9 @@ export const attempts = pgTable(
   'attempts',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    workspaceId: uuid('workspace_id')
+    organizationId: uuid('organization_id')
       .notNull()
-      .references(() => workspaces.id),
+      .references(() => organizations.id),
     repo: text('repo').notNull(), // owner/name
     branch: text('branch').notNull(),
     featureId: uuid('feature_id').references(() => features.id),
@@ -259,9 +357,9 @@ export const insights = pgTable(
   'insights',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    workspaceId: uuid('workspace_id')
+    organizationId: uuid('organization_id')
       .notNull()
-      .references(() => workspaces.id),
+      .references(() => organizations.id),
     repo: text('repo').notNull(),
     category: text('category').notNull(),
     kind: text('kind').notNull(), // repo | intent

@@ -1,8 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
+import { AuthService } from '../auth/auth.service.js';
+import type { Principal } from '../auth/principal.js';
 import { sessionId } from './ids.js';
 import type { IngestBatch, IngestResult } from './ingest.schemas.js';
 import {
-  DEFAULT_WORKSPACE,
   type EventRow,
   IngestRepository,
   type RefRow,
@@ -13,12 +14,25 @@ import { parseEvent } from './sources.js';
 
 @Injectable()
 export class IngestService {
-  constructor(private readonly repository: IngestRepository) {}
+  constructor(
+    private readonly repository: IngestRepository,
+    private readonly auth: AuthService,
+  ) {}
 
   // Reads each event through its source's schema: the valid ones are stored,
   // the rest come back with their issues, so one bad event never holds back a batch.
-  async ingest(batch: IngestBatch): Promise<IngestResult> {
+  // The installation registers in the organization of the token that first
+  // sends it; a token of another organization can't write to it (409).
+  async ingest(batch: IngestBatch, principal: Principal): Promise<IngestResult> {
     const { installation } = batch;
+    const registered = await this.auth.repository.installationOrganization(
+      installation.id,
+    );
+    if (registered && registered !== principal.organizationId) {
+      throw new ConflictException(
+        'This installation sends to another organization: run `criteria login` again to start a new one',
+      );
+    }
     const rejected: IngestResult['rejected'] = [];
     const rows: EventRow[] = [];
     const refs: RefRow[] = [];
@@ -81,7 +95,8 @@ export class IngestService {
     const accepted = await this.repository.append(
       {
         id: installation.id,
-        workspaceId: DEFAULT_WORKSPACE,
+        organizationId: principal.organizationId,
+        userId: principal.userId,
         data: {
           host: installation.host,
           osUser: installation.osUser,
@@ -91,6 +106,10 @@ export class IngestService {
       [...sessionsById.values()],
       rows,
       refs,
+    );
+    await this.auth.claimSeen(
+      principal.organizationId,
+      refs.map((r) => r.repo).filter((r): r is string => !!r),
     );
     return { accepted, duplicates: rows.length - accepted, rejected };
   }

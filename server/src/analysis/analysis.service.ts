@@ -5,7 +5,6 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { type Digest, digest, renderDigest } from './digest.js';
-import { DEFAULT_WORKSPACE } from '../ingest/ingest.repository.js';
 import { AnalysisRepository, type FeatureRow } from './analysis.repository.js';
 import type { SyncRequest, SyncResult } from './analysis.schemas.js';
 import {
@@ -23,6 +22,10 @@ const stateOf = (p: Pull) =>
 
 @Injectable()
 export class AnalysisService {
+  async repoOfAttempt(id: string): Promise<string | null> {
+    return (await this.repository.attempt(id))?.repo ?? null;
+  }
+
   // An attempt's digest: as JSON, or as the text the LLM steps read.
   async digestOf(id: string): Promise<{ digest: Digest; text: string }> {
     const attempt = await this.repository.attempt(id);
@@ -69,7 +72,6 @@ export class AnalysisService {
               deletions: f.deletions,
             }));
       rows.push({
-        workspaceId: DEFAULT_WORKSPACE,
         repo,
         prNumber: p.number,
         title: p.title,

@@ -1,18 +1,40 @@
 # deploy
 
-Postgres for Criteria traces, and how it reaches the server. The schema and
-why it looks like this: [docs/storage-design.md](../docs/storage-design.md).
+A self-hosted Criteria server: Postgres, the API (which serves the UI) and,
+optionally, Caddy with automatic HTTPS. The quick path is
+[the README's self-host section](../README.md#self-host-in-5-minutes):
+`./deploy/setup.sh --org NAME --owner GITHUB_LOGIN [--domain DOMAIN | --open]`.
+The schema and why it looks like this: [docs/storage-design.md](../docs/storage-design.md);
+organizations and access: [docs/organizations.md](../docs/organizations.md).
 
+- `setup.sh`: writes `.env` with fresh secrets (only when missing), starts
+  `db`, runs `migrate`, starts `api` (and `caddy` with a domain), creates the
+  organization and prints its owner's token. Safe to re-run.
 - `compose.yaml`: `db` (Postgres 18, bound to `127.0.0.1` only), `api` (the
-  ingest API from `server/`, connected as `criteria_writer`) and `migrate` (the
-  same image running `npm run db:migrate`, then exiting).
+  API from `server/`, connected as `criteria_writer`), `migrate` (the
+  same image running `npm run db:migrate`, then exiting) and `caddy`
+  (profile `https`: TLS for `CRITERIA_DOMAIN`, proxying to `api`).
 - `initdb/10-roles.sh` sets login passwords on a new volume. The first SQL
   files grant permissions under the original role names. The `criteria_roles`
   change renames the same roles to `criteria_writer` and `criteria_reader`.
   Use SCRAM passwords. PostgreSQL clears MD5 passwords on a role rename.
-- `smoke.sh`: checks a migrated database (tables, default workspace, lz4, the
-  writer appends but can't update or delete). CI runs it.
-- `.env.example`: the passwords and port. The real `.env` is never committed.
+- `smoke.sh`: checks a migrated database (tables, default organization, lz4, the
+  writer appends but can't update or delete events). CI runs it.
+- `.env.example`: every setting, explained. The real `.env` is never committed.
+
+## Administer organizations
+
+From the UI: `/ui/settings` (owners and admins: members, roles, repositories,
+GitHub owners, tokens). From the host, the admin CLI:
+
+```sh
+dc="docker compose -f deploy/compose.yaml --env-file deploy/.env"
+$dc exec api node dist/admin.js help
+$dc exec api node dist/admin.js org create --name "Acme Labs" --github-owner acme-labs
+$dc exec api node dist/admin.js member add --org acme-labs --login octocat --role admin
+$dc exec api node dist/admin.js token create --org acme-labs --login ci-bot --name ci
+$dc exec api node dist/admin.js user disable --login someone   # every token and session stops
+```
 
 Migrations live in `server/drizzle/`. A schema change is a new one
 (`cd server && npm run db:generate -- --name <what>`), never an edit to one
@@ -127,18 +149,26 @@ the database stays private.
 
 ### Reaching the API
 
-`CRITERIA_API_BIND` decides who reaches it: `127.0.0.1` (the default) keeps it
-on the server; `0.0.0.0` opens `CRITERIA_API_PORT` to the network. There's no
-TLS yet, so open it only on a test server with test data: prompts, file
-contents and secrets would travel in the clear. Rocky/RHEL with firewalld also
-needs `firewall-cmd --permanent --add-port=3000/tcp && firewall-cmd --reload`.
+With `CRITERIA_DOMAIN` set, start the `https` profile
+(`docker compose … --profile https up -d`): Caddy listens on 80 and 443, gets
+a Let's Encrypt certificate for the domain and forwards to the API, which
+stays on `127.0.0.1`. Set `CRITERIA_PUBLIC_URL=https://DOMAIN` and
+`CRITERIA_TRUST_PROXY=1` (setup.sh does). Behind your own proxy instead, do
+the same and point it at `127.0.0.1:CRITERIA_API_PORT`.
+
+Without TLS, `CRITERIA_API_BIND=0.0.0.0` opens `CRITERIA_API_PORT` over plain
+HTTP: only on a private network, since prompts, file contents and secrets
+would travel in the clear. Rocky/RHEL with firewalld also needs
+`firewall-cmd --permanent --add-port=3000/tcp && firewall-cmd --reload`
+(or 80 and 443 for Caddy).
 
 ## Criteria workspace
 
 The API serves the workspace at `/ui`. The optional proxy in `deploy/criteria`
 serves the same page at `http://127.0.0.1:4183/criteria/`. It forwards the
 viewer routes and scopes the cookie to `/criteria/`. Sign in once at each
-address. Both use the same master password. The viewer is off until configured.
+address, with a personal token or the master password (GitHub sign-in needs
+`/ui` at `PUBLIC_URL`). The viewer is off until `UI_SESSION_SECRET` is set.
 
 Each workspace link starts with `/ui` or `/criteria`. Open a link directly or
 use the browser's Back and Forward controls. A refresh keeps the current page.

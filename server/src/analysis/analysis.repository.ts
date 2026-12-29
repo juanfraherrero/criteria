@@ -9,11 +9,11 @@ import {
   features,
   sessionRefs,
 } from '../db/schema.js';
-import { DEFAULT_WORKSPACE } from '../ingest/ingest.repository.js';
+import { orgOfRepo } from '../db/organization.js';
 import type { DigestEvent, Metrics } from './digest.js';
 import type { AttemptPlan, FeatureRef, SessionOnBranch } from './link.js';
 
-export type FeatureRow = typeof features.$inferInsert;
+export type FeatureRow = Omit<typeof features.$inferInsert, 'organizationId'>;
 
 @Injectable()
 export class AnalysisRepository {
@@ -40,7 +40,7 @@ export class AnalysisRepository {
     if (!rows.length) return [];
     const saved = await this.db
       .insert(features)
-      .values(rows)
+      .values(rows.map((r) => ({ ...r, organizationId: orgOfRepo(r.repo) })))
       .onConflictDoUpdate({
         target: [features.repo, features.prNumber],
         set: {
@@ -75,7 +75,16 @@ export class AnalysisRepository {
         firstSeen: min(sessionRefs.capturedAt),
       })
       .from(sessionRefs)
-      .where(and(eq(sessionRefs.repo, repo), isNotNull(sessionRefs.branch)))
+      .where(
+        and(
+          eq(sessionRefs.repo, repo),
+          isNotNull(sessionRefs.branch),
+          // Only sessions recorded by the organization that owns the repo.
+          sql`${sessionRefs.sessionId} in (select s.id from sessions s
+            join installations i on i.id = s.installation_id
+            where i.organization_id = ${orgOfRepo(repo)})`,
+        ),
+      )
       .groupBy(sessionRefs.sessionId, sessionRefs.branch);
     if (!seen.length) return [];
     const ids = [...new Set(seen.map((s) => s.sessionId))];
@@ -155,7 +164,7 @@ export class AnalysisRepository {
         const [row] = await tx
           .insert(attempts)
           .values({
-            workspaceId: DEFAULT_WORKSPACE,
+            organizationId: orgOfRepo(repo),
             repo,
             branch: p.branch,
             featureId: p.featureId,

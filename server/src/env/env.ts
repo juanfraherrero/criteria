@@ -24,13 +24,39 @@ const optionalFraction = z.preprocess(
 const envSchema = z
   .object({
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+    // Legacy: one shared token for the default organization, from before
+    // personal tokens (docs/organizations.md). Optional; empty is unset.
     INGEST_TOKEN: z
       .string()
-      .min(
-        32,
+      .transform((v) => v || undefined)
+      .refine(
+        (v) => v === undefined || v.length >= 32,
         'INGEST_TOKEN must be at least 32 characters (openssl rand -hex 32)',
-      ),
+      )
+      .optional(),
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+    // Where people reach the server (https://criteria.acme.dev): links in
+    // `criteria login`, GitHub's callback, secure cookies. Empty is unset:
+    // links then come from each request's Host.
+    PUBLIC_URL: z
+      .string()
+      .transform((v) => (v ? v.replace(/\/+$/, '') : undefined))
+      .pipe(z.url({ protocol: /^https?$/ }).optional())
+      .optional(),
+    // Behind a reverse proxy (Caddy in deploy/compose.yaml): trust its
+    // X-Forwarded-* headers for the client IP and https. Off by default.
+    TRUST_PROXY: z
+      .string()
+      .default('')
+      .transform((v) => v === '1' || v === 'true'),
+    // GitHub sign-in for the UI and `criteria login` (an OAuth App whose
+    // callback is PUBLIC_URL/ui/auth/github/callback). Both or neither.
+    GITHUB_CLIENT_ID: z
+      .string()
+      .transform((v) => v || undefined)
+      .optional(),
+    GITHUB_CLIENT_SECRET: optionalSecret('GITHUB_CLIENT_SECRET', 20),
+    GITHUB_WEB_URL: z.url().default('https://github.com'),
     // The trace viewer (/ui): both set, or neither (the viewer is off). An
     // empty value counts as unset, as compose passes it.
     UI_PASSWORD_HASH: z
@@ -82,9 +108,18 @@ const envSchema = z
     // Only tests point it elsewhere (a fake GitHub).
     GITHUB_API_URL: z.url().default('https://api.github.com'),
   })
-  .refine((e) => !e.UI_PASSWORD_HASH === !e.UI_SESSION_SECRET, {
-    message:
-      'set both UI_PASSWORD_HASH and UI_SESSION_SECRET to turn the viewer on, or neither',
+  // The viewer (/ui) is on when UI_SESSION_SECRET is set: people sign in with
+  // GitHub, a personal token, or the master password (UI_PASSWORD_HASH).
+  .refine((e) => !e.UI_PASSWORD_HASH || e.UI_SESSION_SECRET, {
+    message: 'UI_PASSWORD_HASH needs UI_SESSION_SECRET (openssl rand -hex 32)',
+    path: ['UI_SESSION_SECRET'],
+  })
+  .refine((e) => !e.GITHUB_CLIENT_ID === !e.GITHUB_CLIENT_SECRET, {
+    message: 'set both GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET, or neither',
+    path: ['GITHUB_CLIENT_SECRET'],
+  })
+  .refine((e) => !e.GITHUB_CLIENT_ID || e.UI_SESSION_SECRET, {
+    message: 'GitHub sign-in needs UI_SESSION_SECRET (openssl rand -hex 32)',
     path: ['UI_SESSION_SECRET'],
   });
 

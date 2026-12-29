@@ -52,6 +52,7 @@ export function page(nonce: string): string {
         <a data-page="traces" id="tab-traces">Traces</a>
       </nav>
       <button id="find" aria-label="Search workspace" aria-keyshortcuts="Meta+k Control+k"></button>
+      <button id="settings" aria-label="Organization settings" title="Organization settings"></button>
       <button id="logout" aria-label="Sign out" title="Sign out"></button>
     </footer>
     <nav aria-label="Breadcrumb" id="crumbs"></nav>

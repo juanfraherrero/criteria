@@ -2,6 +2,7 @@
 #   irm https://raw.githubusercontent.com/juanfraherrero/criteria/main/install.ps1 | iex
 # $env:CRITERIA_VERSION = "v0.1.0" pins a release; $env:CRITERIA_INSTALL_DIR picks the directory;
 # $env:CRITERIA_NO_HOOKS = "1" installs the binary without touching agent settings.
+# $env:CRITERIA_SERVER = "https://criteria.example.com" also signs this machine in to that server.
 $ErrorActionPreference = "Stop"
 
 $repo = "juanfraherrero/criteria"
@@ -41,7 +42,9 @@ try {
   Write-Host "installed $(& $exe version) to $exe"
 
   # The hooks point at this binary's absolute path, so they work even before PATH is updated.
-  if (-not $env:CRITERIA_NO_HOOKS) { & $exe install }
+  if (-not $env:CRITERIA_NO_HOOKS) {
+    if ($env:CRITERIA_SERVER) { & $exe install --server $env:CRITERIA_SERVER } else { & $exe install }
+  }
 
   $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
   if (($userPath -split ";") -notcontains $dir) {

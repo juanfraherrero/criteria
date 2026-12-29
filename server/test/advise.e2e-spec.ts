@@ -13,7 +13,7 @@ import { EMBEDDER, type Embedder } from './../src/analysis/voyage.js';
 import { AppModule } from './../src/app.module.js';
 import { AdviseRepository } from './../src/advise/advise.repository.js';
 import { adviceLog, groups, insights } from './../src/db/schema.js';
-import { DEFAULT_WORKSPACE } from './../src/ingest/ingest.repository.js';
+import { DEFAULT_ORGANIZATION } from './../src/auth/principal.js';
 import { configureApp } from './../src/setup.js';
 
 // Needs a migrated database, as criteria_writer (see app.e2e-spec.ts). Groups
@@ -75,7 +75,7 @@ describe('Advise, stage D live path (e2e)', () => {
     steps?: string[],
   ) =>
     db.insert(insights).values({
-      workspaceId: DEFAULT_WORKSPACE,
+      organizationId: DEFAULT_ORGANIZATION,
       repo,
       category: 'ux',
       kind: 'repo',
@@ -241,7 +241,7 @@ describe('Advise, stage D live path (e2e)', () => {
 
   it('never reads a node insight on the legacy path', async () => {
     const row = (source: string, text: string) => ({
-      workspaceId: DEFAULT_WORKSPACE,
+      organizationId: DEFAULT_ORGANIZATION,
       repo: bare,
       category: 'ux',
       kind: 'repo',
@@ -276,7 +276,7 @@ describe('Advise, stage D live path (e2e)', () => {
       version: 1,
     });
     const legacy = (kind: string, text: string, active = true) => ({
-      workspaceId: DEFAULT_WORKSPACE,
+      organizationId: DEFAULT_ORGANIZATION,
       repo: nodeless,
       category: 'ux',
       kind,

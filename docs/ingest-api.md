@@ -15,9 +15,16 @@ machine doesn't change.
 
 ```http
 POST /v1/events
-Authorization: Bearer <CRITERIA_INGEST_TOKEN>
+Authorization: Bearer <API token>
 Content-Type: application/json
 ```
+
+The token is a personal API token (`crt_…`, from `criteria login`) or, on
+old setups, the shared `INGEST_TOKEN` (the `default` organization). The batch
+lands in the token's organization: the installation registers there on its
+first batch and stays (another organization's token gets 409), and each
+`git.repo` nobody owns yet is claimed by the rules in
+[organizations.md](organizations.md#how-a-repository-joins-an-organization).
 
 ```json
 {
@@ -108,15 +115,32 @@ else. A subagent id in the payload that contradicts the envelope's is an issue.
 |---|---|---|
 | 200 | the batch was read (even if some events were rejected) | drop the batch from the spool; log `rejected` to `errors.log` |
 | 400 | malformed envelope (`message` lists each field) | log it; drop the batch (resending can't fix it) |
-| 401 | missing or wrong token | keep the spool; log it |
+| 401 | missing, wrong or revoked token | keep the spool; log it |
+| 409 | the installation belongs to another organization | keep the spool; log it (`criteria login` starts a new installation) |
 | 413 | body over 10 MB | split the batch and resend |
 | 5xx / network error | server or database down | keep the spool; retry later |
 
 ## The Criteria client
 
-- `criteria install --server URL --token TOKEN` saves both in
-  `$CRITERIA_HOME/config.json` (mode 0600) and checks the server takes the
-  token. `CRITERIA_SERVER` / `CRITERIA_TOKEN` override it.
+- `criteria login --server URL` (or `criteria install --server URL` without
+  a token) gets a personal token through the device flow; `criteria install
+  --server URL --token TOKEN` takes one directly. Both save server, token,
+  organization and user in `$CRITERIA_HOME/config.json` (mode 0600) and ask
+  `GET /v1/me` who the token is. `CRITERIA_SERVER` / `CRITERIA_TOKEN` override it.
+
+## `GET /v1/me`
+
+Who a token is: `{"organization":{"id","slug"},"user":{"login"}|null,"role","legacyToken"}`.
+401 for a missing, wrong or revoked token.
+
+## `POST /v1/auth/device`, `POST /v1/auth/device/token`
+
+`criteria login`'s device flow, no token needed (rate-limited per IP).
+`{clientName}` → `{deviceCode, userCode, verificationUri,
+verificationUriComplete, expiresIn: 600, interval: 3}`. Then poll
+`{deviceCode}` → `{status: "pending" | "denied" | "expired"}` until
+`{status: "approved", token, organization: {slug, name}, user: {login}}`,
+which is answered once. See [organizations.md](organizations.md#criteria-login-device-flow).
 - The spool (`events.jsonl`) is the outbox: each record gets the next `seq`
   there (`events.seq`, saved before the records are written, so a crash leaves
   a gap, never a repeat). The installation ID is in `installation-id`.
@@ -148,8 +172,5 @@ master-password sign-in.
 
 ## Not yet
 
-- A token per installation (`installations.write_token_hash`, through
-  `@nestjs/authentication`'s API keys) instead of one shared token.
-- TLS. The test server exposes the API over plain HTTP; real data needs TLS
-  in front.
-- Rate limiting (`@nestjs/throttler`).
+- Rate limiting of authenticated endpoints (`@nestjs/throttler`); only sign-in
+  and device codes are limited today.

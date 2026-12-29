@@ -27,7 +27,7 @@ Claude Code and Codex ask, from their `UserPromptSubmit` hook
 
 ```http
 POST /v1/advise
-Authorization: Bearer <ingest token>
+Authorization: Bearer <API token>
 Content-Type: application/json
 
 {

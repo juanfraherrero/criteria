@@ -8,6 +8,7 @@ import {
   attemptSessions,
   events,
   features,
+  installations,
   sessionRefs,
   sessions,
 } from '../db/schema.js';
@@ -36,12 +37,21 @@ export class EvalRepository {
     return row?.block ?? null;
   }
 
-  // The earliest session with that agent session id.
-  async session(externalId: string): Promise<{ id: string } | null> {
+  // The earliest session with that agent session id, in the organization.
+  async session(
+    externalId: string,
+    organizationId: string,
+  ): Promise<{ id: string } | null> {
     const [row] = await this.db
       .select({ id: sessions.id })
       .from(sessions)
-      .where(eq(sessions.externalId, externalId))
+      .innerJoin(installations, eq(installations.id, sessions.installationId))
+      .where(
+        and(
+          eq(sessions.externalId, externalId),
+          eq(installations.organizationId, organizationId),
+        ),
+      )
       .orderBy(asc(sessions.startedAt))
       .limit(1);
     return row ?? null;
