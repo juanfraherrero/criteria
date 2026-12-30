@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -16,9 +17,6 @@ import (
 	"github.com/juanfraherrero/criteria/internal/config"
 	"github.com/juanfraherrero/criteria/internal/gitref"
 )
-
-// defaultUI is where the results are shown. CRITERIA_UI overrides it.
-const defaultUI = "https://app.criteria.ar/criteria/insights"
 
 // analyzeTimeout bounds each step: the pipeline calls a model per node.
 const analyzeTimeout = 15 * time.Minute
@@ -57,10 +55,8 @@ func runAnalyze(args []string, out io.Writer) error {
 	if !cfg.Sends() || cfg.Token == "" {
 		return errors.New("analyze: no server configured; run `criteria install --server URL --token TOKEN` first")
 	}
+	// The results are in the server's own UI; CRITERIA_UI points elsewhere.
 	ui := os.Getenv("CRITERIA_UI")
-	if ui == "" {
-		ui = defaultUI
-	}
 	return analyze(context.Background(), &http.Client{Timeout: analyzeTimeout}, cfg, analyzeOptions{
 		Repo: *repo, MinSplit: *minSplit, MinLeaf: *minLeaf, UI: ui,
 	}, out)
@@ -151,7 +147,11 @@ func analyze(ctx context.Context, c *http.Client, cfg config.Config, o analyzeOp
 	if p.Alarms.NewCategory {
 		fmt.Fprintln(out, "    alarm: many attempts fit no category; a new kind of task may be appearing")
 	}
-	fmt.Fprintf(out, "\nDone. See them at %s (pick %s)\n", o.UI, o.Repo)
+	if o.UI != "" {
+		fmt.Fprintf(out, "\nDone. See them at %s (pick %s)\n", o.UI, o.Repo)
+	} else {
+		fmt.Fprintf(out, "\nDone. See them at %s/ui/insights?%s\n", strings.TrimRight(cfg.Server, "/"), url.Values{"repo": {o.Repo}}.Encode())
+	}
 	return nil
 }
 

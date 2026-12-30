@@ -33,6 +33,10 @@ cmd/criteria/main.go        CLI: install | uninstall | status | hook | version; 
 cmd/criteria/eval.go        `criteria eval`: flag wiring only (docs/eval.md)
 cmd/criteria/login.go       `criteria login` (device flow → personal token, organization, user in config.json) and `logout`
 cmd/criteria/server.go      saving the server: `GET /v1/me` says who the token is; no token → login
+cmd/criteria/up.go          `criteria up` / `down`: a local server in Docker (embedded deploy/compose.yaml +
+                           initdb, generated ~/.criteria/server/.env, Compose project `criteria-up`,
+                           release image from GHCR or a build of the release's source), its token, the agents
+deploy/embed.go             embeds compose.yaml and initdb/*.sh for `criteria up`
 cmd/criteria/analyze.go     `criteria analyze`: POST /v1/analysis/sync, /v1/analysis/insights, then /v1/analysis/pipeline
                            for the current repo, prints a summary and the UI link
 cmd/criteria/hook.go        `criteria hook <agent>`: stdin → event.Record (+ transcript lines) → store;
@@ -89,9 +93,11 @@ scripts/test-catalog.mjs   CI check: the catalog lists exactly the tests in the 
 deploy/                    setup.sh (one-step self-host), compose.yaml (Postgres 18 with pgvector, API,
                            migrate job, Caddy for HTTPS), initdb roles, smoke.sh, README
 docs/storage-design.md     the schema, why, roadmap, open issues
-install.sh / install.ps1   release installers (download, checksum, install, `criteria install`)
+install.sh / install.ps1   release installers (download, checksum, install, `criteria install`;
+                           `sh -s -- up` / CRITERIA_UP=1 run `criteria up` instead)
 .goreleaser.yaml           linux/darwin/windows × amd64/arm64 → criteria_<os>_<arch>.{tar.gz,zip}
 .github/workflows/         ci.yml (gofmt, vet, test on 3 OSes; goreleaser snapshot), release.yml
+                           (binaries + the server image on GHCR), deploy.yml (disabled: test VPS retired)
 ```
 
 ### Events registered
@@ -219,8 +225,8 @@ make install AGENT=codex   # go install + criteria install --agent $(AGENT)
   `criteria flush` → ingest API (`server/`, `POST /v1/events`) → Postgres.
   PRs #5 (schema, server, deploy), #6 (ingest API), #7 (test catalog),
   #8 (Go client), #9 (Codex fixes).
-- A test server runs it (Postgres + API, deployed by hand; the API over plain
-  HTTP, test data only): deploy/README.md.
+- The quickest start is `criteria up` (a server on the developer's machine).
+  The old test VPS was emptied on 2026-12-30 and its Deploy workflow disabled.
 - Verified for real: Claude Code sessions with parallel, nested and background
   subagents; Codex sessions (codex-cli 0.174.0-alpha.17) sending to the test
   server. Records in docs/testing.md → "Checks run by hand".

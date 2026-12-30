@@ -5,19 +5,20 @@ what to decide. The detail lives in the linked docs; this list says what and
 why. Update it in the PR that closes an item (delete the row) or finds a new
 one (add it).
 
-Last reviewed: 2026-12-29.
+Last reviewed: 2026-12-30.
 
 ## Next
 
 | Item | Why | Where |
 |---|---|---|
 | `install.sh` / `install.ps1` can't install Codex alone | They run `criteria install` with no `--agent`, which installs **Claude** hooks: on a Codex-only machine, or one where Claude must stay unconnected, the installer does the wrong thing. Add an agent choice (e.g. `CRITERIA_AGENT=codex`) and `--server`/`--token` passthrough | `install.sh`, `install.ps1` |
+| Make the server image public on GHCR | The Release workflow pushes `ghcr.io/juanfraherrero/criteria-server`; GitHub creates a new package private. Until it's made public (package settings, once), `criteria up` builds the server from the release's source: it works, a few minutes slower | `.github/workflows/release.yml`, `cmd/criteria/up.go` |
+| Insights without API keys | `criteria up` records and shares live notes with no key, but the analysis needs Anthropic and Voyage. Plan: when the server has no key, `criteria analyze` runs the model calls through the developer's own Claude Code or Codex (`claude -p` / `codex exec`) and groups by category without embeddings | `server/src/analysis`, `server/src/pipeline`, `cmd/criteria/analyze.go` |
+| `criteria up` keeps running after a reboot only if Docker starts | The containers restart with Docker (`unless-stopped`), but Docker Desktop must open at login, or Colima run as a service (`brew services start colima`). Say so in the output, or check it | `cmd/criteria/up.go` |
 | `criteria install` with no `--agent` always picks Claude | Same root as above, for the CLI | `cmd/criteria/main.go` |
-| TLS on the test server | Self-hosters get Caddy (`setup.sh --domain`), but the test server still takes events over plain HTTP: 80/443 are IceWarp's there. Needs DNS-01 or a Cloudflare Tunnel | [deploy/README.md](../deploy/README.md#reaching-the-api) |
 | Live notes: check in real Claude Code and Codex sessions | Proven with the real binary and server and the hooks' documented JSON, not yet inside real agents: that Claude Code and Codex show `PostToolUse` `additionalContext` to the model, that `claude mcp add` / `codex mcp add` make the tools appear, and what a Claude subagent receives (its hooks carry `agent_id`) | [live-notes.md](live-notes.md), testing.md → Checks run by hand |
 | Live notes: measure the sync `PostToolUse` | Claude's `PostToolUse` became sync (5 s) to deliver notes. It reads local files only, but measure it on long sessions (index size, lock waits) and move delivery elsewhere if it shows | `internal/notes`, `internal/agent/claude` |
 | Live notes: a viewer tab | `/ui/api/notes` and `/ui/api/notes/stats` exist; the UI doesn't show them yet (notes per repo, rediscovery rate) | `server/src/viewer` |
-| Give the test server's team its own organization | The test server runs organizations since v0.3.0, with its history in `default`. Decide whether to rename it (no rename command yet) or move that history to a new organization (an SQL update of `installations.organization_id`, `repositories` and the derived tables) | [organizations.md](organizations.md#operating-it) |
 
 ## Organizations and access
 

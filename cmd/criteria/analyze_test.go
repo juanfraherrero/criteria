@@ -62,6 +62,26 @@ func TestAnalyzeSyncsAnalyzesAttemptsThenRunsThePipeline(t *testing.T) {
 	}
 }
 
+func TestAnalyzeLinksToTheServersOwnUI(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+
+	var out strings.Builder
+	err := analyze(context.Background(), srv.Client(), config.Config{Server: srv.URL + "/", Token: strings.Repeat("t", 32)},
+		analyzeOptions{Repo: "acme/shop"}, &out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := srv.URL + "/ui/insights?repo=acme%2Fshop"; !strings.Contains(out.String(), want) {
+		t.Fatalf("output lacks %q:\n%s", want, out.String())
+	}
+	if strings.Contains(out.String(), "app.criteria.ar") {
+		t.Fatal("links to the hosted UI")
+	}
+}
+
 func TestAnalyzeStopsWhenSyncFails(t *testing.T) {
 	var pipelineCalled bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
