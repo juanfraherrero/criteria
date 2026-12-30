@@ -38,7 +38,10 @@ cmd/criteria/up.go          `criteria up` / `down`: a local server in Docker (em
                            release image from GHCR or a build of the release's source), its token, the agents
 deploy/embed.go             embeds compose.yaml and initdb/*.sh for `criteria up`
 cmd/criteria/analyze.go     `criteria analyze`: POST /v1/analysis/sync, /v1/analysis/insights, then /v1/analysis/pipeline
-                           for the current repo, prints a summary and the UI link
+                           for the current repo, prints a summary and the UI link; analyze_harness.go: on a
+                           server without API keys, answers its model calls with the local agent
+internal/harness/          that agent: `claude -p --json-schema` or `codex exec`, empty temp dir, no tools,
+                           CRITERIA_RECORD=0 (hooks record nothing for these runs)
 cmd/criteria/hook.go        `criteria hook <agent>`: stdin → event.Record (+ transcript lines) → store;
                            for codex also codex.RecordTurn
 internal/agent/agent.go    Agent interface (SettingsPath, Install, Uninstall, Installed,

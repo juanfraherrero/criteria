@@ -1,4 +1,4 @@
-import type { Llm } from '../../analysis/llm.js';
+import { type Llm, LlmError, NoModelError } from '../../analysis/llm.js';
 import type { Embedder } from '../../analysis/voyage.js';
 import type {
   GroupingStore,
@@ -74,7 +74,7 @@ const axis = (t: string) => {
   return v;
 };
 
-function setup() {
+function setup(opts: { noEmbedder?: boolean; llm?: Llm } = {}) {
   const store = new FakeStore();
   const embed = vi.fn((texts: string[]) =>
     Promise.resolve(texts.map((t) => axis(t))),
@@ -86,8 +86,12 @@ function setup() {
       usage: { model: 'm', inputTokens: 1, outputTokens: 1 },
     }),
   );
-  const llm: Llm = { structured };
-  const service = new GroupingService(store, llm, embedder);
+  const llm: Llm = opts.llm ?? { structured };
+  const service = new GroupingService(
+    store,
+    llm,
+    opts.noEmbedder ? null : embedder,
+  );
   const add = (id: string, category: string, intent: string) =>
     store.inputs.push({
       attemptId: id,
@@ -102,6 +106,54 @@ function setup() {
 const req = { repo: 'a/b', minSplit: 10, minLeaf: 5 };
 
 describe('GroupingService', () => {
+  it('without an embedder, makes one named group per category and keeps it while its members do', async () => {
+    const t = setup({ noEmbedder: true });
+    for (let i = 0; i < 3; i++) t.add(`u${i}`, 'ux', `export ${i}`);
+    t.add('t0', 'tests', 'tests 0');
+    const res = await t.service.run(req);
+    expect(t.embed).not.toHaveBeenCalled();
+    expect(res.categories).toEqual([
+      { category: 'tests', attempts: 1, nodes: 1, depth: 0 },
+      { category: 'ux', attempts: 3, nodes: 1, depth: 0 },
+    ]);
+    const nodes = t.store.saved!.nodes;
+    expect(nodes.map((n) => [n.category, n.depth, n.parentId, n.members])).toEqual([
+      ['tests', 0, null, ['t0']],
+      ['ux', 0, null, ['u0', 'u1', 'u2']],
+    ]);
+    expect(nodes.every((n) => n.name === 'Some name')).toBe(true);
+    expect(nodes[0].centroid.every((x) => x === 0)).toBe(true);
+    expect(t.store.saved!.model).toBeNull();
+
+    // Same members: same id and name, nobody asked again; a new member renames.
+    const ids = nodes.map((n) => n.id);
+    t.structured.mockClear();
+    await t.service.run(req);
+    expect(t.store.saved!.nodes.map((n) => n.id)).toEqual(ids);
+    expect(t.structured).not.toHaveBeenCalled();
+    t.add('u3', 'ux', 'export 3');
+    await t.service.run(req);
+    expect(t.store.saved!.nodes.map((n) => n.id)).toEqual(ids);
+    expect(t.structured).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves names empty when there is no model to ask, and fails on any other model error', async () => {
+    const none = setup({
+      noEmbedder: true,
+      llm: { structured: () => Promise.reject(new NoModelError('no key')) },
+    });
+    none.add('u0', 'ux', 'export 0');
+    await none.service.run(req);
+    expect(none.store.saved!.nodes[0].name).toBeNull();
+
+    const broken = setup({
+      noEmbedder: true,
+      llm: { structured: () => Promise.reject(new LlmError('refusal')) },
+    });
+    broken.add('u0', 'ux', 'export 0');
+    await expect(broken.service.run(req)).rejects.toThrow('refusal');
+  });
+
   it('trains the classifier only with two labels of 3 or more examples', async () => {
     const t = setup();
     for (let i = 0; i < 3; i++) t.add(`u${i}`, 'ux', `export ${i}`);

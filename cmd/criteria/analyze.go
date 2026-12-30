@@ -11,15 +11,19 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/juanfraherrero/criteria/internal/config"
 	"github.com/juanfraherrero/criteria/internal/gitref"
+	"github.com/juanfraherrero/criteria/internal/harness"
 )
 
-// analyzeTimeout bounds each step: the pipeline calls a model per node.
-const analyzeTimeout = 15 * time.Minute
+// analyzeTimeout bounds each step: the pipeline calls a model per node, and
+// without an API key that model is a local agent (slower).
+const analyzeTimeout = 60 * time.Minute
 
 // runAnalyze is `criteria analyze`: it syncs the repository's pull requests
 // (POST /v1/analysis/sync), analyzes each attempt not analyzed yet
@@ -32,6 +36,7 @@ func runAnalyze(args []string, out io.Writer) error {
 	repo := fl.String("repo", "", "owner/name to analyze (default: this directory's origin remote)")
 	minSplit := fl.Int("min-split", 0, "split a group while it has at least this many attempts (default: the server's)")
 	minLeaf := fl.Int("min-leaf", 0, "smallest group a split may leave (default: the server's)")
+	workers := fl.Int("workers", 3, "without an API key on the server: how many model calls this machine's agent answers at once")
 	if err := fl.Parse(args); err != nil {
 		return err
 	}
@@ -59,6 +64,7 @@ func runAnalyze(args []string, out io.Writer) error {
 	ui := os.Getenv("CRITERIA_UI")
 	return analyze(context.Background(), &http.Client{Timeout: analyzeTimeout}, cfg, analyzeOptions{
 		Repo: *repo, MinSplit: *minSplit, MinLeaf: *minLeaf, UI: ui,
+		Harness: localHarness, Workers: *workers,
 	}, out)
 }
 
@@ -66,6 +72,19 @@ type analyzeOptions struct {
 	Repo              string
 	MinSplit, MinLeaf int
 	UI                string
+	// Harness picks this machine's agent for a server without an API key.
+	Harness func() (agent string, run harnessRun, err error)
+	Workers int
+}
+
+// localHarness is claude, else codex (CRITERIA_HARNESS chooses).
+func localHarness() (string, harnessRun, error) {
+	agent, err := harness.Detect(exec.LookPath)
+	if err != nil {
+		return "", nil, err
+	}
+	r := harness.Runner{Agent: agent, Exec: harness.RealExec}
+	return agent, r.Run, nil
 }
 
 type syncResult struct {
@@ -99,6 +118,42 @@ type pipelineResult struct {
 
 func analyze(ctx context.Context, c *http.Client, cfg config.Config, o analyzeOptions, out io.Writer) error {
 	fmt.Fprintf(out, "Analyzing %s on %s\n\n", o.Repo, cfg.Server)
+
+	caps, err := serverCapabilities(ctx, &http.Client{Timeout: 30 * time.Second}, cfg)
+	if err != nil {
+		return fmt.Errorf("server: %w", err)
+	}
+	stopHarness := func() {}
+	if caps.Model == "harness" {
+		if o.Harness == nil {
+			return errors.New("the server has no API key and this command can't run a local agent")
+		}
+		agent, run, err := o.Harness()
+		if err != nil {
+			return fmt.Errorf("the server has no API key, so the analysis runs on this machine's Claude Code or Codex: %w", err)
+		}
+		workers := o.Workers
+		if workers < 1 {
+			workers = 1
+		}
+		stop, err := startHarness(ctx, cfg, run, workers, out)
+		if err != nil {
+			return fmt.Errorf("harness: %w", err)
+		}
+		fmt.Fprintf(out, "The server has no API key: %s on this machine answers its model calls (%d at a time, your own subscription).\n", agent, workers)
+		if !caps.Embeddings {
+			fmt.Fprintln(out, "No embeddings either: one group per category, and advice picks a group by the prompt's words.")
+		}
+		fmt.Fprintln(out)
+		var once sync.Once
+		stopHarness = func() {
+			once.Do(func() {
+				st := stop()
+				fmt.Fprintf(out, "    %s answered %d model calls (%d failed)\n", agent, st.answered.Load(), st.failed.Load())
+			})
+		}
+		defer stopHarness()
+	}
 
 	fmt.Fprintln(out, "1/3 sync: pull requests and the sessions behind them…")
 	var s syncResult
@@ -147,6 +202,7 @@ func analyze(ctx context.Context, c *http.Client, cfg config.Config, o analyzeOp
 	if p.Alarms.NewCategory {
 		fmt.Fprintln(out, "    alarm: many attempts fit no category; a new kind of task may be appearing")
 	}
+	stopHarness()
 	if o.UI != "" {
 		fmt.Fprintf(out, "\nDone. See them at %s (pick %s)\n", o.UI, o.Repo)
 	} else {

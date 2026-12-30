@@ -100,6 +100,7 @@ function setup(
     llm?: Llm | null;
     vector?: number[];
     env?: Partial<Env>;
+    noEmbedder?: boolean;
   } = {},
 ) {
   const log = vi.fn(async () => {});
@@ -126,7 +127,7 @@ function setup(
     opts.llm === undefined ? ({ structured } as Llm) : opts.llm;
   const service = new AdviseService(
     repo as unknown as AdviseRepository,
-    { embed } as Embedder,
+    opts.noEmbedder ? null : ({ embed } as Embedder),
     llm,
     { ADVISE_MIN_SIMILARITY: 0.35, ...opts.env } as Env,
   );
@@ -365,6 +366,42 @@ describe('AdviseService', () => {
       insightIds: ['l-fact'],
       category: 'ux',
     });
+  });
+
+  it('without an embedder, picks the group by words as a weak fit, with no model', async () => {
+    const t = one();
+    t.insights = new Map([
+      [
+        'R',
+        [
+          ins('f', 'fact', { text: 'The export button lives in the table toolbar.' }),
+          ins('d', 'done', { text: 'Check the export works on an empty table.' }),
+        ],
+      ],
+    ]);
+    const s = setup({ tree: t, noEmbedder: true });
+    const res = await s.service.advise(req({ prompt: 'add a CSV export to the orders table' }));
+    expect(res.reason).toBe('injected');
+    expect(res.additionalContext).toContain('toolbar');
+    expect(s.structured).not.toHaveBeenCalled();
+    expect(s.embed).not.toHaveBeenCalled();
+    expect(logged(s.log)).toMatchObject({ fit: 'weak', nodeId: 'R' });
+
+    const miss = setup({ tree: t, noEmbedder: true });
+    expect((await miss.service.advise(req({ prompt: 'rotate the payment keys' }))).reason).toBe('no match');
+    // The category's legacy insights count, and are delivered, too.
+    const legacyOnly = one();
+    legacyOnly.insights = new Map();
+    legacyOnly.legacy = new Map([
+      ['ux', [ins('l', 'fact', { text: 'Run make check before the export tests.' })]],
+    ]);
+    const viaLegacy = setup({ tree: legacyOnly, noEmbedder: true });
+    const res2 = await viaLegacy.service.advise(req({ prompt: 'add export tests for the orders' }));
+    expect(res2.reason).toBe('injected');
+    expect(res2.additionalContext).toContain('make check');
+
+    const empty = setup({ noEmbedder: true });
+    expect((await empty.service.advise(req())).reason).toBe('no embedder');
   });
 
   it('falls back to the legacy vote when the repo has no groups', async () => {

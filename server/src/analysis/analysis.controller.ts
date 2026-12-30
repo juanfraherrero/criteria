@@ -31,6 +31,7 @@ import {
   type SyncResult,
 } from './analysis.schemas.js';
 import { AnalysisService } from './analysis.service.js';
+import { asOrganization } from './broker.js';
 
 // Analysis jobs, run on demand by any member, on their organization's
 // repositories only (404 for any other).
@@ -63,7 +64,7 @@ export class AnalysisController {
     @CurrentPrincipal() p: Principal,
   ): Promise<InsightsResult> {
     await this.auth.assertRepo(p, req.repo);
-    return this.insights.run(req);
+    return asOrganization(p.organizationId, () => this.insights.run(req));
   }
 
   @Get('insights')

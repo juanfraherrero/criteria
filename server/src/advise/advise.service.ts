@@ -18,6 +18,7 @@ import {
 import { cosine } from '../pipeline/grouping/kmeans.js';
 import { adviceText, pickCategory } from './advise.logic.js';
 import { liveIntent } from './advise.intent.js';
+import { pickByWords } from './advise.lexical.js';
 import {
   AdviseRepository,
   type NodeInsight,
@@ -154,7 +155,7 @@ export class AdviseService {
       });
     }
     if (!req.repo) return answer('no repo');
-    if (!this.embedder) return answer('no embedder');
+    if (!this.embedder) return this.byWords(req.repo, req.prompt, req.mode);
 
     const { tree, index } = await this.treeOf(req.repo);
     if (tree.nodes.length === 0) return this.legacy(req.repo, req.prompt);
@@ -202,6 +203,56 @@ export class AdviseService {
       fit,
       mode: req.mode,
       insights: [...(node ? (tree.insights.get(node.id) ?? []) : []), ...legacy]
+        .map(deliverable)
+        .filter((i): i is DeliverableInsight => i !== null),
+    });
+    if (!block) return answer('no insights', base);
+    return answer('injected', {
+      ...base,
+      text: block.text,
+      ids: block.insightIds,
+      kinds: block.kinds,
+    });
+  }
+
+  // Without an embedder: the group whose words fit the prompt best
+  // (advise.lexical.ts), as a weak fit, with its insights.
+  private async byWords(
+    repo: string,
+    prompt: string,
+    mode: AdviseRequest['mode'],
+  ): Promise<Answer> {
+    const { tree } = await this.treeOf(repo);
+    if (tree.nodes.length === 0) return answer('no embedder');
+    // A node speaks with its own insights and its category's legacy ones
+    // (on a small repo those are often all there is).
+    const said = (n: (typeof tree.nodes)[number]) => [
+      ...(tree.insights.get(n.id) ?? []),
+      ...(n.parentId === null ? (tree.legacy.get(n.category) ?? []) : []),
+    ];
+    const pick = pickByWords(
+      prompt,
+      tree.nodes.map((n) => ({
+        id: n.id,
+        category: n.category,
+        name: n.name,
+        texts: said(n).map((i) => i.text),
+      })),
+    );
+    if (!pick) return answer('no match');
+    const node = tree.nodes.find((n) => n.id === pick.id)!;
+    const base = {
+      category: node.category,
+      similarity: pick.score,
+      nodeId: node.id,
+      fit: 'weak' as const,
+    };
+    const block = buildBlock({
+      nodeName: node.name ?? node.category,
+      attempts: node.members,
+      fit: 'weak',
+      mode,
+      insights: said(node)
         .map(deliverable)
         .filter((i): i is DeliverableInsight => i !== null),
     });
