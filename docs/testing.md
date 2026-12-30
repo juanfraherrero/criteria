@@ -78,6 +78,35 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `TestHookAttachesTheEvalMarkerOnlyWhenBothVarsAreValid` | eval {of, side} is spooled on SessionStart and UserPromptSubmit only when both variables are valid, never on other events. |
 | `TestPromptHookSendsTheEvalMarkerToAdvise` | With `CRITERIA_EVAL_OF` and `CRITERIA_EVAL_SIDE=with` the advise request carries the eval marker; an invalid side or unset variables send none. |
 
+### Go: `cmd/criteria` live notes (`notes_test.go`: MCP server, `criteria note`, hooks, install)
+
+| Test | Guarantees |
+|---|---|
+| `TestMCPServerListsAndCallsTheNoteTools` | `criteria mcp` speaks MCP over stdio: `initialize` echoes the protocol version with the `tools` capability, notifications get no answer, `ping` answers, `tools/list` gives write/search/vote with object schemas; a write stores the note with the session's id, branch and `swarm` scope; search finds it with its id; an empty text is an `isError` result; a refute is counted locally; an unknown method is error -32601. |
+| `TestMCPToolsWithoutASessionSayHowToFixIt` | Outside any known session the tools answer an `isError` result that names `CRITERIA_SESSION_ID`. |
+| `TestNoteCommandWritesSearchesVotesAndLists` | `criteria note write --kind --files --scope`, `search`, `vote` and `list` do from a shell what the tools do (a confirmation shows as `+1`); an unknown kind or vote is an error. |
+| `TestHooksTeachTheToolsAndDeliverNotesFromParallelSessions` | Claude and Codex SessionStart print one JSON object with the tools' instructions for the repo; a note written by a parallel session arrives once, marked unverified, in another session's PostToolUse; every event is still spooled. |
+| `TestHooksStaySilentWithNotesOffOrOutsideARepository` | With `CRITERIA_NOTES=0`, or outside a GitHub repository, hooks print nothing for live notes. |
+| `TestInstallRegistersTheMCPServerWithTheAgentsOwnCLI` | `install` registers `criteria mcp` with `claude mcp add --scope …` / `codex mcp add` (removing a previous registration first), `uninstall` removes it; without the agent's CLI it prints the command to run. |
+| `TestClaudePostToolUseRunsSyncSoItCanDeliverNotes` | Claude's `PostToolUse` hook is installed sync with a 5 s timeout. |
+
+### Go: `internal/notes` (live notes: index, sessions, relevance, delivery, sync)
+
+| Test | Guarantees |
+|---|---|
+| `TestScoreRanksSharedFilesAndTopicAboveTheThreshold` | A note about the same file or the same topic as a session's first prompt and files scores above `Threshold`; an unrelated one doesn't. |
+| `TestScoreAnExplicitSwarmReachesOnAnyTopicOverlap` | Sessions of the same `CRITERIA_SWARM` get each other's notes on any topic overlap; a different swarm gets nothing from the swarm boost. |
+| `TestScoreNeverForOtherRepositoriesDeadOrNotYetActiveSessions` | Score is 0 for another repository's notes, refuted or expired ones. |
+| `TestIndexAddsMergesFromTheServerAndPrunesExpired` | `Add` fills id, status and expiry; `Merge` lets the server's copy win by clientId, keeps the cursor and drops expired notes. |
+| `TestIndexIsSafeForParallelHooks` | Hooks writing the index at once lose nothing (file lock, atomic rename). |
+| `TestSessionsRememberTheFirstPromptFilesAndAreFoundByDirectory` | A session keeps its first prompt only and the files its tools touched (relative to its directory); `FindSession` finds the most recent session by directory, or by `CRITERIA_SESSION_ID`. |
+| `TestDeliverSendsRelevantNotesOnceToEachContext` | Relevant notes go once to each context (main session and each subagent), never back to their author's session, and each delivery is queued for the server. |
+| `TestDeliverCapsAndMarksPossiblyStaleNotes` | At most `MaxPerDelivery` notes and `MaxDeliveryChars` per delivery; a note whose files changed since its commit is marked "possibly stale". |
+| `TestVotesAndExpiryFollowTheRules` | Swarm notes live 24 h, repo notes 14 days; a confirmation extends, two refutations (or more than confirmations) refute. |
+| `TestInstructionsNameTheToolsAndTheWriteRule` | The SessionStart instructions name the three tools, the shell fallback and when to write, under 1,500 characters. |
+| `TestSyncPushesNotesVotesAndDeliveriesThenPullsSinceTheCursor` | `Sync` posts new notes (with clientId and installation), votes and deliveries, then pulls each active repo since its cursor, at most every 30 s unless forced. |
+| `TestSyncKeepsEverythingWhenTheServerIsDown` | With the server down nothing queued is lost; the next sync sends it. |
+
 ### Go: `internal/config` (server, token, installation)
 
 | Test | Guarantees |
@@ -121,7 +150,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `TestInstallNewFileAndUninstallEmpties` | Install creates a missing `settings.json` with every event; uninstall leaves `{}`. |
 | `TestRefusesInvalidJSON` | A `settings.json` that isn't valid JSON is refused and left untouched. |
 | `TestCommand` | The hook command quotes the binary's path (spaces) and uses forward slashes on Windows. |
-| `TestOnlyTheSessionEdgesAndThePromptAreSync` | `SessionStart`, `SessionEnd` and `UserPromptSubmit` are installed sync (only a sync hook can add context to a prompt); every other event stays async. |
+| `TestOnlyTheSessionEdgesThePromptAndPostToolUseAreSync` | `SessionStart`, `SessionEnd`, `UserPromptSubmit` and `PostToolUse` are installed sync (only a sync hook can add context: advice and live notes); every other event stays async. |
 
 ### Go: `internal/gitref` (where a directory stands in git)
 
@@ -355,6 +384,17 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `codex > accepts only valid native USD totals for the same Codex thread` | The usage event must match the session and contain a nonnegative safe integer in millionths of a dollar. |
 | `codex > reads Criteria's turn records: a prompt, then its answer` | `codex.turn@1`: `prompt-submitted`, then `prompt-answer` (by `parent_id`), turn from `submission_id`. |
 | `rejects a kind the agent has no source for` | `claude` + `turn` (no such source) is refused, saying so. |
+
+### Server unit: `server/src/notes/notes.logic.spec.ts` (live notes' rules)
+
+| Test | Guarantees |
+|---|---|
+| `expiryOf > gives swarm notes a day and repo notes two weeks` | The two lifetimes, the same as the Go client's. |
+| `afterVote > extends a note on confirmation, never shortens it` | A confirmation moves the expiry forward, never back. |
+| `afterVote > refutes at two refutations or more refutations than confirmations` | When a note stops being shown. |
+| `normalizeForDedupe > ignores case, punctuation and spacing, not words` | Rewordings of the same text match; a different word doesn't. |
+| `rankNotes > orders by shared words and files, dropping what shares nothing` | Search ranks by shared words and file paths, and leaves out notes that share neither. |
+| `rankNotes > uses similarity when vectors are given, words breaking ties` | With embeddings, similarity leads. |
 
 ### Server e2e: `server/test/app.e2e-spec.ts` (real Postgres, as `criteria_writer`)
 
@@ -866,6 +906,18 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `Organizations (e2e) > signs in with GitHub and joins the organization that lists its GitHub organization` | GitHub OAuth (fake GitHub): the state is checked, the account is created and joins the organization listing its GitHub organization, and the session cookie comes from a same-site page. |
 | `Organizations (e2e) > serves the device and settings pages with a nonce CSP` | `/ui/device` and `/ui/settings` load with the nonce CSP; the providers endpoint reports GitHub and tokens. |
 
+### Server e2e: `server/test/notes.e2e-spec.ts` (live notes over real Postgres)
+
+| Test | Guarantees |
+|---|---|
+| `Live notes (e2e) > stores a note, idempotent on clientId, and serves it by cursor` | A note is stored with its author and session, a retry returns the same note, and `GET /v1/notes?since=` serves changes after the cursor only. |
+| `Live notes (e2e) > merges a rediscovered note, counting a rediscovery only if it was not shown` | The same text from another session confirms the existing note; it counts as a rediscovery only if that session was never delivered the note; the rev moves. |
+| `Live notes (e2e) > applies one vote per session: confirmations extend, refutations bury` | Votes by clientId; one per session; a confirmation extends expiry; two refutations refute; an unknown note is 404. |
+| `Live notes (e2e) > searches by words and files, leaving out refuted notes` | `POST /v1/notes/search` finds by words or files and never returns refuted notes. |
+| `Live notes (e2e) > validates notes and hides them from other organizations` | Unknown kinds and texts over 600 characters are 400, no token 401, another organization's token 404 on write, pull and search. |
+| `Live notes (e2e) > limits how much one session writes` | A session's 11th note is 429. |
+| `Live notes (e2e) > shows the notes and their counters in the UI` | `/ui/api/notes` and `/ui/api/notes/stats` (notes, deliveries, confirmations, rediscoveries, refuted) for a signed-in member. |
+
 <!-- catalog:end -->
 
 ### Checks in CI that aren't test functions
@@ -875,7 +927,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `gofmt`, `go vet` | Go code is formatted and vetted. |
 | `release-snapshot` | Every release binary builds; the Linux archive's binary runs; `install.sh` and `install.ps1` parse. |
 | Migrations twice | Every migration applies on an empty database, and applying again changes nothing (each deploy re-runs them). |
-| `deploy/smoke.sh` | The expected tables exist, no empty seeded `default` organization is left, `events.data` is lz4; `criteria_reader` has read-only access, `criteria_writer` appends and a retry is a no-op, but it can't update, delete or create a workspace; pgvector is installed; the writer can update and delete derived tables, and a cosine search returns the nearest vector; the migrations are recorded. |
+| `deploy/smoke.sh` | The expected tables exist, no empty seeded `default` organization is left, `events.data` is lz4; `criteria_reader` has read-only access, `criteria_writer` appends and a retry is a no-op, but it can't update, delete or create a workspace; pgvector is installed; the writer can update and delete derived tables, and a cosine search returns the nearest vector; the writer stores live notes, bumps their rev and can't delete votes; the migrations are recorded. |
 | `npm run lint`, `npm run build` | The server lints and compiles. |
 | `deploy/apply.sh` | An isolated runner builds the API, migrates an empty Postgres database and serves Criteria through Nginx. Both environment files stay intact. Session data requires sign-in. |
 
@@ -887,6 +939,7 @@ path and variable names.
 
 | Date | What | How | Versions | Result |
 |---|---|---|---|---|
+| 2026-12-30 | Live notes end to end | Built this branch's `criteria` and ran the API locally (no Voyage key) on a migrated Postgres. Two temporary HOMEs as two machines, one git repo with a GitHub origin of the e2e organization: SessionStart + first prompt on both; machine A wrote a note through `criteria mcp` (`tools/call criteria_note_write`); `criteria flush` on A, then on B; B's PostToolUse on the note's file; a second PostToolUse; `criteria note vote` and `note search` on B. No real Claude Code or Codex session yet (see backlog). | Go 1.27.4, Node 26, PostgreSQL 18 (pgvector) | SessionStart printed the instructions. B's PostToolUse printed the note as `additionalContext` once (the second call was silent); the server recorded the note, one delivery and the votes (one per session). |
 | 2026-12-30 | No shared token; clean-room quickstart | Applied every migration to a copy of the test server's database (89,483 events, 10 installations) and to a fresh one. Followed the README on a clean copy: `setup.sh --port 3400 --db-port 55436` (its port check caught 3000 in use), the public `install.sh` (v0.3.0) into a temporary HOME, then this branch's `criteria login --no-browser`, approved through the UI API with the owner's token, and SessionStart hooks from a git repo of the listed GitHub owner. Browser UI not checked (extension unavailable). | Go 1.27.4, Node 26, PostgreSQL 18 (pgvector), Docker Compose 5.8 | The copy kept `default` with its data; the fresh database had no organization. Login saved token, organization and user. A 64-character shared token got 401. A repo without commits records no git ref (expected); after one commit the session's repository was claimed for the organization. |
 | 2026-12-29 | Organizations: self-host and login | Upgraded a database with rows recorded before organizations (all landed in `default`, its repositories registered), and migrated a fresh one; ran migrations twice and `deploy/smoke.sh`. Ran `deploy/setup.sh --org … --owner … --github-owner …` on a clean Compose project; ran `criteria login --no-browser` with a temporary HOME, approved the code through the UI API with the owner's token, then sent a SessionStart hook from a git repo of the listed GitHub owner. Browser UI not checked (extension unavailable). | Go 1.27.4, Node 26, PostgreSQL 18 (pgvector), Docker Compose 5.8 | Setup printed the owner token and links. The CLI saved token, organization and user; `criteria status` showed them. The session appeared in the organization's sessions and the repository was claimed (`source: ingest`). |
 | 2026-12-13 | Task costs | Checked eight sample tasks, a set with no valid comparisons and a set with no runs at 390 and 1366 px. | Playwright 1.60, Node 26 | The table showed three complete comparisons, including a zero cost. The summary still included failed runs. Each empty view showed the correct message. |

@@ -107,10 +107,15 @@ func Ask(ctx context.Context, client *http.Client, cfg config.Config, req Reques
 }
 
 // ClaudeOutput is the UserPromptSubmit hook output that adds text to Claude's context.
-func ClaudeOutput(text string) []byte {
+func ClaudeOutput(text string) []byte { return ContextOutput("UserPromptSubmit", text) }
+
+// ContextOutput is a hook's output that adds text to the agent's context, for
+// the events that allow it (SessionStart, UserPromptSubmit, PostToolUse):
+// the same shape in Claude Code and Codex.
+func ContextOutput(event, text string) []byte {
 	b, _ := json.Marshal(map[string]any{
 		"hookSpecificOutput": map[string]string{
-			"hookEventName":     "UserPromptSubmit",
+			"hookEventName":     event,
 			"additionalContext": text,
 		},
 	})

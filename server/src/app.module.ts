@@ -11,6 +11,7 @@ import { EnvModule } from './env/env.module.js';
 import { HealthController } from './health.controller.js';
 import { PipelineModule } from './pipeline/pipeline.module.js';
 import { IngestModule } from './ingest/ingest.module.js';
+import { NotesModule } from './notes/notes.module.js';
 import { ViewerModule } from './viewer/viewer.module.js';
 
 // The app connects as criteria_writer (DATABASE_URL). Migrations aren't run here:
@@ -29,6 +30,7 @@ import { ViewerModule } from './viewer/viewer.module.js';
     ViewerModule,
     AnalysisModule,
     AdviseModule,
+    NotesModule,
     PipelineModule,
     EvalModule,
   ],

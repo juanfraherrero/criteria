@@ -50,6 +50,15 @@ it, [../deploy/README.md](../deploy/README.md).
   down the repo's group tree (`advise.walk.ts`, pure; nodes cached 60 s) and
   `pipeline/deliver`'s `buildBlock`; a repo without groups keeps the legacy
   vote (`advise.logic.ts`). Each answer is a row of `advice_log` with its block.
+- `src/notes/` is live notes (../docs/live-notes.md): `POST /v1/notes` (write;
+  idempotent on `clientId`; a duplicate, by text or by Voyage similarity,
+  becomes a confirmation and a rediscovery if that session was never shown it;
+  10 notes per session, then 429), `GET /v1/notes?repo&since` (changes by
+  `rev`, one sequence bumped on every update), `POST /v1/notes/search`,
+  `POST /v1/notes/:id/vote` (id or clientId; one vote per session),
+  `POST /v1/notes/deliveries`, and `/ui/api/notes{,/stats}`. Rules are pure in
+  `notes.logic.ts` and mirrored by the Go client: keep them in step. The writer
+  may update `notes` (counters); `note_votes` and `note_deliveries` are insert-only.
 - `src/eval/` answers `GET /v1/eval/seed/:sessionId` (docs/eval.md): a session's repo, base commit, first prompt and merged feature with its test files, for `criteria eval`.
 - `src/pipeline/` holds the insight pipeline's stages, one folder each: `grouping`, `complexity`, `extract` and `deliver`, each with a pure core and unit tests. `pipeline.module.ts` wires stages B and C. Stage B: `POST /v1/analysis/pipeline {repo, minSplit?, minLeaf?, minCount?}` (ingest token) runs `grouping/grouping.service.ts` (task embeddings, classifier, tree per category, Haiku names) over `grouping.repository.ts` and stores `groups`, `group_members` and `category_models`. Stage C: `POST /v1/analysis/pipeline/extract {repo, minCount?, similarityThreshold?, force?}` (also run after grouping) runs `extract/extract.service.ts` per node (friction, pattern, contrast; Haiku and Sonnet; skips a node whose `groups.extract_hash` is unchanged, unless `force`) and replaces the node's non-legacy `insights`; facts and differences are grouped by meaning (`similarity.ts`, Voyage embeddings) and each node returns `diagnostics` counters. `minCount` (default 10) is how many same-complexity attempts a level needs for an expected cost; the repo level falls back to `min(3, minCount)`, so a small repo still rates its attempts. See [../docs/insight-pipeline.md](../docs/insight-pipeline.md).
 - `src/viewer/` serves one page at `/ui` and the Criteria proxy serves the

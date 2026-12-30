@@ -13,6 +13,7 @@
   <a href="#try-it-in-2-minutes">Try it</a> ·
   <a href="#self-host-for-your-team">Self-host</a> ·
   <a href="#connect-your-developers">Connect developers</a> ·
+  <a href="#live-notes-agents-that-talk-while-they-work">Live notes</a> ·
   <a href="#configuration">Configuration</a> ·
   <a href="#architecture">Architecture</a>
 </p>
@@ -33,6 +34,10 @@ time, and tells the next agent before it starts.** On your own server.
 3. **Advise.** On a session's first prompt, the agent gets the insights that
    fit the task. `criteria eval` replays real tasks with and without them, so
    you can measure whether the advice helps.
+4. **Share live.** While agents work in parallel on the same repository, one
+   that discovers something non-obvious writes a *live note*, and the others
+   get it in their context at their next step, minutes later instead of after
+   the next analysis. [How it works ↓](#live-notes-agents-that-talk-while-they-work)
 
 Everyone in your organization shares that context per repository. Other
 organizations on the same server see nothing.
@@ -50,6 +55,7 @@ flowchart LR
   API -. "optional" .-> GH["GitHub<br/>(PRs, sign-in)"]
   API -. "optional" .-> LLM["Anthropic + Voyage<br/>(insights)"]
   API -- "advice on first prompt" --> C
+  C <-- "live notes (every ~30 s)" --> API
 ```
 
 ## Try it in 2 minutes
@@ -118,6 +124,48 @@ for each, or approve their device yourself.
 For CI or bots, create a token in Settings and run
 `criteria install --server https://criteria.acme.dev --token crt_…`.
 
+## Live notes: agents that talk while they work
+
+The pipeline above learns from *finished* work: hours or days later. But
+when five agents work on the same repository at once (a swarm, or a team on
+a busy morning), the third one to hit `TZ=UTC`-only tests shouldn't have to
+rediscover it. Live notes are the fast lane:
+
+```mermaid
+sequenceDiagram
+  participant A as Agent A (session 1)
+  participant CA as criteria (machine A)
+  participant S as Criteria server
+  participant CB as criteria (machine B)
+  participant B as Agent B (session 2)
+  A->>CA: criteria_note_write "export tests need TZ=UTC"
+  CA->>S: POST /v1/notes (background flush)
+  CB->>S: GET /v1/notes?since=cursor (every ~30 s)
+  B->>CB: PostToolUse hook (edits internal/orders/export.go)
+  CB-->>B: additionalContext: "[pitfall] export tests need TZ=UTC (unverified)"
+  B->>CB: criteria_note_vote confirm
+```
+
+- **Write.** `criteria install` registers an MCP server (`criteria mcp`) with
+  three tools: `criteria_note_write`, `criteria_note_search` and
+  `criteria_note_vote` (`criteria note …` does the same from a shell). The
+  SessionStart hook tells the agent when a note is worth writing.
+- **Deliver.** The SessionStart, UserPromptSubmit and PostToolUse hooks add
+  relevant notes from *other* sessions to the agent's context: scored by
+  repository, swarm, shared files and the session's first prompt, at most three
+  at a time, each once per context, marked as unverified. Hooks read a local
+  index only, so they never wait on the network.
+- **Keep it honest.** Notes expire (24 h; 14 days with `scope: repo`),
+  confirmations extend them, refutations bury them, duplicates merge (by
+  embeddings when the server has Voyage, by text otherwise), and a note
+  whose files changed since its commit is flagged *possibly stale*. The server
+  counts **rediscoveries** (a session writing what it was never shown), the
+  number that says whether notes arrive in time.
+
+`CRITERIA_NOTES=0` turns it off; `CRITERIA_SWARM=<name>` groups the sessions of
+one swarm. The full design, trade-offs and API:
+[docs/live-notes.md](docs/live-notes.md).
+
 ## Configuration
 
 Everything lives in `deploy/.env` (`setup.sh` writes it; template:
@@ -173,19 +221,23 @@ criteria install                 # Claude Code hooks for every project (~/.claud
 criteria install --agent codex   # Codex hooks
 criteria install --scope project # hooks in ./.claude/settings.json: this project only
 criteria install --thinking-summaries  # also ask Claude Code for reasoning summaries
+criteria install --no-mcp        # hooks only: don't give the agent the live-notes tools
+criteria note write --kind pitfall "…"  # live notes from a shell (also: search, vote, list)
 criteria status                  # hooks, server, account, pending records
 criteria flush                   # send the spool to the server now
 criteria analyze                 # sync this repo's PRs, analyze new attempts, rebuild its insights
 criteria eval --session ID       # replay a recorded session with and without advice (docs/eval.md)
 criteria logout                  # forget this machine's token
-criteria uninstall               # remove the Criteria hooks, nothing else
+criteria uninstall               # remove the Criteria hooks and MCP server, nothing else
 ```
 
 `install` keeps everything else in the settings file (other hooks, keys and
 their order), backs it up first (`settings.json.criteria-backup-<time>`), and
 is safe to run again. Sessions already open aren't recorded until restarted.
-Hooks run in the background except `SessionStart`, `UserPromptSubmit` and
-`SessionEnd`, always exit 0, and only `UserPromptSubmit` prints (the advice).
+Hooks run in the background except `SessionStart`, `UserPromptSubmit`,
+`PostToolUse` (Claude Code; it delivers live notes, local files only, 5 s cap)
+and `SessionEnd`. They always exit 0, and only print context for the agent:
+the advice and live notes.
 Errors go to `~/.criteria/errors.log`.
 
 ### Analyze a repository
@@ -246,6 +298,7 @@ on Windows), checksum verified. **With Go**:
 | Piece | Where | What it does |
 |---|---|---|
 | CLI and hooks | `cmd/criteria`, `internal/` (Go, one binary) | Installs hooks into Claude Code / Codex, appends each event and new transcript lines to a local spool, flushes it to the API in the background, asks for advice on the first prompt, `login` / `analyze` / `eval` |
+| Live notes | `internal/notes`, `cmd/criteria/mcp.go`, `server/src/notes` | MCP server with the note tools, local index and per-session state, relevance scoring, delivery through hooks; `/v1/notes` (write, pull by cursor, search, votes, deliveries) |
 | API and UI | `server/` (NestJS 12, TypeScript) | `/v1/events` ingest (Zod-validated, idempotent by installation + seq), `/v1/advise`, `/v1/analysis/*`, `/v1/auth/*`; the UI at `/ui` (traces, features, insights, settings) |
 | Database | Postgres 18 + pgvector (`server/drizzle/` migrations) | Append-only `events`; organizations, users, tokens, repositories; derived tables (features, attempts, groups, insights, embeddings) recomputed at will |
 | Edge | Caddy (`deploy/compose.yaml`, profile `https`) | TLS with automatic certificates, reverse proxy to the API |
@@ -254,6 +307,7 @@ on Windows), checksum verified. **With Go**:
 Deeper docs: [storage design](docs/storage-design.md) ·
 [organizations and access](docs/organizations.md) ·
 [ingest API](docs/ingest-api.md) · [advise API](docs/advise-api.md) ·
+[live notes](docs/live-notes.md) ·
 [insight pipeline](docs/insight-pipeline.md) · [eval](docs/eval.md) ·
 [deploy and operations](deploy/README.md) · [tests](docs/testing.md).
 

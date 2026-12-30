@@ -19,6 +19,7 @@ import (
 	"github.com/juanfraherrero/criteria/internal/agent/claude"
 	"github.com/juanfraherrero/criteria/internal/agent/codex"
 	"github.com/juanfraherrero/criteria/internal/config"
+	"github.com/juanfraherrero/criteria/internal/notes"
 	"github.com/juanfraherrero/criteria/internal/store"
 )
 
@@ -37,7 +38,7 @@ usage:
                             sign this machine in to a Criteria server: approve it in the
                             browser, and it gets its own token for your organization
   criteria logout           forget this machine's token
-  criteria install   [--agent claude|codex] [--scope user|project] [--settings PATH] [--thinking-summaries]
+  criteria install   [--agent claude|codex] [--scope user|project] [--settings PATH] [--thinking-summaries] [--no-mcp]
                      [--server URL [--token TOKEN]]   (no token: signs in like criteria login)
   criteria uninstall [--agent claude|codex] [--scope user|project] [--settings PATH]
   criteria status    [--agent claude|codex] [--scope user|project] [--settings PATH]
@@ -47,6 +48,11 @@ usage:
   criteria analyze [--repo owner/name] [--min-split N] [--min-leaf N]
                             sync the repo's pull requests, analyze new attempts, rebuild its
                             groups and insights, and print where to see them
+  criteria note write [--kind pitfall|fix|fact|warning] [--files a,b] [--scope swarm|repo] TEXT
+  criteria note search TEXT | note vote ID confirm|refute | note list [--repo owner/name]
+                            live notes: share discoveries with agents working in parallel
+                            (docs/live-notes.md; agents get the same as MCP tools)
+  criteria mcp              (run by the agent: the live-notes tools over MCP on stdio)
   criteria hook <agent>    (run by the agent on every event; reads its JSON on stdin)
   criteria version
 
@@ -63,7 +69,7 @@ func main() {
 	cmd, args := os.Args[1], os.Args[2:]
 	switch cmd {
 	case "hook":
-		// Exit 0. Only the prompt hook may print advice. See hook.go.
+		// Exit 0. Only context for the agent is printed (advice, live notes). See hook.go.
 		os.Exit(runHook(args, os.Stdin))
 	case "flush":
 		if err := runFlush(args, os.Stdout); err != nil {
@@ -77,6 +83,16 @@ func main() {
 		}
 	case "analyze":
 		if err := runAnalyze(args, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "criteria:", err)
+			os.Exit(1)
+		}
+	case "mcp":
+		if err := runMCP(args); err != nil {
+			fmt.Fprintln(os.Stderr, "criteria:", err)
+			os.Exit(1)
+		}
+	case "note":
+		if err := runNote(args, os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, "criteria:", err)
 			os.Exit(1)
 		}
@@ -126,6 +142,7 @@ func runSettings(cmd string, args []string, out io.Writer) error {
 	thinking := fl.Bool("thinking-summaries", false, "also ask the agent to write reasoning summaries (install only)")
 	server := fl.String("server", "", "the Criteria server to send records to, e.g. https://criteria.acme.dev (install only)")
 	token := fl.String("token", "", "an API token (install only; or CRITERIA_TOKEN); without one, install signs in in the browser")
+	noMCP := fl.Bool("no-mcp", false, "don't register the live-notes tools (MCP server) with the agent (install only)")
 	if err := fl.Parse(args); err != nil {
 		return err
 	}
@@ -166,6 +183,9 @@ func runSettings(cmd string, args []string, out io.Writer) error {
 			return err
 		}
 		fmt.Fprintf(out, "installed %d %s hooks in %s\nthey run: %s\n", len(events), a.Name(), settingsPath, fmt.Sprintf(`"%s" hook %s`, filepath.ToSlash(exe), a.Name()))
+		if !*noMCP && notes.Enabled() && *path == "" {
+			registerMCP(out, a.Name(), *scope, exe, runAgentCLI, onPath)
+		}
 		if a.Name() == "codex" {
 			fmt.Fprintln(out, "Open /hooks in Codex and trust the Criteria hooks.")
 		}
@@ -173,6 +193,9 @@ func runSettings(cmd string, args []string, out io.Writer) error {
 	case "uninstall":
 		if err := a.Uninstall(settingsPath); err != nil {
 			return err
+		}
+		if *path == "" {
+			unregisterMCP(out, a.Name(), *scope, runAgentCLI, onPath)
 		}
 		fmt.Fprintf(out, "removed Criteria %s hooks from %s (other hooks untouched)\n", a.Name(), settingsPath)
 	case "status":

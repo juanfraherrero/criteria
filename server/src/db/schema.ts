@@ -1,6 +1,7 @@
 // The trace store. docs/storage-design.md explains each table and why it looks
 // like this. Changing a table means a new migration (npm run db:generate), never
 // editing one that was already applied.
+import { sql } from 'drizzle-orm';
 import {
   type AnyPgColumn,
   bigint,
@@ -10,6 +11,7 @@ import {
   index,
   integer,
   jsonb,
+  pgSequence,
   pgTable,
   primaryKey,
   text,
@@ -499,3 +501,83 @@ export const categoryModels = pgTable('category_models', {
     .notNull()
     .defaultNow(),
 });
+
+// Live notes (docs/live-notes.md): what agents write while they work, for the
+// agents working in parallel. `rev` comes from one sequence and is bumped on
+// every change, so clients pull by cursor (votes and refutations included).
+export const notesRev = pgSequence('notes_rev_seq');
+
+export const notes = pgTable(
+  'notes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id),
+    repo: text('repo').notNull(),
+    clientId: text('client_id').notNull().unique(), // the writer's id: idempotency
+    swarm: text('swarm'),
+    // The machine and the agent session that wrote it. Not a foreign key:
+    // a note may arrive before the installation's first batch.
+    installationId: uuid('installation_id').notNull(),
+    sessionExternal: text('session_external').notNull(),
+    agent: text('agent').notNull(),
+    authorId: uuid('author_id').references(() => users.id),
+    kind: text('kind').notNull(), // pitfall | fix | fact | warning
+    text: text('text').notNull(),
+    normalized: text('normalized').notNull(), // for spotting duplicates
+    files: text('files').array().notNull().default([]),
+    commit: text('commit'),
+    branch: text('branch'),
+    scope: text('scope').notNull(), // swarm | repo
+    confirmations: integer('confirmations').notNull().default(0),
+    refutations: integer('refutations').notNull().default(0),
+    rediscoveries: integer('rediscoveries').notNull().default(0),
+    status: text('status').notNull().default('active'), // active | refuted
+    createdAt: createdAt(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    rev: bigint('rev', { mode: 'number' })
+      .notNull()
+      .default(sql`nextval('notes_rev_seq')`),
+  },
+  (t) => [
+    index('notes_repo_rev').on(t.repo, t.rev),
+    index('notes_repo_normalized').on(t.repo, t.normalized),
+    index('notes_repo_session').on(t.repo, t.sessionExternal),
+  ],
+);
+
+// One vote per session and note (a merged rewrite counts as a confirmation).
+export const noteVotes = pgTable(
+  'note_votes',
+  {
+    noteId: uuid('note_id')
+      .notNull()
+      .references(() => notes.id),
+    voter: text('voter').notNull(), // installation:session
+    vote: text('vote').notNull(), // confirm | refute
+    reason: text('reason'),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.noteId, t.voter] })],
+);
+
+// What was shown to which session: rediscoveries are merges from sessions
+// that weren't shown the note.
+export const noteDeliveries = pgTable(
+  'note_deliveries',
+  {
+    noteId: uuid('note_id')
+      .notNull()
+      .references(() => notes.id),
+    installationId: uuid('installation_id').notNull(),
+    sessionExternal: text('session_external').notNull(),
+    deliveredAt: timestamp('delivered_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.noteId, t.installationId, t.sessionExternal],
+    }),
+    index('note_deliveries_session').on(t.noteId, t.sessionExternal),
+  ],
+);

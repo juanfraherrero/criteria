@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/juanfraherrero/criteria/internal/advise"
@@ -15,6 +16,7 @@ import (
 	"github.com/juanfraherrero/criteria/internal/config"
 	"github.com/juanfraherrero/criteria/internal/event"
 	"github.com/juanfraherrero/criteria/internal/gitref"
+	"github.com/juanfraherrero/criteria/internal/notes"
 	"github.com/juanfraherrero/criteria/internal/store"
 	"github.com/juanfraherrero/criteria/internal/transcript"
 )
@@ -28,7 +30,9 @@ const maxInput = 64 << 20
 // runHook handles one hook call. It must never break the agent's session:
 //   - it never writes to stdout (Claude Code adds a SessionStart hook's stdout
 //     to the conversation, and parses some hooks' stdout as decisions), except
-//     the UserPromptSubmit advice of Claude and Codex: one JSON object, or nothing;
+//     context for Claude and Codex, as one JSON object or nothing: the prompt's
+//     advice (UserPromptSubmit) and live notes (SessionStart, UserPromptSubmit,
+//     PostToolUse; docs/live-notes.md);
 //   - it always exits 0 (a non-zero exit is shown to the user, and exit 2 can
 //     block the action);
 //   - problems go to $CRITERIA_HOME/errors.log.
@@ -107,35 +111,80 @@ func runHook(args []string, stdin io.Reader) (code int) {
 		}
 	}
 	startSending(h, rec)
-	if rec.Event == "UserPromptSubmit" && (a.Name() == "claude" || a.Name() == "codex") {
-		advisePrompt(h, rec)
+	if a.Name() != "claude" && a.Name() != "codex" {
+		return 0
+	}
+	var parts []string
+	if rec.Event == "UserPromptSubmit" {
+		if text := advisePrompt(h, rec); text != "" {
+			parts = append(parts, text)
+		}
+	}
+	if text := liveNotes(h, rec, now); text != "" {
+		parts = append(parts, text)
+	}
+	if len(parts) > 0 {
+		os.Stdout.Write(advise.ContextOutput(rec.Event, strings.Join(parts, "\n\n")))
 	}
 	return 0
 }
 
-// advisePrompt asks the server what the agent should know about this prompt and
-// prints it as additional context, in the agent's own format (Claude and Codex
-// share the hookSpecificOutput shape; Codex docs: learn.chatgpt.com/docs/hooks). The record is already spooled; any problem
-// means the prompt goes on without advice.
-func advisePrompt(h string, rec event.Record) {
+// liveNotes keeps the session's state for live notes and returns what to add
+// to its context: the tools' instructions at SessionStart, and notes from
+// parallel sessions relevant to it. Local files only: no network.
+func liveNotes(h string, rec event.Record, now time.Time) string {
+	if !notes.Enabled() || rec.SessionID == "" {
+		return ""
+	}
+	if rec.Event != "SessionStart" && rec.Event != "UserPromptSubmit" && rec.Event != "PostToolUse" {
+		return ""
+	}
+	var in struct {
+		Prompt    string          `json:"prompt"`
+		ToolInput json.RawMessage `json:"tool_input"`
+	}
+	_ = json.Unmarshal(rec.Payload, &in)
+	hook := notes.Hook{Event: rec.Event, SessionID: rec.SessionID, AgentID: rec.AgentID, Agent: rec.Agent,
+		Cwd: rec.Cwd, Prompt: in.Prompt, ToolInput: in.ToolInput}
+	if rec.Git != nil {
+		hook.Repo, hook.Branch, hook.Commit = rec.Git.Repo, rec.Git.Branch, rec.Git.Commit
+	}
+	s, err := notes.TouchSession(h, hook, now)
+	if err != nil || s.Repo == "" {
+		logError(h, err)
+		return ""
+	}
+	delivered, err := notes.Deliver(h, rec.SessionID, rec.AgentID, now, nil)
+	logError(h, err)
+	if rec.Event == "SessionStart" {
+		return strings.TrimSpace(notes.Instructions(s.Repo) + "\n\n" + delivered)
+	}
+	return delivered
+}
+
+// advisePrompt asks the server what the agent should know about this prompt;
+// runHook prints it as additional context (Claude and Codex share the
+// hookSpecificOutput shape; Codex docs: learn.chatgpt.com/docs/hooks). The
+// record is already spooled; any problem means the prompt goes on without advice.
+func advisePrompt(h string, rec event.Record) string {
 	if !advise.Enabled() {
-		return
+		return ""
 	}
 	cfg, err := config.Load(h)
 	if err != nil || !cfg.Sends() {
 		logError(h, err)
-		return
+		return ""
 	}
 	var in struct {
 		Prompt string `json:"prompt"`
 	}
 	if json.Unmarshal(rec.Payload, &in) != nil || !advise.Worth(in.Prompt) {
-		return
+		return ""
 	}
 	inst, err := config.InstallationID(h)
 	if err != nil {
 		logError(h, err)
-		return
+		return ""
 	}
 	var ref gitref.Ref
 	if rec.Git != nil {
@@ -151,15 +200,9 @@ func advisePrompt(h string, rec event.Record) {
 	text, err := advise.Ask(context.Background(), nil, cfg, req)
 	if err != nil {
 		logError(h, err)
-		return
+		return ""
 	}
-	if text != "" {
-		if rec.Agent == "codex" {
-			os.Stdout.Write(advise.CodexOutput(text))
-		} else {
-			os.Stdout.Write(advise.ClaudeOutput(text))
-		}
-	}
+	return text
 }
 
 func logError(home string, err error) {

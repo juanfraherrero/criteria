@@ -17,10 +17,12 @@ const Name = "claude"
 // synchronously: the session is starting or closing, and an async hook could
 // be cut off on exit. UserPromptSubmit runs synchronously too: only a sync
 // hook can add context to the prompt (internal/advise), and it waits at most
-// advise.Timeout for the server.
+// advise.Timeout for the server. PostToolUse runs synchronously so it can
+// deliver live notes from parallel sessions (docs/live-notes.md); it reads
+// only local files, and gets 5 s like Codex's.
 var Events = claudeEvents()
 
-var sync = map[string]bool{"SessionStart": true, "SessionEnd": true, "UserPromptSubmit": true}
+var sync = map[string]bool{"SessionStart": true, "SessionEnd": true, "UserPromptSubmit": true, "PostToolUse": true}
 
 func claudeEvents() []hooks.Event {
 	events := append(hooks.BasicEvents(),
@@ -30,9 +32,12 @@ func claudeEvents() []hooks.Event {
 	for i := range events {
 		event := &events[i]
 		event.Async = !sync[event.Name]
-		if event.Async {
+		switch {
+		case event.Async:
 			event.Timeout = 30
-		} else {
+		case event.Name == "PostToolUse":
+			event.Timeout = 5
+		default:
 			event.Timeout = 15
 		}
 	}
