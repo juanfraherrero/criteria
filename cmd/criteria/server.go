@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -27,9 +26,10 @@ func saveServer(out io.Writer, server, token string) error {
 	if token == "" {
 		token = os.Getenv("CRITERIA_TOKEN")
 	}
-	if token == "" && saved.Server == server {
+	if token == "" && saved.Server == server && config.IsAPIToken(saved.Token) {
 		// Reinstalling (a new binary, the same server): keep the saved token
-		// rather than make people find it again.
+		// rather than make people find it again. A shared token from before
+		// organizations isn't kept: that install signs in instead.
 		token = saved.Token
 	}
 	if token == "" {
@@ -50,9 +50,7 @@ func saveServer(out io.Writer, server, token string) error {
 			}
 		}
 		cfg.Organization = me.Organization.Slug
-		if me.User != nil {
-			cfg.User = me.User.Login
-		}
+		cfg.User = me.User.Login
 	}
 	if err := config.Save(h, cfg); err != nil {
 		return err
@@ -61,12 +59,8 @@ func saveServer(out io.Writer, server, token string) error {
 	switch status {
 	case http.StatusOK:
 		fmt.Fprintf(out, "server reached, token accepted: %s\n", me.describe())
-	case http.StatusNotFound: // a server from before organizations
-		if old := checkServer(cfg); old == http.StatusBadRequest {
-			fmt.Fprintln(out, "server reached, token accepted")
-		} else {
-			fmt.Fprintf(out, "warning: the server answered %d: records will wait in the spool\n", old)
-		}
+	case http.StatusNotFound:
+		fmt.Fprintln(out, "warning: the server is older than this criteria (no /v1/me): update it; records will wait in the spool")
 	case http.StatusUnauthorized:
 		fmt.Fprintln(out, "warning: the server refused the token: records will wait in the spool (criteria login)")
 	case 0:
@@ -81,17 +75,13 @@ type identity struct {
 	Organization struct {
 		Slug string `json:"slug"`
 	} `json:"organization"`
-	User *struct {
+	User struct {
 		Login string `json:"login"`
 	} `json:"user"`
-	Role        string `json:"role"`
-	LegacyToken bool   `json:"legacyToken"`
+	Role string `json:"role"`
 }
 
 func (i identity) describe() string {
-	if i.User == nil {
-		return fmt.Sprintf("organization %s (shared legacy token)", i.Organization.Slug)
-	}
 	return fmt.Sprintf("%s in organization %s (%s)", i.User.Login, i.Organization.Slug, i.Role)
 }
 
@@ -112,21 +102,4 @@ func whoAmI(cfg config.Config) (identity, int) {
 		_ = json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&me)
 	}
 	return me, resp.StatusCode
-}
-
-// checkServer posts an empty batch: 401 means a bad token, 400 a good one
-// (an empty batch is invalid, so nothing is stored). For servers without /v1/me.
-func checkServer(cfg config.Config) int {
-	req, err := http.NewRequest(http.MethodPost, cfg.Server+"/v1/events", bytes.NewReader([]byte(`{}`)))
-	if err != nil {
-		return 0
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+cfg.Token)
-	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
-	if err != nil {
-		return 0
-	}
-	resp.Body.Close()
-	return resp.StatusCode
 }

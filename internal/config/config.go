@@ -25,7 +25,7 @@ const (
 // doesn't send: records stay in the spool.
 type Config struct {
 	Server string `json:"server,omitempty"` // e.g. https://criteria.acme.dev
-	Token  string `json:"token,omitempty"`  // a personal API token (crt_…) or the legacy shared token
+	Token  string `json:"token,omitempty"`  // a personal API token (crt_…)
 	// Who the token is, as the server said at `criteria login`: shown by
 	// `criteria status`; a different organization starts a new installation.
 	Organization string `json:"organization,omitempty"` // the organization's slug
@@ -63,15 +63,29 @@ func Load(home string) (Config, error) {
 // Validate checks a Config before it's saved: an http(s) URL and a token the
 // server will take (at least 32 characters).
 func (c Config) Validate() error {
-	u, err := url.Parse(c.Server)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return fmt.Errorf("--server must be an http:// or https:// URL, got %q", c.Server)
+	if err := ValidateServer(c.Server); err != nil {
+		return err
 	}
-	if len(c.Token) < 32 {
+	if !IsAPIToken(c.Token) {
 		return errors.New("--token must be a Criteria API token (crt_…, from `criteria login` or the server's settings)")
 	}
 	return nil
 }
+
+// ValidateServer: an http:// or https:// URL with a host.
+func ValidateServer(server string) error {
+	u, err := url.Parse(server)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return fmt.Errorf("--server must be an http:// or https:// URL, got %q", server)
+	}
+	return nil
+}
+
+var apiToken = regexp.MustCompile(`^crt_[0-9A-Za-z]{40}$`)
+
+// IsAPIToken: a personal API token as the server issues them (crt_ + 40
+// base62). The shared tokens of servers from before organizations aren't.
+func IsAPIToken(s string) bool { return apiToken.MatchString(s) }
 
 // Save writes config.json, readable only by this user: it holds the token.
 func Save(home string, c Config) error {

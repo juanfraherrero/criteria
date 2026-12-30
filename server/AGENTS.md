@@ -71,8 +71,8 @@ it, [../deploy/README.md](../deploy/README.md).
   proxy gives engine requests a long timeout. `engine.runs.ts` limits each
   repository to one run per action.
 - `src/auth/` is who may do what (docs/organizations.md). Every `/v1`
-  controller uses `ApiTokenGuard` (personal `crt_` tokens, or the legacy
-  `INGEST_TOKEN` as owner of `default`); every `/ui/api` one `UiSessionGuard`
+  controller uses `ApiTokenGuard` (personal `crt_` tokens only); every
+  `/ui/api` one `UiSessionGuard`
   (signed cookie: expiry, organization, user; membership re-checked per
   request). Both set the request's `Principal`, read with `@CurrentPrincipal()`.
   **A new endpoint that takes a repo calls `auth.assertRepo(p, repo)`** (404
@@ -82,8 +82,9 @@ it, [../deploy/README.md](../deploy/README.md).
   Ingest claims repositories (`claimSeen`, rules in `auth/rules.ts`). The
   writer may update and delete `organizations`, `users`, `memberships`,
   `api_tokens`, `device_codes` and `repositories`. `test/organizations.e2e-spec.ts`
-  proves the isolation; tests that insert derived rows directly register their
-  repo first (`test/organization.ts`).
+  proves the isolation. E2e tests act as the `e2e` organization's owner
+  (`E2E_TOKEN`, created by `test/setup-organization.ts`); tests that insert
+  derived rows directly register their repo first (`claimRepo`).
 - Never log request bodies.
 - The data is sensitive (prompts, file contents, secrets): no telemetry to
   third-party services. The scaffold's `@nestjs/observe` was removed on purpose.

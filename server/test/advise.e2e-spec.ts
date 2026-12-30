@@ -13,12 +13,12 @@ import { EMBEDDER, type Embedder } from './../src/analysis/voyage.js';
 import { AppModule } from './../src/app.module.js';
 import { AdviseRepository } from './../src/advise/advise.repository.js';
 import { adviceLog, groups, insights } from './../src/db/schema.js';
-import { DEFAULT_ORGANIZATION } from './../src/auth/principal.js';
 import { configureApp } from './../src/setup.js';
+import { E2E_TOKEN, E2E_ORGANIZATION } from './organization.js';
 
 // Needs a migrated database, as criteria_writer (see app.e2e-spec.ts). Groups
 // and insights are inserted directly; the LLM and the embedder are fakes.
-const token = process.env.INGEST_TOKEN!;
+const token = E2E_TOKEN;
 const repo = `acme/adv-${randomUUID().slice(0, 8)}`;
 const bare = `acme/bare-${randomUUID().slice(0, 8)}`;
 const nodeless = `acme/nodeless-${randomUUID().slice(0, 8)}`;
@@ -75,7 +75,7 @@ describe('Advise, stage D live path (e2e)', () => {
     steps?: string[],
   ) =>
     db.insert(insights).values({
-      organizationId: DEFAULT_ORGANIZATION,
+      organizationId: E2E_ORGANIZATION,
       repo,
       category: 'ux',
       kind: 'repo',
@@ -241,7 +241,7 @@ describe('Advise, stage D live path (e2e)', () => {
 
   it('never reads a node insight on the legacy path', async () => {
     const row = (source: string, text: string) => ({
-      organizationId: DEFAULT_ORGANIZATION,
+      organizationId: E2E_ORGANIZATION,
       repo: bare,
       category: 'ux',
       kind: 'repo',
@@ -256,9 +256,7 @@ describe('Advise, stage D live path (e2e)', () => {
     await db
       .insert(insights)
       .values([row('legacy', 'legacy one'), row('pattern', 'node one')]);
-    const found = await app
-      .get(AdviseRepository)
-      .activeInsights(bare, 'ux');
+    const found = await app.get(AdviseRepository).activeInsights(bare, 'ux');
     expect(found.map((i) => i.text)).toEqual(['legacy one']);
   });
 
@@ -276,7 +274,7 @@ describe('Advise, stage D live path (e2e)', () => {
       version: 1,
     });
     const legacy = (kind: string, text: string, active = true) => ({
-      organizationId: DEFAULT_ORGANIZATION,
+      organizationId: E2E_ORGANIZATION,
       repo: nodeless,
       category: 'ux',
       kind,
@@ -289,17 +287,21 @@ describe('Advise, stage D live path (e2e)', () => {
       source: 'legacy',
       active,
     });
-    await db.insert(insights).values([
-      legacy('repo', 'Run make check before pushing'),
-      legacy('intent', 'Which table is it for?'),
-      legacy('repo', 'retired fact', false),
-    ]);
+    await db
+      .insert(insights)
+      .values([
+        legacy('repo', 'Run make check before pushing'),
+        legacy('intent', 'Which table is it for?'),
+        legacy('repo', 'retired fact', false),
+      ]);
     const res = await advise('nodeless', { repo: nodeless });
     expect(res.body.reason).toBe('injected');
     const text: string = res.body.additionalContext;
     expect(text).toContain('Similar to "Export tasks" (8 earlier');
     expect(text).toContain('- Run make check before pushing');
-    expect(text).toContain('ask the developer before starting: Which table is it for?');
+    expect(text).toContain(
+      'ask the developer before starting: Which table is it for?',
+    );
     expect(text).not.toContain('retired fact');
     const [row] = await db
       .select()

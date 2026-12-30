@@ -20,7 +20,7 @@ knows them, without coupling the schema to any orchestrator.
 
 | Concept | What it is | In the POC |
 |---|---|---|
-| Organization (was Workspace) | Owner of the data: members, tokens, repositories ([organizations.md](organizations.md)). | `default` holds what was recorded before organizations. |
+| Organization (was Workspace) | Owner of the data: members, tokens, repositories ([organizations.md](organizations.md)). | Servers that recorded before organizations keep that data in one named `default`. |
 | Installation | Who writes: one Criteria installation on one machine. Gives provenance and idempotency. | Criteria registers it itself, no token. |
 | Session | One run of Claude Code or Codex, subagents included. The unit of a trace. | Used. |
 | Event | Anything that happened, raw JSONB, read through `source` + `type` + `version`. | Used. |

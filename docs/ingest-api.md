@@ -19,8 +19,7 @@ Authorization: Bearer <API token>
 Content-Type: application/json
 ```
 
-The token is a personal API token (`crt_…`, from `criteria login`) or, on
-old setups, the shared `INGEST_TOKEN` (the `default` organization). The batch
+The token is a personal API token (`crt_…`, from `criteria login`). The batch
 lands in the token's organization: the installation registers there on its
 first batch and stays (another organization's token gets 409), and each
 `git.repo` nobody owns yet is claimed by the rules in
@@ -130,7 +129,7 @@ else. A subagent id in the payload that contradicts the envelope's is an issue.
 
 ## `GET /v1/me`
 
-Who a token is: `{"organization":{"id","slug"},"user":{"login"}|null,"role","legacyToken"}`.
+Who a token is: `{"organization":{"id","slug"},"user":{"login"},"role"}`.
 401 for a missing, wrong or revoked token.
 
 ## `POST /v1/auth/device`, `POST /v1/auth/device/token`
@@ -155,7 +154,7 @@ which is answered once. See [organizations.md](organizations.md#criteria-login-d
 
 ## On the server
 
-1. The installation is inserted if new, in the `default` workspace.
+1. The installation is inserted if new, in the token's organization.
 2. Each new session gets its row: ID = UUIDv5 of installation + agent +
    sessionId, `started_at` = its earliest `captured_at` in the batch.
 3. Events are inserted with `on conflict do nothing`.

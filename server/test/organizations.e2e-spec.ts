@@ -127,7 +127,6 @@ describe('Organizations (e2e)', () => {
       organization: { id: orgA },
       user: { login: `alice-${tag}` },
       role: 'owner',
-      legacyToken: false,
     });
     await server()
       .get('/v1/me')

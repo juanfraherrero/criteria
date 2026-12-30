@@ -8,7 +8,7 @@ import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
 import { configureApp } from './../src/setup.js';
-import { claimRepo } from './organization.js';
+import { claimRepo, E2E_TOKEN, E2E_ORGANIZATION } from './organization.js';
 import {
   adviceLog,
   replayRuns,
@@ -18,12 +18,11 @@ import {
   insights,
 } from './../src/db/schema.js';
 import { sessionId } from './../src/ingest/ids.js';
-import { DEFAULT_ORGANIZATION } from './../src/auth/principal.js';
 import { hashPassword } from './../src/viewer/auth.js';
 
 // The viewer over a real database: sign-in, the session list, polling a
 // session's events, and one event's raw payload. Needs DATABASE_URL (as
-// criteria_writer) and INGEST_TOKEN, like app.e2e-spec.ts.
+// criteria_writer) and a personal API token, like app.e2e-spec.ts.
 const password = 'e2e master password, long enough';
 
 describe('Viewer (e2e)', () => {
@@ -50,7 +49,7 @@ describe('Viewer (e2e)', () => {
     await app.init();
     await request(app.getHttpServer())
       .post('/v1/events')
-      .set('Authorization', `Bearer ${process.env.INGEST_TOKEN}`)
+      .set('Authorization', `Bearer ${E2E_TOKEN}`)
       .send({
         installation,
         events: [
@@ -172,7 +171,12 @@ describe('Viewer (e2e)', () => {
     expect(set).toContain('HttpOnly');
     expect(set).toContain('SameSite=Strict');
     expect(set).toContain('Max-Age=43200;');
-    cookie = set.split(';')[0];
+    // The rest of the file reads as a member of the e2e organization.
+    const member = await server()
+      .post('/ui/login')
+      .send({ password: E2E_TOKEN })
+      .expect(204);
+    cookie = String(member.headers['set-cookie']).split(';')[0];
   });
 
   it('remembers the viewer for 30 days when requested', async () => {
@@ -222,7 +226,7 @@ describe('Viewer (e2e)', () => {
       model: 'claude-sonnet-5-5',
       runs: [run('without', 1, 0.3), run('with', 1, 0.2)],
     };
-    const token = `Bearer ${process.env.INGEST_TOKEN}`;
+    const token = `Bearer ${E2E_TOKEN}`;
     await server().post('/v1/analysis/replays').send(upload).expect(401);
     await server()
       .post('/v1/analysis/replays')
@@ -355,7 +359,7 @@ describe('Viewer (e2e)', () => {
       unsureRate: 0.4,
     });
     const insight = (over: Partial<typeof insights.$inferInsert>) => ({
-      organizationId: DEFAULT_ORGANIZATION,
+      organizationId: E2E_ORGANIZATION,
       repo,
       category: 'ux',
       kind: 'repo',
@@ -472,7 +476,7 @@ describe('Viewer (e2e)', () => {
     });
     await server()
       .post('/v1/analysis/replays')
-      .set('Authorization', `Bearer ${process.env.INGEST_TOKEN}`)
+      .set('Authorization', `Bearer ${E2E_TOKEN}`)
       .send({
         repo,
         experiment: 'e2e',
@@ -643,7 +647,7 @@ describe('Viewer (e2e)', () => {
     const ingest = (id: string) =>
       server()
         .post('/v1/events')
-        .set('Authorization', `Bearer ${process.env.INGEST_TOKEN}`)
+        .set('Authorization', `Bearer ${E2E_TOKEN}`)
         .send({
           installation: { ...installation, id },
           events: [

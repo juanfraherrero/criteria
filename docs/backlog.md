@@ -13,9 +13,8 @@ Last reviewed: 2026-12-29.
 |---|---|---|
 | `install.sh` / `install.ps1` can't install Codex alone | They run `criteria install` with no `--agent`, which installs **Claude** hooks: on a Codex-only machine, or one where Claude must stay unconnected, the installer does the wrong thing. Add an agent choice (e.g. `CRITERIA_AGENT=codex`) and `--server`/`--token` passthrough | `install.sh`, `install.ps1` |
 | `criteria install` with no `--agent` always picks Claude | Same root as above, for the CLI | `cmd/criteria/main.go` |
-| First release | `install.sh` downloads a release and none exists; the repo is private, so it can't download without auth either. Until then installs are `go install` / `make install`. Publishing needs the team's OK | AGENTS.md → Build, test, release |
 | TLS on the test server | Self-hosters get Caddy (`setup.sh --domain`), but the test server still takes events over plain HTTP: 80/443 are IceWarp's there. Needs DNS-01 or a Cloudflare Tunnel | [deploy/README.md](../deploy/README.md#reaching-the-api) |
-| Move the test server to organizations | Deploying this branch renames `workspaces` → `organizations` (data stays in `default`). Then: create the team's organization, `criteria login` on each machine, unset `INGEST_TOKEN`; decide whether `default`'s history moves to the new organization (a SQL update of `installations.organization_id` and `repositories`) | [organizations.md](organizations.md#operating-it) |
+| Give the test server's team its own organization | The test server runs organizations since v0.3.0, with its history in `default`. Decide whether to rename it (no rename command yet) or move that history to a new organization (an SQL update of `installations.organization_id`, `repositories` and the derived tables) | [organizations.md](organizations.md#operating-it) |
 
 ## Organizations and access
 
@@ -63,7 +62,6 @@ Last reviewed: 2026-12-29.
 
 | Item | Why | Where |
 |---|---|---|
-| A token per installation | One shared `INGEST_TOKEN` today. Use `installations.write_token_hash` through `@nestjs/authentication`'s API keys | [ingest-api.md](ingest-api.md#not-yet) |
 | Rate limiting | `@nestjs/throttler` on `/v1/events` | [ingest-api.md](ingest-api.md#not-yet) |
 | Ephemeral machines | The sender runs detached after each hook; a CI runner or sandbox destroyed right after the last hook can lose the unsent tail. Add a flush on `SessionEnd` that waits, or a direct-send mode | [storage-design.md](storage-design.md#open-issues) |
 | Backups | None yet on the test server (a `pg_dump` command is in the deploy README) | [deploy/README.md](../deploy/README.md#not-done-yet) |

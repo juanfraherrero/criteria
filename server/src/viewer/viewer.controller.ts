@@ -1,5 +1,6 @@
 import {
   Body,
+  ConflictException,
   Controller,
   Get,
   HttpCode,
@@ -23,11 +24,7 @@ import {
   exchangeCode,
   type GithubOAuthConfig,
 } from '../auth/github-oauth.js';
-import {
-  CurrentPrincipal,
-  DEFAULT_ORGANIZATION,
-  type Principal,
-} from '../auth/principal.js';
+import { CurrentPrincipal, type Principal } from '../auth/principal.js';
 import { publicBase } from '../auth/public-url.js';
 import { looksLikeApiToken } from '../auth/tokens.js';
 import { ENV, type Env } from '../env/env.js';
@@ -213,7 +210,15 @@ export class ViewerController {
       this.env.UI_PASSWORD_HASH &&
       (await verifyPassword(body.password, this.env.UI_PASSWORD_HASH))
     ) {
-      who = { organizationId: DEFAULT_ORGANIZATION, userId: null };
+      // The server's administrator opens the oldest organization and can
+      // switch to any other one.
+      const [first] = await this.auth.repository.organizations();
+      if (!first) {
+        throw new ConflictException(
+          'No organization yet: create one with deploy/setup.sh or node dist/admin.js init',
+        );
+      }
+      who = { organizationId: first.id, userId: null };
     }
     if (!who) {
       limiter.fail(ip);

@@ -19,20 +19,17 @@ import {
   insights,
   sessions,
 } from './../src/db/schema.js';
-import { DEFAULT_ORGANIZATION } from './../src/auth/principal.js';
 import {
   frictionCheckSchema,
   pairAnalysisSchema,
 } from './../src/pipeline/extract/prompts.js';
 import { nodeNameSchema } from './../src/pipeline/grouping/grouping.schemas.js';
 import { configureApp } from './../src/setup.js';
-import { claimRepo } from './organization.js';
-import { hashPassword } from './../src/viewer/auth.js';
+import { claimRepo, E2E_TOKEN, E2E_ORGANIZATION } from './organization.js';
 
 // The Engine API over a real database, as criteria_writer: the tree, and
 // the three actions with a fake LLM, embedder and GitHub client. Each run uses
 // its own repo name.
-const password = 'e2e master password, long enough';
 const repo = `acme/engine-${randomUUID().slice(0, 8)}`;
 
 describe('Engine (e2e)', () => {
@@ -82,7 +79,6 @@ describe('Engine (e2e)', () => {
   };
 
   beforeAll(async () => {
-    process.env.UI_PASSWORD_HASH = await hashPassword(password);
     process.env.UI_SESSION_SECRET = 'e'.repeat(48);
     const module = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(LLM)
@@ -98,7 +94,9 @@ describe('Engine (e2e)', () => {
     await app.init();
     db = app.get(getDrizzleToken());
     await claimRepo(db, repo);
-    const login = await server().post('/ui/login').send({ password });
+    const login = await server()
+      .post('/ui/login')
+      .send({ password: E2E_TOKEN });
     cookie = String(login.headers['set-cookie']).split(';')[0];
 
     // Six export attempts, one with a recorded session.
@@ -111,7 +109,7 @@ describe('Engine (e2e)', () => {
     const external = `engine-${randomUUID()}`;
     await server()
       .post('/v1/events')
-      .set('Authorization', `Bearer ${process.env.INGEST_TOKEN}`)
+      .set('Authorization', `Bearer ${E2E_TOKEN}`)
       .send({
         installation,
         events: [
@@ -139,7 +137,7 @@ describe('Engine (e2e)', () => {
       const [a] = await db
         .insert(attempts)
         .values({
-          organizationId: DEFAULT_ORGANIZATION,
+          organizationId: E2E_ORGANIZATION,
           repo,
           branch: `feat/${i}`,
           outcome: i === 5 ? 'abandoned' : 'merged',
@@ -160,7 +158,7 @@ describe('Engine (e2e)', () => {
           .values({ attemptId: a.id, sessionId: stored.id });
     }
     await db.insert(insights).values({
-      organizationId: DEFAULT_ORGANIZATION,
+      organizationId: E2E_ORGANIZATION,
       repo,
       category: 'ux',
       kind: 'repo',
@@ -175,7 +173,6 @@ describe('Engine (e2e)', () => {
 
   afterAll(async () => {
     await db.delete(attempts).where(eq(attempts.repo, repo));
-    delete process.env.UI_PASSWORD_HASH;
     delete process.env.UI_SESSION_SECRET;
     await app.close();
   });
@@ -198,7 +195,10 @@ describe('Engine (e2e)', () => {
 
   it('answers an empty list for a repo with no groups, 404 for one of no organization', async () => {
     const none = `acme/none-${randomUUID().slice(0, 8)}`;
-    await server().get(`/ui/api/engine?repo=${none}`).set('Cookie', cookie).expect(404);
+    await server()
+      .get(`/ui/api/engine?repo=${none}`)
+      .set('Cookie', cookie)
+      .expect(404);
     await claimRepo(db, none);
     await server()
       .get(`/ui/api/engine?repo=${none}`)

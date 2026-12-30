@@ -26,8 +26,8 @@ const updatedAt = () =>
 const data = () => jsonb('data').notNull().default({});
 
 // The tenant: everything below belongs to one organization
-// (docs/organizations.md). 'default' (the all-zero id) is seeded by a
-// migration and owns what the legacy INGEST_TOKEN sends.
+// (docs/organizations.md). Servers that recorded before organizations keep
+// that data in one named 'default'; it's an organization like any other.
 export const organizations = pgTable('organizations', {
   id: uuid('id').primaryKey(),
   name: text('name').notNull(),
@@ -456,7 +456,9 @@ export const groups = pgTable(
       onDelete: 'cascade',
     }),
     depth: integer('depth').notNull(), // the root of a category is 0
-    centroid: vector('centroid', { dimensions: EMBEDDING_DIMENSIONS }).notNull(),
+    centroid: vector('centroid', {
+      dimensions: EMBEDDING_DIMENSIONS,
+    }).notNull(),
     members: integer('members').notNull(),
     name: text('name'),
     noFit: jsonb('no_fit').notNull().default([]), // attempt ids that fit no child

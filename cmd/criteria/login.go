@@ -80,7 +80,7 @@ func runLogin(args []string, out io.Writer) error {
 }
 
 func login(out io.Writer, h string, saved config.Config, server string, browser bool) error {
-	if err := (config.Config{Server: server, Token: strings.Repeat("x", 32)}).Validate(); err != nil {
+	if err := config.ValidateServer(server); err != nil {
 		return err
 	}
 	host, _ := os.Hostname()

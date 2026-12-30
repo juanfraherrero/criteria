@@ -28,7 +28,7 @@ guarantees, the checks that were run by hand, and what isn't tested yet.
 | Go unit and integration | `*_test.go` | `make test` (gofmt, vet, `go test ./...`) | `test` (Linux, macOS, Windows) | Go |
 | Release build | `.goreleaser.yaml`, installers | `goreleaser release --snapshot --clean` | `release-snapshot` | goreleaser |
 | Server unit | `server/src/**/*.spec.ts` | `cd server && npm test` | `server` | Node 24 |
-| Server e2e | `server/test/*.e2e-spec.ts` | `cd server && DATABASE_URL=… INGEST_TOKEN=… npm run test:e2e` | `server` | a migrated Postgres, as `criteria_writer` |
+| Server e2e | `server/test/*.e2e-spec.ts` | `cd server && DATABASE_URL=… npm run test:e2e` (creates an `e2e` organization, owner and token) | `server` | a migrated Postgres, as `criteria_writer` |
 | Migrations | `server/drizzle/` | `npm run db:migrate` twice | `server` | Postgres, as `criteria_admin` |
 | Database smoke | `deploy/smoke.sh` | see [deploy/README.md](../deploy/README.md) | `server` | a migrated Postgres, `psql` |
 | Lint and build (server) | `server/` | `npm run lint && npm run build` | `server` | Node 24 |
@@ -62,6 +62,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `TestHookRecordsWhereTheSessionStandsInGit` | `SessionStart` and `UserPromptSubmit` records carry the repo (`owner/name`), branch and commit of `cwd`; other hooks don't run git. |
 | `TestCriteriaHome` | The CLI uses `~/.criteria` by default and uses the directory set in `CRITERIA_HOME` when specified. |
 | `TestReinstallKeepsTheSavedToken` | Running `criteria install --server URL` again without `--token` keeps the saved token instead of failing; a first install without a token signs in (`criteria login`), which fails while the server is down. |
+| `TestReinstallDropsASharedTokenFromBeforeOrganizations` | A saved shared token from before organizations isn't kept on reinstall (the install signs in instead), and `--token` refuses one: only `crt_` tokens are saved. |
 | `TestLoginSavesTheTokenOrganizationAndUser` | `criteria login` against a device-flow server: prints the code, opens the link (stubbed browser), polls past `pending`, and saves server, token, organization and user in `config.json`. |
 | `TestLoginToAnotherOrganizationStartsANewInstallation` | Signing in again to the same organization keeps the installation ID; another organization gets a new one (a server keeps an installation in its first organization). |
 | `TestLoginDeniedSavesNothing` | A denied login is an error and writes no `config.json`; login without any server is refused. |
@@ -179,7 +180,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `loadEnv > reads a valid environment, PORT defaulting to 3000` | A valid environment loads, with `PORT` defaulting to 3000. |
 | `loadEnv, viewer settings > turns the viewer on with both settings, and treats empty values as unset` | `UI_PASSWORD_HASH` + `UI_SESSION_SECRET` turn the viewer on; empty values (as compose passes them) mean off. |
 | `loadEnv, viewer settings > refuses one without the other, a short secret, or a hash it did not make` | The app won't start half-configured, with a short secret, or with a plain password where the hash goes. |
-| `loadEnv > stops on a short token or a non-Postgres URL, saying which` | The app refuses to start with a token under 32 characters or a `DATABASE_URL` that isn't Postgres, naming the variable. |
+| `loadEnv > stops on a non-Postgres or missing URL, or the removed INGEST_TOKEN, saying which` | The app refuses to start with a `DATABASE_URL` that isn't Postgres or is missing, or with the removed shared `INGEST_TOKEN` set (empty is fine), naming the variable. |
 | `loadEnv, analysis keys > starts without the analysis keys, and treats empty values as unset` | `ANTHROPIC_API_KEY`, `VOYAGE_API_KEY` and `GITHUB_TOKEN` are optional; empty values (as compose passes them) mean unset. |
 | `loadEnv, analysis keys > refuses a key too short to be real, naming it` | A key that can't be real stops the app, naming the variable. |
 | `loadEnv, GITHUB_OWNER_TOKENS > is empty when unset or empty` | Unset or empty (as compose passes it) means no owner tokens. |
@@ -874,7 +875,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `gofmt`, `go vet` | Go code is formatted and vetted. |
 | `release-snapshot` | Every release binary builds; the Linux archive's binary runs; `install.sh` and `install.ps1` parse. |
 | Migrations twice | Every migration applies on an empty database, and applying again changes nothing (each deploy re-runs them). |
-| `deploy/smoke.sh` | The expected tables exist, the `default` workspace is there, `events.data` is lz4; `criteria_reader` has read-only access, `criteria_writer` appends and a retry is a no-op, but it can't update, delete or create a workspace; pgvector is installed; the writer can update and delete derived tables, and a cosine search returns the nearest vector; the migrations are recorded. |
+| `deploy/smoke.sh` | The expected tables exist, no empty seeded `default` organization is left, `events.data` is lz4; `criteria_reader` has read-only access, `criteria_writer` appends and a retry is a no-op, but it can't update, delete or create a workspace; pgvector is installed; the writer can update and delete derived tables, and a cosine search returns the nearest vector; the migrations are recorded. |
 | `npm run lint`, `npm run build` | The server lints and compiles. |
 | `deploy/apply.sh` | An isolated runner builds the API, migrates an empty Postgres database and serves Criteria through Nginx. Both environment files stay intact. Session data requires sign-in. |
 
@@ -886,6 +887,7 @@ path and variable names.
 
 | Date | What | How | Versions | Result |
 |---|---|---|---|---|
+| 2026-12-30 | No shared token; clean-room quickstart | Applied every migration to a copy of the test server's database (89,483 events, 10 installations) and to a fresh one. Followed the README on a clean copy: `setup.sh --port 3400 --db-port 55436` (its port check caught 3000 in use), the public `install.sh` (v0.3.0) into a temporary HOME, then this branch's `criteria login --no-browser`, approved through the UI API with the owner's token, and SessionStart hooks from a git repo of the listed GitHub owner. Browser UI not checked (extension unavailable). | Go 1.27.4, Node 26, PostgreSQL 18 (pgvector), Docker Compose 5.8 | The copy kept `default` with its data; the fresh database had no organization. Login saved token, organization and user. A 64-character shared token got 401. A repo without commits records no git ref (expected); after one commit the session's repository was claimed for the organization. |
 | 2026-12-29 | Organizations: self-host and login | Upgraded a database with rows recorded before organizations (all landed in `default`, its repositories registered), and migrated a fresh one; ran migrations twice and `deploy/smoke.sh`. Ran `deploy/setup.sh --org … --owner … --github-owner …` on a clean Compose project; ran `criteria login --no-browser` with a temporary HOME, approved the code through the UI API with the owner's token, then sent a SessionStart hook from a git repo of the listed GitHub owner. Browser UI not checked (extension unavailable). | Go 1.27.4, Node 26, PostgreSQL 18 (pgvector), Docker Compose 5.8 | Setup printed the owner token and links. The CLI saved token, organization and user; `criteria status` showed them. The session appeared in the organization's sessions and the repository was claimed (`source: ingest`). |
 | 2026-12-13 | Task costs | Checked eight sample tasks, a set with no valid comparisons and a set with no runs at 390 and 1366 px. | Playwright 1.60, Node 26 | The table showed three complete comparisons, including a zero cost. The summary still included failed runs. Each empty view showed the correct message. |
 | 2026-12-13 | Criteria rename | Tested a fresh Compose stack and a separate database with an installation, a session and an event. Ran the schema step twice. Tested both CLI builds with temporary homes. Checked both workspace paths at 320, 390 and 1280 px. | Go 1.27.5, Node 24, PostgreSQL 18.7, Chromium 148 | The original event, logins and grants survived. Both clients sent Claude and Codex events once. The API rejected an extra version field. Sign-in, navigation, refresh, cookie paths and sign-out passed on both paths. |
