@@ -77,6 +77,26 @@ func TestHookNeverFailsNorPrints(t *testing.T) {
 	}
 }
 
+func TestHookRecordsNothingWithCRITERIA_RECORD0(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("CRITERIA_HOME", home)
+	t.Setenv("CRITERIA_RECORD", "0")
+	in := `{"session_id":"s1","hook_event_name":"SessionStart","cwd":"/tmp"}`
+	var code int
+	out := captureStdout(t, func() { code = runHook([]string{"claude"}, strings.NewReader(in)) })
+	if code != 0 || out != "" {
+		t.Fatalf("exit %d, stdout %q", code, out)
+	}
+	if recs := spool(t, home); len(recs) != 0 {
+		t.Fatalf("recorded %d records", len(recs))
+	}
+	t.Setenv("CRITERIA_RECORD", "")
+	captureStdout(t, func() { runHook([]string{"claude"}, strings.NewReader(in)) })
+	if recs := spool(t, home); len(recs) != 1 {
+		t.Fatalf("without the variable: %d records", len(recs))
+	}
+}
+
 func TestHookStoresEventAndTranscript(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("CRITERIA_HOME", home)

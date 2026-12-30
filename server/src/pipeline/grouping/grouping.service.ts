@@ -5,8 +5,14 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { LLM } from '../../analysis/insights.service.js';
-import { ATTEMPT_MODEL, type Llm, LlmError } from '../../analysis/llm.js';
+import { ANALYSIS_LLM } from '../../analysis/insights.service.js';
+import {
+  ATTEMPT_MODEL,
+  type Llm,
+  LlmError,
+  NoModelError,
+} from '../../analysis/llm.js';
+import { EMBEDDING_DIMENSIONS } from '../../db/schema.js';
 import {
   EMBEDDER,
   EMBEDDING_MODEL,
@@ -73,20 +79,20 @@ const sameSet = (a: readonly string[], b: readonly string[]) => {
 export class GroupingService {
   constructor(
     @Inject(GROUPING_STORE) private readonly store: GroupingStore,
-    @Inject(LLM) private readonly llm: Llm | null,
+    @Inject(ANALYSIS_LLM) private readonly llm: Llm | null,
     @Inject(EMBEDDER) private readonly embedder: Embedder | null,
   ) {}
 
   async run(req: GroupingRequest): Promise<GroupingResult> {
     const embedder = this.embedder;
-    if (!embedder) {
-      throw new ServiceUnavailableException(
-        'VOYAGE_API_KEY is not set: the server cannot embed the tasks',
-      );
-    }
     try {
+      // Without embeddings there is nothing to cluster: one group per
+      // category, as the attempt analysis labelled it.
+      if (!embedder) return await this.flat(req);
       return await this.runWith(embedder, req);
     } catch (err) {
+      if (err instanceof NoModelError)
+        throw new ServiceUnavailableException(err.message);
       if (err instanceof LlmError) throw new BadGatewayException(err.message);
       throw err;
     }
@@ -233,6 +239,60 @@ export class GroupingService {
     };
   }
 
+  // Grouping without an embedder (no VOYAGE_API_KEY): each category is one
+  // node with all its attempts, keeping its id and name while its members
+  // stay the same. The centroid is zeros: nothing walks it without an
+  // embedder, and the next run with one rebuilds the tree.
+  private async flat(req: GroupingRequest): Promise<GroupingResult> {
+    const { repo } = req;
+    const inputs = await this.store.taskInputs(repo);
+    const old = await this.store.loadTrees(repo);
+    const byCategory = new Map<string, TaskInput[]>();
+    for (const i of inputs) {
+      byCategory.set(i.category, [...(byCategory.get(i.category) ?? []), i]);
+    }
+    const intentOf = new Map(inputs.map((i) => [i.attemptId, i.intent]));
+    const nodes: NodeRow[] = [];
+    const toName: NodeRow[] = [];
+    const summary: GroupingResult['categories'] = [];
+    for (const category of [...byCategory.keys()].sort()) {
+      const members = byCategory
+        .get(category)!
+        .map((m) => m.attemptId)
+        .sort();
+      const before = old.trees.get(category);
+      const id = before?.id ?? newNodeId();
+      const row: NodeRow = {
+        id,
+        category,
+        parentId: null,
+        depth: 0,
+        centroid: Array.from({ length: EMBEDDING_DIMENSIONS }, () => 0),
+        members,
+        name:
+          before && sameSet(before.members, members)
+            ? (old.names.get(id) ?? null)
+            : null,
+        noFit: [],
+      };
+      nodes.push(row);
+      if (row.name === null) toName.push(row);
+      summary.push({ category, attempts: members.length, nodes: 1, depth: 0 });
+    }
+    await this.name(toName, intentOf);
+    await this.store.saveTrees(repo, {
+      version: old.version + 1,
+      nodes,
+      model: null,
+    });
+    return {
+      repo,
+      categories: summary,
+      unsureRate: 0,
+      alarms: { newCategory: false, noFit: [] },
+    };
+  }
+
   private async name(
     rows: NodeRow[],
     intentOf: ReadonlyMap<string, string>,
@@ -248,13 +308,18 @@ export class GroupingService {
             .slice(0, NAME_SAMPLE)
             .map((id) => `- ${intentOf.get(id) ?? ''}`)
             .join('\n');
-          const { output } = await llm.structured(
-            ATTEMPT_MODEL,
-            NAME_SYSTEM,
-            `Category: ${row.category}\nA sample of the tasks in this group:\n${sample}`,
-            nodeNameSchema,
-          );
-          row.name = output.name.trim() || null;
+          try {
+            const { output } = await llm.structured(
+              ATTEMPT_MODEL,
+              NAME_SYSTEM,
+              `Category: ${row.category}\nA sample of the tasks in this group:\n${sample}`,
+              nodeNameSchema,
+            );
+            row.name = output.name.trim() || null;
+          } catch (err) {
+            // No model to ask: the node keeps no name (the category shows).
+            if (!(err instanceof NoModelError)) throw err;
+          }
         }
       }),
     );

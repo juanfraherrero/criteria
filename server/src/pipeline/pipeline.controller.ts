@@ -2,6 +2,7 @@ import { Body, Controller, HttpCode, Post, UseGuards } from '@nestjs/common';
 import { ApiTokenGuard } from '../auth/api-token.guard.js';
 import { CurrentPrincipal, type Principal } from '../auth/principal.js';
 import { AuthService } from '../auth/auth.service.js';
+import { asOrganization } from '../analysis/broker.js';
 import {
   type ExtractRequest,
   extractRequestSchema,
@@ -33,7 +34,7 @@ export class PipelineController {
     @CurrentPrincipal() p: Principal,
   ): Promise<PipelineResult> {
     await this.auth.assertRepo(p, req.repo);
-    return this.pipeline.run(req);
+    return asOrganization(p.organizationId, () => this.pipeline.run(req));
   }
 
   // Extraction alone, over the tree already stored.
@@ -44,6 +45,6 @@ export class PipelineController {
     @CurrentPrincipal() p: Principal,
   ): Promise<ExtractResult> {
     await this.auth.assertRepo(p, req.repo);
-    return this.extract.run(req);
+    return asOrganization(p.organizationId, () => this.extract.run(req));
   }
 }

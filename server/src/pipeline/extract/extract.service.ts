@@ -6,11 +6,12 @@ import {
 } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { type Digest, digest, renderDigest } from '../../analysis/digest.js';
-import { inPool, LLM } from '../../analysis/insights.service.js';
+import { ANALYSIS_LLM, inPool } from '../../analysis/insights.service.js';
 import {
   ATTEMPT_MODEL,
   type Llm,
   LlmError,
+  NoModelError,
   SYNTHESIS_MODEL,
   type Usage,
 } from '../../analysis/llm.js';
@@ -134,7 +135,7 @@ interface Rec extends CostAttempt {
 export class ExtractService {
   constructor(
     @Inject(EXTRACT_STORE) private readonly store: ExtractStore,
-    @Inject(LLM) private readonly llm: Llm | null,
+    @Inject(ANALYSIS_LLM) private readonly llm: Llm | null,
     @Inject(EMBEDDER) private readonly embedder: Embedder | null = null,
   ) {}
 
@@ -154,6 +155,8 @@ export class ExtractService {
         req.similarityThreshold ?? SIMILARITY_THRESHOLD,
       );
     } catch (err) {
+      if (err instanceof NoModelError)
+        throw new ServiceUnavailableException(err.message);
       if (err instanceof LlmError) throw new BadGatewayException(err.message);
       throw err;
     }

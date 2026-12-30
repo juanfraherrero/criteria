@@ -70,7 +70,11 @@ Each step ends the request when it applies.
    stored in `advice_log` for the original session `eval.of` (its first answer),
    reason `eval replay`; if that session has no row, `""` with `eval no original`.
    `side: "without"` returns `""`, reason `eval without`. No model is called.
-3. No `repo`: reason `no repo`. No `VOYAGE_API_KEY`: `no embedder`.
+3. No `repo`: reason `no repo`. No `VOYAGE_API_KEY`: the group is picked by
+   words, with no model call: the one sharing the most words with the prompt
+   (at least 2, and 15 % of the prompt's), its insights and its category's
+   synthesis insights, as a weak fit (`no match` if none fits; `no embedder`
+   if the repo has no groups). See insight-pipeline.md → Without API keys.
 4. **Live intent.** Haiku (`claude-haiku-5-5`, structured output) turns the
    prompt into a one-sentence task intent and says whether it is a task at all.
    Not a task: `""`, reason `not a task`. Haiku gets 2.5 s; on a failure, a

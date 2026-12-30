@@ -141,3 +141,60 @@ its kind (`fact`, `ask`, `playbook`, `done`) and an estimated saving.
   - the efficiency index;
   - each feature's side-by-side replay;
   - each insight's lift and violations.
+
+## Without API keys
+
+A server with no `ANTHROPIC_API_KEY` and no `VOYAGE_API_KEY` (the default
+for `criteria up`) still produces insights. The model calls go to the
+developer's own agent, and the steps that need embeddings work without them.
+
+```mermaid
+sequenceDiagram
+  participant CLI as criteria analyze (developer's machine)
+  participant API as Criteria API (no keys)
+  participant Agent as claude -p / codex exec
+  CLI->>API: GET /v1/analysis/harness → {model: "harness", embeddings: false}
+  CLI->>API: POST /v1/analysis/insights (stage A)
+  loop each model call the stage makes
+    API-->>CLI: POST /v1/analysis/harness/next → job {model, system, prompt, schema}
+    CLI->>Agent: prompt + JSON Schema, no tools, empty temp dir, CRITERIA_RECORD=0
+    Agent-->>CLI: JSON answer
+    CLI->>API: POST /v1/analysis/harness/jobs/:id {output}
+    Note over API: checked against the schema: 422 + issues → the CLI asks again
+  end
+  API-->>CLI: the stage's result
+```
+
+- **The model.** `ANALYSIS_LLM` is Anthropic with a key, else the broker
+  (`server/src/analysis/broker.ts`). Each call becomes a job of the
+  organization that made the request. A member's `criteria analyze` takes
+  it, runs it, and returns the answer. The stages can't tell the difference.
+  - Jobs never cross organizations.
+  - A call fails at once with `NoModelError` (503) when no harness polled in
+    the last minute.
+  - While its workers are busy, the CLI keeps polling `GET /v1/analysis/harness`
+    as a heartbeat.
+  - Each job gets 10 minutes. `--workers` sets how many run at once (default
+    3).
+- **The agent** (`internal/harness`): `claude` first, else `codex`;
+  `CRITERIA_HARNESS` chooses.
+  - Claude runs as `claude -p --json-schema … --tools "" --model haiku|sonnet`.
+  - Codex runs as `codex exec --sandbox read-only`, with the schema in the
+    prompt.
+  - It runs in an empty temporary directory, with `CRITERIA_RECORD=0`, so its
+    hooks record nothing.
+  - It spends the developer's own subscription, and the prompts hold the
+    analysed sessions, as with an API key.
+- **B without embeddings:** one group per category, as stage A labelled it.
+  There's no classifier or tree, and the centroid is all zeros. Groups keep
+  their id and name while their members don't change. The next run with a
+  Voyage key builds the real tree.
+- **C without embeddings:** facts are merged by exact key only
+  (`similarity.ts`).
+- **D without embeddings:** the group is picked by words, not by embedding
+  (`advise.lexical.ts`). The prompt is compared with each group's name,
+  category and insights, including its category's synthesis insights. A
+  match needs at least 2 shared words and 15 % of the prompt's words. It is
+  always a **weak** fit, and no model is called on the hot path.
+- **Not covered:** analysis runs started from the UI (Engine) have no harness
+  and answer 503 without a key.

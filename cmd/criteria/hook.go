@@ -47,6 +47,11 @@ func runHook(args []string, stdin io.Reader) (code int) {
 	if herr != nil {
 		return 0
 	}
+	// CRITERIA_RECORD=0: this agent run is Criteria's own (the analysis
+	// harness, internal/harness): record nothing, print nothing.
+	if os.Getenv("CRITERIA_RECORD") == "0" {
+		return 0
+	}
 	name := "claude"
 	if len(args) > 0 {
 		name = args[0]

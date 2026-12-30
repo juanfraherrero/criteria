@@ -26,11 +26,14 @@ import {
   ATTEMPT_MODEL,
   type Llm,
   LlmError,
+  NoModelError,
   SYNTHESIS_MODEL,
   type Usage,
 } from './llm.js';
 
 export const LLM = Symbol('LLM');
+// The analysis's model: Anthropic with a key, else the harness broker.
+export const ANALYSIS_LLM = Symbol('ANALYSIS_LLM');
 
 // What an attempt analysis stores: the LLM's answer plus the first prompt,
 // which the synthesis quotes.
@@ -67,7 +70,7 @@ export class InsightsService {
   constructor(
     private readonly events: AnalysisRepository,
     private readonly store: InsightsRepository,
-    @Inject(LLM) private readonly llm: Llm | null,
+    @Inject(ANALYSIS_LLM) private readonly llm: Llm | null,
     @Inject(EMBEDDER) private readonly embedder: Embedder | null,
   ) {}
 
@@ -83,6 +86,8 @@ export class InsightsService {
     try {
       return await this.runWith(llm, req);
     } catch (err) {
+      if (err instanceof NoModelError)
+        throw new ServiceUnavailableException(err.message);
       if (err instanceof LlmError) throw new BadGatewayException(err.message);
       throw err;
     }

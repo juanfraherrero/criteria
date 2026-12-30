@@ -100,9 +100,14 @@ interface and prints the one line other machines run to join. It's plain
 HTTP: only on a network you trust (records hold prompts and secrets). For a
 team, use a real server with HTTPS (next section).
 
-**Insights.** Recording and live notes work as they are. The analysis that
-turns sessions into insights needs API keys in `~/.criteria/server/.env`
-(see [Configuration](#configuration)), then `criteria up` again.
+**Insights, no API key needed.** From a clone of a repository you work on,
+`criteria analyze` turns its sessions into insights. The server has no key,
+so your own Claude Code (or Codex) answers the model calls on your machine,
+with your subscription
+([how](docs/insight-pipeline.md#without-api-keys)). Keys in
+`~/.criteria/server/.env` ([Configuration](#configuration)) make the server
+call Anthropic and Voyage itself. Voyage's embeddings also give finer
+groups.
 
 ## Self-host for your team
 
@@ -215,15 +220,16 @@ With `criteria up` it's `~/.criteria/server/.env`, and `criteria up` applies it.
 | `CRITERIA_TRUST_PROXY` | with Caddy | `1` when a reverse proxy is in front (client IPs, https) |
 | `CRITERIA_API_BIND`, `CRITERIA_API_PORT` | no | Where the API listens: `127.0.0.1:3000` (default, behind Caddy) or `0.0.0.0` |
 | `CRITERIA_GITHUB_CLIENT_ID`, `CRITERIA_GITHUB_CLIENT_SECRET` | for GitHub sign-in | A [GitHub OAuth App](https://github.com/settings/applications/new) with callback `PUBLIC_URL/ui/auth/github/callback` |
-| `CRITERIA_ANTHROPIC_API_KEY` | for insights | Attempt analysis, grouping names, advice intent (Claude Haiku and Sonnet) |
-| `CRITERIA_VOYAGE_API_KEY` | for insights | Embeddings for grouping and advice |
+| `CRITERIA_ANTHROPIC_API_KEY` | no | Attempt analysis, grouping names, advice intent (Claude Haiku and Sonnet). Without it, `criteria analyze` answers the model calls with the developer's own Claude Code or Codex |
+| `CRITERIA_VOYAGE_API_KEY` | no | Embeddings for grouping and advice. Without it: one group per category, advice picked by words |
 | `CRITERIA_GITHUB_TOKEN` or `CRITERIA_GITHUB_OWNER_TOKENS` (`owner=token,…`) | for private repos | Reads pull requests to link sessions to features (public repos work without) |
 | `CRITERIA_IMAGE` | no | The API's image. `setup.sh` builds `criteria-server:local`; `criteria up` uses `ghcr.io/juanfraherrero/criteria-server:<version>`, or builds the release's source when it can't pull it |
 | `CRITERIA_UI_PASSWORD_HASH` | no | A server-wide administrator password (creates organizations, sees all). Hash: `printf %s "$PW" \| docker compose … run --rm api node dist/viewer/hash-password.js` |
 
-Recording works with only the generated values. The API keys turn on the
-analysis: `criteria analyze` (from a repository clone) syncs its pull
-requests, analyzes the attempts and writes the insights (details below).
+Recording works with only the generated values, and so does the analysis:
+`criteria analyze` (from a repository clone) syncs its pull requests,
+analyzes the attempts and writes the insights (details below). Without
+API keys, your own agent does the model's part.
 
 ## Organizations and access
 
@@ -289,6 +295,19 @@ the server:
 
 A group needs a few attempts before it has insights, so a new repository shows
 more after several PRs. See [docs/insight-pipeline.md](docs/insight-pipeline.md).
+
+On a server without API keys, `criteria analyze` also answers the model
+calls itself, running `claude -p` (or `codex exec`) on your machine:
+
+```
+The server has no API key: claude on this machine answers its model calls (3 at a time, your own subscription).
+…
+    claude answered 12 model calls (0 failed)
+```
+
+`--workers N` sets how many run at once, and `CRITERIA_HARNESS=codex` picks
+Codex. Those runs aren't recorded: `CRITERIA_RECORD=0` makes every hook do
+nothing.
 
 ### Codex
 

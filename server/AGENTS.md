@@ -44,6 +44,14 @@ it, [../deploy/README.md](../deploy/README.md).
   service behind `POST /v1/analysis/sync` and `GET /v1/analysis/attempts/:id/digest`;
   `insights.*` (the LLM steps behind `POST`/`GET /v1/analysis/insights`:
   `llm.ts` wraps the Anthropic SDK behind the `Llm` interface, which tests fake).
+  The analysis stages inject `ANALYSIS_LLM`: Anthropic with a key, else
+  `broker.ts`, which hands each call to the requesting organization's
+  `criteria analyze` (`harness.controller.ts`: `GET /v1/analysis/harness`,
+  `POST …/next`, `POST …/jobs/:id`; answers checked against the Zod schema).
+  Controllers that run stages wrap them in `asOrganization`. `LLM` stays
+  Anthropic-or-null for the hot paths (advise). Without an embedder,
+  grouping is one group per category and advise picks by words
+  (`advise.lexical.ts`). See ../docs/insight-pipeline.md → Without API keys.
 - `src/advise/` answers `POST /v1/advise` (docs/advise-api.md): first prompt of
   a session only, eval shadows replay the original block, Haiku intent
   (`advise.intent.ts`, 2.5 s, raw prompt as fallback), Voyage embedding, a walk

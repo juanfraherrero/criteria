@@ -43,7 +43,7 @@ func TestAnalyzeSyncsAnalyzesAttemptsThenRunsThePipeline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(calls, ",") != "/v1/analysis/sync,/v1/analysis/insights,/v1/analysis/pipeline" {
+	if strings.Join(calls, ",") != "/v1/analysis/harness,/v1/analysis/sync,/v1/analysis/insights,/v1/analysis/pipeline" {
 		t.Fatalf("calls: %v", calls)
 	}
 	if insightsBody["repo"] != "acme/shop" || len(insightsBody) != 1 {

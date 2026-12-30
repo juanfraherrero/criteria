@@ -26,6 +26,9 @@ export interface Llm {
 
 export class LlmError extends Error {}
 
+// No model to call: no API key, and no harness listening (broker.ts).
+export class NoModelError extends LlmError {}
+
 export class AnthropicLlm implements Llm {
   private readonly client: Anthropic;
 

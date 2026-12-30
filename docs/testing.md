@@ -51,6 +51,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | Test | Guarantees |
 |---|---|
 | `TestHookNeverFailsNorPrints` | A hook always exits 0 and prints nothing to stdout, whatever it gets: empty input, not JSON, no event name, a JSON array, an unknown agent. (Agents inject a hook's stdout into the model's context, and a non-zero exit reaches the user.) |
+| `TestHookRecordsNothingWithCRITERIA_RECORD0` | With `CRITERIA_RECORD=0` (the analysis harness's own agent runs) a hook spools nothing and prints nothing; without it the same event is spooled. |
 | `TestHookStoresEventAndTranscript` | A hook call stores its event, with the fields it extracts, and the transcript's new lines in the spool; nothing printed. |
 | `TestCodexDraftTurn` | Codex turn records: a prompt and its answer linked by `parent_id`, with the instructions of that turn (not an earlier one) read from the rollout. |
 | `TestHookStartsSendingOnlyWithAServer` | A hook starts a background sender only when a server is configured, and not while one is already running. |
@@ -70,6 +71,9 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `TestInstallWithATokenAsksTheServerWhoItIs` | `criteria install --server … --token …` asks `GET /v1/me`, saves the organization and user, and prints who the token is. |
 | `TestAnalyzeSyncsAnalyzesAttemptsThenRunsThePipeline` | `criteria analyze` calls `/v1/analysis/sync`, `/v1/analysis/insights` (the per-attempt analysis the pipeline groups) and `/v1/analysis/pipeline`, in that order, with the bearer token; passes the repo and split thresholds, prints the features, attempts analyzed, insights written and the UI link, and never prints the token. |
 | `TestAnalyzeLinksToTheServersOwnUI` | Without `CRITERIA_UI`, the printed link is the configured server's own `/ui/insights?repo=owner%2Fname` (trailing slash trimmed), never the hosted UI. |
+| `TestAnalyzeAnswersAKeylessServersModelCallsWithTheLocalAgent` | Against a server whose `/v1/analysis/harness` says `model: harness`, `analyze` makes this machine the harness before the first step: workers take jobs from `/next`, answer them with the local agent, resend with the server's issues after a 422, report an agent failure as `error`, send the token on every call, and print how many calls the agent answered and failed. |
+| `TestAnalyzeWithoutALocalAgentSaysWhy` | A keyless server and no claude/codex on PATH: `analyze` stops, saying the server has no API key and why no local agent runs. |
+| `TestAnalyzeStopsWhenTheServerRefusesTheToken` | A 401 on the capabilities call stops `analyze` before any step. |
 | `TestAnalyzeStopsWhenSyncFails` | A failed sync (e.g. 403) is reported with the server's status and the pipeline is not run. |
 | `TestAnalyzeStopsWhenAttemptAnalysisFails` | A failed attempt analysis (e.g. 500) is reported as `attempts:` with the server's status and the pipeline is not run. |
 | `TestAnalyzeOmitsUnsetSplitThresholds` | Without `--min-split`/`--min-leaf`, the request leaves them out so the server's defaults apply. |
@@ -122,6 +126,16 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `TestInstructionsNameTheToolsAndTheWriteRule` | The SessionStart instructions name the three tools, the shell fallback and when to write, under 1,500 characters. |
 | `TestSyncPushesNotesVotesAndDeliveriesThenPullsSinceTheCursor` | `Sync` posts new notes (with clientId and installation), votes and deliveries, then pulls each active repo since its cursor, at most every 30 s unless forced. |
 | `TestSyncKeepsEverythingWhenTheServerIsDown` | With the server down nothing queued is lost; the next sync sends it. |
+
+### Go: `internal/harness` (the local agent answering a keyless server)
+
+| Test | Guarantees |
+|---|---|
+| `TestClaudeGetsTheSchemaNoToolsAndCriteriaOff` | `claude -p` gets the job's JSON Schema (`--json-schema`), system prompt, the model's alias, no tools and the prompt on stdin, runs in an empty temporary directory that is removed after, with `CRITERIA_RECORD=0` overriding the parent's; `structured_output` and the token usage come back. |
+| `TestClaudeFeedbackAndFailures` | A rejected answer's issues are appended to the prompt; without `structured_output` the JSON in `result` is used; `is_error` and a failed run are errors. |
+| `TestCodexReadsItsLastMessage` | `codex exec --sandbox read-only` gets the system prompt, the prompt and the schema on stdin; the answer is read from `-o` (a fenced JSON block too), inside the temporary directory. |
+| `TestDetectPrefersClaudeAndHonoursCRITERIA_HARNESS` | Claude is picked before Codex; `CRITERIA_HARNESS` chooses; no agent or an unknown one is an error. |
+| `TestExtractJSONAndModelAlias` | The JSON object is found whole, in a fence, or as the first balanced object (braces inside strings, escaped quotes); model ids map to haiku/sonnet/opus. |
 
 ### Go: `internal/config` (server, token, installation)
 
@@ -490,6 +504,7 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `AdviseService > replays exactly the original block for eval with, with no model` | An eval shadow `with` gets the block logged for the original session, byte for byte, with no model call and no walk. |
 | `AdviseService > gives nothing for eval without, and says so when the original is unknown` | An eval shadow `without` gets nothing; an original session with no logged answer is reported as unknown. |
 | `AdviseService > embeds the raw prompt when the Llm fails or is missing` | When Haiku fails or no Llm is configured, the raw prompt is embedded and advice goes on. |
+| `AdviseService > without an embedder, picks the group by words as a weak fit, with no model` | Without an embedder the group is picked by the prompt's words (with its category's legacy insights), delivered as a weak fit with no model or embedding call; no fitting group is `no match`, a repo without groups `no embedder`. |
 | `AdviseService > embeds the Haiku intent and logs it` | The embedding is of Haiku's one-sentence intent, which is stored in the log row. |
 | `AdviseService > gives no advice when the prompt is not a task` | A prompt Haiku flags as not a task gets no advice and no embedding. |
 | `AdviseService > walks to the deepest node with enough members and insights` | The walk goes down the group tree and stops at the deepest node with at least 3 members and insights. |
@@ -517,6 +532,25 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `liveIntent > uses Haiku sentence and the task flag` | The intent is Haiku's sentence and its isTask flag. |
 | `liveIntent > falls back to the raw prompt on a failure, an empty intent or no Llm` | A failure, an empty intent or a missing Llm gives the raw prompt, treated as a task. |
 | `liveIntent > falls back when Haiku takes longer than the budget` | Haiku taking longer than 2.5 s is abandoned for the raw prompt. |
+
+### Server unit: `server/src/advise/advise.lexical.spec.ts` (advice by words, without an embedder)
+
+| Test | Guarantees |
+|---|---|
+| `pickByWords > picks the group sharing the most words with the prompt` | The group whose name, category and insights share the most words with the prompt is picked. |
+| `pickByWords > needs two shared words and a share of the prompt` | One shared word, or two out of a long prompt (under 15%), picks nothing. |
+| `pickByWords > skips groups without insights and prompts without words` | A group with no insights is never picked; a prompt of stop words picks nothing. |
+
+### Server unit: `server/src/analysis/broker.spec.ts` (model calls through the harness)
+
+| Test | Guarantees |
+|---|---|
+| `LlmBroker > has no model outside an organization or without a harness listening` | Without an organization scope, or with no harness polling for it, a call fails at once with `NoModelError` saying to run `criteria analyze`. |
+| `LlmBroker > hands a job to its own organization only, with its JSON schema, and returns the checked answer` | A job goes to its organization's harness only, carries the answer's JSON Schema; an answer from another organization is unknown, one that doesn't match the schema is `invalid` and keeps the job open, a valid one resolves the call with its usage and closes it. |
+| `LlmBroker > wakes a waiting harness when a job arrives` | A long poll waiting when the job is created gets it. |
+| `LlmBroker > fails the call when the harness reports an error or never answers` | A harness error rejects the call with it (an `LlmError`); no answer in time rejects it too. |
+| `LlmBroker > gives the harness draft-07 schemas without $schema, which Claude Code accepts` | The analysis's schemas go out as draft-07 with no `$schema` (Claude Code's `--json-schema` rejects 2020-12). |
+| `LlmBroker > stops counting a harness as listening a minute after its last poll` | A harness counts as listening for 60 s after its last poll or heartbeat. |
 
 ### Server unit: `server/src/advise/advise.walk.spec.ts` (the walk down the tree)
 
@@ -598,6 +632,8 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `GroupingService > embeds a task text only when it changed` | A second run embeds nothing; a changed intent re-embeds only that attempt |
 | `GroupingService > keeps node ids and names across a rebuild, and names only changed nodes` | A rebuild keeps node ids, bumps the version, and asks Haiku to name only nodes whose members changed |
 | `GroupingService > puts every attempt in each node on its path` | A node's members are its whole subtree: the root has all, each child its own half, at depth 1 |
+| `GroupingService > without an embedder, makes one named group per category and keeps it while its members do` | Without an embedder there's no clustering: one root per category with all its attempts, a zero centroid, no classifier; a rerun with the same members keeps ids and names without asking a model; a new member renames only its group. |
+| `GroupingService > leaves names empty when there is no model to ask, and fails on any other model error` | `NoModelError` leaves a group unnamed and grouping goes on; any other model error fails the run. |
 
 ### Server unit: `server/src/pipeline/complexity/complexity.spec.ts` (a task's complexity score)
 
@@ -822,6 +858,13 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `Engine (e2e) > runs grouping then extraction, one run at a time, and then shows the tree` | The pipeline action groups then extracts and returns both; a second call while it runs is 409 with the running state, another action is not blocked. |
 | `Engine (e2e) > returns the tree with attempts on leaves and the category legacy insights` | The data endpoint returns categories with the root node, leaf attempts (intent, outcome, cost, sessions) and the legacy insights. |
 
+### Server e2e: `server/test/harness.e2e-spec.ts` (model calls through the harness, real HTTP)
+
+| Test | Guarantees |
+|---|---|
+| `Harness jobs (e2e) > says the model is the harness and there are no embeddings, to members only` | Without keys `GET /v1/analysis/harness` answers `{model: harness, embeddings: false}` to a member and 401 without a token. |
+| `Harness jobs (e2e) > serves a waiting model call to its organization, checks the answer and returns it` | `/next` is 204 with nothing waiting; a job created under one organization is never served to another, which also can't answer it (404); an answer off the schema is 422 with the issues; a valid one resolves the waiting call. |
+
 ### Server e2e: `server/test/advise.e2e-spec.ts` (the first-prompt path over real Postgres)
 
 | Test | Guarantees |
@@ -961,6 +1004,7 @@ path and variable names.
 
 | Date | What | How | Versions | Result |
 |---|---|---|---|---|
+| 2026-12-30 | Insights without API keys, answered by Claude Code | This branch's API with no Anthropic, Voyage or GitHub key, on a restored copy of the old test server's database; deleted the 6 attempt analyses of `juanfraherrero/criteria-analyze-demo` (public), then `criteria analyze` from a temporary `CRITERIA_HOME`; then `POST /v1/advise` with a new first prompt. | Claude Code 2.1.352, Go 1.27.4, Node 26, PostgreSQL 18 | First run failed: Claude Code's `--json-schema` rejects draft 2020-12 (fixed: draft-07 without `$schema`). Then: sync, 6 analyses with Haiku, one named group per category, category insights; Claude answered 12 calls, 0 failed, 54 s. The advise answer was `injected`: "Similar to Notes CLI subcommands", with the repo facts. |
 | 2026-12-30 | `criteria up` / `criteria down` on Docker | Built this branch's `criteria`; with a temporary `CRITERIA_HOME` and `HOME` ran `criteria up --source . --no-install --no-browser --owner testowner` while another Criteria held port 3400, then `up` again, `down`, `up`, `down --purge`. | Go 1.27.4, Docker 29 on Colima, Docker Compose 5.8 (standalone `docker-compose`) | Picked 3401, built the image, migrated, created the organization and saved a working token; the UI answered 200, the API listened on 127.0.0.1 only. The second run reused the token and secrets; `down` kept the volume; `--purge` removed it. Found and fixed: initdb/ written 0700 was skipped by Postgres. Colima shares only the home folder with its VM: with a `CRITERIA_HOME` outside it Postgres skipped initdb/; `up` now creates the roles itself (rerun from /private/tmp: worked). |
 | 2026-12-30 | Live notes end to end | Built this branch's `criteria` and ran the API locally (no Voyage key) on a migrated Postgres. Two temporary HOMEs as two machines, one git repo with a GitHub origin of the e2e organization: SessionStart + first prompt on both; machine A wrote a note through `criteria mcp` (`tools/call criteria_note_write`); `criteria flush` on A, then on B; B's PostToolUse on the note's file; a second PostToolUse; `criteria note vote` and `note search` on B. No real Claude Code or Codex session yet (see backlog). | Go 1.27.4, Node 26, PostgreSQL 18 (pgvector) | SessionStart printed the instructions. B's PostToolUse printed the note as `additionalContext` once (the second call was silent); the server recorded the note, one delivery and the votes (one per session). |
 | 2026-12-30 | No shared token; clean-room quickstart | Applied every migration to a copy of the test server's database (89,483 events, 10 installations) and to a fresh one. Followed the README on a clean copy: `setup.sh --port 3400 --db-port 55436` (its port check caught 3000 in use), the public `install.sh` (v0.3.0) into a temporary HOME, then this branch's `criteria login --no-browser`, approved through the UI API with the owner's token, and SessionStart hooks from a git repo of the listed GitHub owner. Browser UI not checked (extension unavailable). | Go 1.27.4, Node 26, PostgreSQL 18 (pgvector), Docker Compose 5.8 | The copy kept `default` with its data; the fresh database had no organization. Login saved token, organization and user. A 64-character shared token got 401. A repo without commits records no git ref (expected); after one commit the session's repository was claimed for the organization. |
