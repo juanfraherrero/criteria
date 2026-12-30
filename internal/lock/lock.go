@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"runtime"
 	"time"
 )
 
@@ -32,8 +33,18 @@ func With(path string, wait time.Duration, fn func() error) error {
 			defer os.Remove(lockPath)
 			return fn()
 		}
-		if !errors.Is(err, fs.ErrExist) {
+		// On Windows, creating a file another process is deleting (a lock
+		// being released) fails with "Access is denied": that's contention
+		// too. A real permission problem still surfaces at the deadline.
+		if !errors.Is(err, fs.ErrExist) && !(runtime.GOOS == "windows" && errors.Is(err, fs.ErrPermission)) {
 			return err
+		}
+		if !errors.Is(err, fs.ErrExist) {
+			if time.Now().After(deadline) {
+				return err
+			}
+			time.Sleep(20 * time.Millisecond)
+			continue
 		}
 		if st, err := os.Stat(lockPath); err == nil && time.Since(st.ModTime()) > stale {
 			os.Remove(lockPath)
