@@ -197,12 +197,7 @@ func filesOf(input json.RawMessage, cwd string) []string {
 		if !ok || strings.TrimSpace(p) == "" {
 			continue
 		}
-		if cwd != "" && filepath.IsAbs(p) {
-			if rel, err := filepath.Rel(cwd, p); err == nil && !strings.HasPrefix(rel, "..") {
-				p = rel
-			}
-		}
-		out = append(out, filepath.ToSlash(p))
+		out = append(out, relativeTo(cwd, p))
 	}
 	return out
 }
@@ -230,4 +225,15 @@ func clipText(s string, n int) string {
 		cut--
 	}
 	return s[:cut]
+}
+
+// relativeTo: p relative to dir when inside it, with forward slashes.
+// Compared as slash paths, so it works the same for `C:\x` and `/x` styles.
+func relativeTo(dir, p string) string {
+	p = filepath.ToSlash(p)
+	d := strings.TrimSuffix(filepath.ToSlash(dir), "/")
+	if d != "" && len(p) > len(d) && p[len(d)] == '/' && strings.EqualFold(p[:len(d)], d) {
+		return p[len(d)+1:]
+	}
+	return p
 }
