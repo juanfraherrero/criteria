@@ -7,6 +7,15 @@ optionally, Caddy with automatic HTTPS. The quick path is
 The schema and why it looks like this: [docs/storage-design.md](../docs/storage-design.md);
 organizations and access: [docs/organizations.md](../docs/organizations.md).
 
+- `criteria up` (cmd/criteria/up.go) is the one-command path on a developer's
+  own machine: the binary embeds `compose.yaml` and `initdb/` (`embed.go`),
+  writes them with a generated `.env` to `~/.criteria/server/`, and runs them
+  as the Compose project `criteria-up` with `CRITERIA_IMAGE` set to the
+  release's image (`ghcr.io/juanfraherrero/criteria-server:<version>`,
+  published by the Release workflow) or to a build of the release's source.
+  It creates the roles itself when Postgres skipped `initdb/` (a folder the
+  Docker VM can't see), then migrates, starts the API, creates the
+  organization and installs the agents. `criteria down [--purge]` stops it.
 - `setup.sh`: writes `.env` with fresh secrets (only when missing), starts
   `db`, runs `migrate`, starts `api` (and `caddy` with a domain), creates the
   organization and prints its owner's token. Safe to re-run.
@@ -65,6 +74,10 @@ For a disposable local database only, delete its data with
 `docker compose -f deploy/compose.yaml --env-file deploy/.env down -v`.
 
 ## Deploy
+
+**Off since 2026-12-30:** the test VPS was emptied and the Deploy workflow
+disabled in GitHub (`gh workflow enable Deploy` turns it back on). What
+follows describes how it worked.
 
 GitHub Actions deploys the current `main` commit after the push CI run passes.
 The [Deploy workflow](../.github/workflows/deploy.yml) uses repository secrets.

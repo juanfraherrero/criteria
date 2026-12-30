@@ -34,6 +34,10 @@ func init() {
 const usage = `Criteria records what your coding agents do.
 
 usage:
+  criteria up        [--port N] [--open] [--org NAME] [--owner LOGIN] [--no-install] [--source DIR]
+                            run a Criteria server on this machine (Docker) and record this
+                            machine's Claude Code and Codex sessions to it: the quickest start
+  criteria down      [--purge]   stop it (--purge also deletes its data: can't be undone)
   criteria login     [--server URL] [--no-browser]
                             sign this machine in to a Criteria server: approve it in the
                             browser, and it gets its own token for your organization
@@ -93,6 +97,16 @@ func main() {
 		}
 	case "note":
 		if err := runNote(args, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "criteria:", err)
+			os.Exit(1)
+		}
+	case "up":
+		if err := runUp(args, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "criteria:", err)
+			os.Exit(1)
+		}
+	case "down":
+		if err := runDown(args, os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, "criteria:", err)
 			os.Exit(1)
 		}

@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="#try-it-in-2-minutes">Try it</a> ·
+  <a href="#try-it-in-one-command">Try it</a> ·
   <a href="#self-host-for-your-team">Self-host</a> ·
   <a href="#connect-your-developers">Connect developers</a> ·
   <a href="#live-notes-agents-that-talk-while-they-work">Live notes</a> ·
@@ -59,18 +59,50 @@ flowchart LR
   C <-- "live notes (every ~30 s)" --> API
 ```
 
-## Try it in 2 minutes
+## Try it in one command
 
-On a Mac or Linux machine with Docker:
+On a Mac or Linux machine with [Docker](https://docs.docker.com/get-docker/)
+running:
 
 ```sh
-git clone https://github.com/juanfraherrero/criteria && cd criteria
-./deploy/setup.sh --org "Acme" --owner your-github-login
+curl -fsSL https://raw.githubusercontent.com/juanfraherrero/criteria/main/install.sh | sh -s -- up
 ```
 
-Open http://127.0.0.1:3000/ui and sign in with the token it prints. Then
-connect your own machine (next sections) and start a Claude Code session.
-Port taken? Add `--port 3001`; another Postgres running? `--db-port 5433`.
+That installs `criteria` and runs `criteria up`, which:
+
+- starts a Criteria server on this machine (Postgres and the API with its UI,
+  in Docker, listening on `127.0.0.1` only);
+- creates your organization (named after your GitHub login, from `gh` or git
+  config) and saves this machine's token;
+- installs the hooks and the live-notes tools in Claude Code and Codex;
+- opens the UI, at `http://127.0.0.1:3400/ui` (or the next free port).
+
+```
+Criteria is running at http://127.0.0.1:3400
+
+  UI        http://127.0.0.1:3400/ui
+  token     crt_…   ← sign in to the UI with it (also saved in ~/.criteria/config.json)
+  data      Docker volume criteria-up_pgdata; settings in ~/.criteria/server
+  recording claude and codex sessions from now on (restart open ones)
+```
+
+Start a Claude Code or Codex session and it shows up in the UI. Everything
+stays on your machine: no API key, no account. The server starts again with
+Docker; `criteria down` stops it (`--purge` also deletes the data). Run
+`criteria up` again any time: it keeps the data, the secrets and the token,
+and upgrades the server to your `criteria`'s version.
+
+Already have `criteria`? Just `criteria up`. On Windows (PowerShell):
+`$env:CRITERIA_UP = "1"; irm https://raw.githubusercontent.com/juanfraherrero/criteria/main/install.ps1 | iex`.
+
+**Share it with your network.** `criteria up --open` listens on every
+interface and prints the one line other machines run to join. It's plain
+HTTP: only on a network you trust (records hold prompts and secrets). For a
+team, use a real server with HTTPS (next section).
+
+**Insights.** Recording and live notes work as they are. The analysis that
+turns sessions into insights needs API keys in `~/.criteria/server/.env`
+(see [Configuration](#configuration)), then `criteria up` again.
 
 ## Self-host for your team
 
@@ -172,6 +204,7 @@ one swarm. The full design, trade-offs and API:
 Everything lives in `deploy/.env` (`setup.sh` writes it; template:
 [deploy/.env.example](deploy/.env.example)). Apply changes with
 `docker compose -f deploy/compose.yaml --env-file deploy/.env up -d`.
+With `criteria up` it's `~/.criteria/server/.env`, and `criteria up` applies it.
 
 | Variable | Needed | What it does |
 |---|---|---|
@@ -185,6 +218,7 @@ Everything lives in `deploy/.env` (`setup.sh` writes it; template:
 | `CRITERIA_ANTHROPIC_API_KEY` | for insights | Attempt analysis, grouping names, advice intent (Claude Haiku and Sonnet) |
 | `CRITERIA_VOYAGE_API_KEY` | for insights | Embeddings for grouping and advice |
 | `CRITERIA_GITHUB_TOKEN` or `CRITERIA_GITHUB_OWNER_TOKENS` (`owner=token,…`) | for private repos | Reads pull requests to link sessions to features (public repos work without) |
+| `CRITERIA_IMAGE` | no | The API's image. `setup.sh` builds `criteria-server:local`; `criteria up` uses `ghcr.io/juanfraherrero/criteria-server:<version>`, or builds the release's source when it can't pull it |
 | `CRITERIA_UI_PASSWORD_HASH` | no | A server-wide administrator password (creates organizations, sees all). Hash: `printf %s "$PW" \| docker compose … run --rm api node dist/viewer/hash-password.js` |
 
 Recording works with only the generated values. The API keys turn on the

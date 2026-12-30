@@ -35,7 +35,9 @@ services:
   # CRITERIA_API_BIND:CRITERIA_API_PORT (127.0.0.1:3000 unless .env says otherwise).
   api:
     build: ../server
-    image: criteria-server:local
+    # setup.sh builds it from ../server; `criteria up` sets CRITERIA_IMAGE to
+    # the release's image (or one it built from the release's source).
+    image: ${CRITERIA_IMAGE:-criteria-server:local}
     restart: unless-stopped
     environment:
       DATABASE_URL: postgres://criteria_writer:${CRITERIA_WRITER_PASSWORD}@db:5432/criteria
@@ -90,7 +92,7 @@ services:
   # Applies pending migrations as the owner, then exits. Not started by `up`.
   migrate:
     build: ../server
-    image: criteria-server:local
+    image: ${CRITERIA_IMAGE:-criteria-server:local}
     profiles: [tools]
     command: ["npm", "run", "db:migrate"]
     environment:
