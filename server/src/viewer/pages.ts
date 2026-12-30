@@ -54,7 +54,8 @@ const call = async (path, method = 'GET', body) => {
   return data;
 };
 const root = document.getElementById('root');
-const show = (...kids) => root.replaceChildren(...kids);
+// Sections that don't apply are null: leave them out (replaceChildren would print "null").
+const show = (...kids) => root.replaceChildren(...kids.filter((k) => k != null && k !== false));
 const signInForm = async (title, after, next) => {
   const providers = await call('auth/providers').catch(() => ({ github: false, password: true }));
   const status = h('p', { class: 'bad', role: 'alert' });
