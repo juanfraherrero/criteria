@@ -29,7 +29,7 @@ func TestReinstallKeepsTheSavedToken(t *testing.T) {
 	t.Setenv("CRITERIA_HOME", home)
 	t.Setenv("CRITERIA_TOKEN", "")
 	t.Setenv("CRITERIA_SERVER", "")
-	token := strings.Repeat("t", 32)
+	token := "crt_" + strings.Repeat("t", 40)
 	// 127.0.0.1:1 refuses connections: install warns and still saves.
 	if err := saveServer(io.Discard, "http://127.0.0.1:1", token); err != nil {
 		t.Fatal(err)
@@ -46,5 +46,24 @@ func TestReinstallKeepsTheSavedToken(t *testing.T) {
 	t.Setenv("CRITERIA_HOME", t.TempDir())
 	if err := saveServer(io.Discard, "http://127.0.0.1:1", ""); err == nil {
 		t.Fatal("first install without a token: want an error")
+	}
+}
+
+func TestReinstallDropsASharedTokenFromBeforeOrganizations(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("CRITERIA_HOME", home)
+	t.Setenv("CRITERIA_TOKEN", "")
+	t.Setenv("CRITERIA_SERVER", "")
+	fastLogin(t)
+	shared := strings.Repeat("s", 64)
+	if err := config.Save(home, config.Config{Server: "http://127.0.0.1:1", Token: shared}); err != nil {
+		t.Fatal(err)
+	}
+	// Not kept: the reinstall signs in, which fails with the server down.
+	if err := saveServer(io.Discard, "http://127.0.0.1:1", ""); err == nil {
+		t.Fatal("reinstall over a shared token: want a sign-in (an error here)")
+	}
+	if err := saveServer(io.Discard, "http://127.0.0.1:1", shared); err == nil {
+		t.Fatal("install --token with a shared token: want it refused")
 	}
 }

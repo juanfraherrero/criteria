@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-const token = "0123456789abcdef0123456789abcdef"
+const token = "crt_0123456789abcdef0123456789ABCDEFghijklmn"
 
 func TestSaveAndLoadKeepTheTokenPrivate(t *testing.T) {
 	t.Setenv("CRITERIA_SERVER", "")
@@ -65,6 +65,7 @@ func TestValidate(t *testing.T) {
 		{Server: "189.12.111.83:3000", Token: token}, // no scheme
 		{Server: "ftp://host", Token: token},
 		{Server: "http://host:3000", Token: "short"},
+		{Server: "http://host:3000", Token: "0123456789abcdef0123456789abcdef"}, // a shared token from before organizations
 	} {
 		if c.Validate() == nil {
 			t.Errorf("%+v passed", c)

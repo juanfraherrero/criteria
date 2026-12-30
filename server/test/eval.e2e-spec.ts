@@ -14,11 +14,11 @@ import {
   features,
   sessions,
 } from './../src/db/schema.js';
-import { DEFAULT_ORGANIZATION } from './../src/auth/principal.js';
 import { configureApp } from './../src/setup.js';
+import { E2E_TOKEN, E2E_ORGANIZATION } from './organization.js';
 
 // Needs a migrated database, as criteria_writer (see app.e2e-spec.ts).
-const token = process.env.INGEST_TOKEN!;
+const token = E2E_TOKEN;
 const repo = `acme/eval-${randomUUID().slice(0, 8)}`;
 const sid = `s-${randomUUID()}`;
 
@@ -77,7 +77,7 @@ describe('GET /v1/eval/seed (e2e)', () => {
     const [feature] = await db
       .insert(features)
       .values({
-        organizationId: DEFAULT_ORGANIZATION,
+        organizationId: E2E_ORGANIZATION,
         repo,
         prNumber: 12,
         title: 'Export',
@@ -96,7 +96,7 @@ describe('GET /v1/eval/seed (e2e)', () => {
     const [attempt] = await db
       .insert(attempts)
       .values({
-        organizationId: DEFAULT_ORGANIZATION,
+        organizationId: E2E_ORGANIZATION,
         repo,
         branch: 'feat/x',
         featureId: feature.id,

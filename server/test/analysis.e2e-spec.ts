@@ -17,10 +17,11 @@ import type { Llm } from './../src/analysis/llm.js';
 import { EMBEDDER, type Embedder } from './../src/analysis/voyage.js';
 import { adviceLog } from './../src/db/schema.js';
 import { configureApp } from './../src/setup.js';
+import { E2E_TOKEN } from './organization.js';
 
 // Needs a migrated database, as criteria_writer (see app.e2e-spec.ts). GitHub
 // is a local fake. Each run uses its own repo name, so runs don't collide.
-const token = process.env.INGEST_TOKEN!;
+const token = E2E_TOKEN;
 const repo = `acme/shop-${randomUUID().slice(0, 8)}`;
 const adviseSession = `s-advise-${randomUUID()}`;
 

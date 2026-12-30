@@ -10,11 +10,12 @@ import { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
 import { events, sessionRefs, sessions } from './../src/db/schema.js';
 import { configureApp } from './../src/setup.js';
+import { E2E_TOKEN } from './organization.js';
 
 // Needs a migrated database at DATABASE_URL, as criteria_writer (deploy/compose.yaml,
-// or CI's service), and INGEST_TOKEN. Each run uses a new installation, so runs
+// or CI's service), and a personal API token. Each run uses a new installation, so runs
 // don't see each other's rows; the writer can't delete them, by design.
-const token = process.env.INGEST_TOKEN!;
+const token = E2E_TOKEN;
 
 describe('App (e2e)', () => {
   let app: INestApplication<App>;

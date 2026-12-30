@@ -118,7 +118,9 @@ async function main() {
         console.log(
           '\nThe token is shown once. Use it to sign in to the UI, or on your machine:',
         );
-        console.log('  criteria install --server <PUBLIC_URL> --token <token>');
+        console.log(
+          `  criteria install --server ${process.env.PUBLIC_URL || '<server URL>'} --token ${token}`,
+        );
         break;
       }
       case 'org list':

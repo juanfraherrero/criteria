@@ -35,9 +35,8 @@ export class AuthController {
   me(@CurrentPrincipal() p: Principal) {
     return {
       organization: { id: p.organizationId, slug: p.organizationSlug },
-      user: p.login ? { login: p.login } : null,
+      user: { login: p.login },
       role: p.role,
-      legacyToken: p.via === 'legacy-token',
     };
   }
 

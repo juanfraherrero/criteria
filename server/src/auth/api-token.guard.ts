@@ -9,7 +9,7 @@ import { AuthService } from './auth.service.js';
 import { setPrincipal } from './principal.js';
 
 // Every /v1 endpoint: `Authorization: Bearer <token>`, a personal API token
-// (crt_…) or the legacy shared INGEST_TOKEN. Sets the request's principal.
+// (crt_…). Sets the request's principal.
 @Injectable()
 export class ApiTokenGuard implements CanActivate {
   constructor(private readonly auth: AuthService) {}

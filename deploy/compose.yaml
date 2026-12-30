@@ -43,8 +43,6 @@ services:
       PUBLIC_URL: ${CRITERIA_PUBLIC_URL:-}
       # 1 behind Caddy (the https profile) or another reverse proxy.
       TRUST_PROXY: ${CRITERIA_TRUST_PROXY:-}
-      # Legacy: one shared token for the default organization. Optional.
-      INGEST_TOKEN: ${CRITERIA_INGEST_TOKEN:-}
       # The UI at /ui: on when the session secret is set. People sign in with
       # GitHub, a personal token, or the master password (optional hash).
       UI_SESSION_SECRET: ${CRITERIA_UI_SESSION_SECRET:-}

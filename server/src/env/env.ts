@@ -24,14 +24,13 @@ const optionalFraction = z.preprocess(
 const envSchema = z
   .object({
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
-    // Legacy: one shared token for the default organization, from before
-    // personal tokens (docs/organizations.md). Optional; empty is unset.
+    // Removed: the shared token from before organizations. A server that still
+    // sets it stops here instead of ignoring it (docs/organizations.md).
     INGEST_TOKEN: z
       .string()
-      .transform((v) => v || undefined)
       .refine(
-        (v) => v === undefined || v.length >= 32,
-        'INGEST_TOKEN must be at least 32 characters (openssl rand -hex 32)',
+        (v) => v === '',
+        'INGEST_TOKEN is no longer supported: remove it and use personal tokens (criteria login)',
       )
       .optional(),
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),

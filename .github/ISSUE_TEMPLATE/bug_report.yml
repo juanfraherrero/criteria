@@ -1,0 +1,35 @@
+name: Bug report
+description: Something doesn't work as documented
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what you got. Never paste tokens, prompts or records with secrets.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versions
+      description: "`criteria version`, the server's release or commit, the agent (Claude Code / Codex) and its version"
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options:
+        - CLI / hooks on a developer's machine
+        - Server / API
+        - UI
+        - Self-hosting (setup.sh, Docker, Caddy)
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: The relevant lines of `~/.criteria/errors.log` or `docker compose logs api`, with secrets removed.
+      render: text

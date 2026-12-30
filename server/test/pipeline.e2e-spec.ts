@@ -28,14 +28,13 @@ import {
   insights,
   sessions,
 } from './../src/db/schema.js';
-import { DEFAULT_ORGANIZATION } from './../src/auth/principal.js';
 import { configureApp } from './../src/setup.js';
-import { claimRepo } from './organization.js';
+import { claimRepo, E2E_TOKEN, E2E_ORGANIZATION } from './organization.js';
 
 // Needs a migrated database, as criteria_writer (see app.e2e-spec.ts). The
 // attempts and their analyses are inserted directly; the LLM and the embedder
 // are fakes. Each run uses its own repo name.
-const token = process.env.INGEST_TOKEN!;
+const token = E2E_TOKEN;
 const repo = `acme/pipe-${randomUUID().slice(0, 8)}`;
 
 describe('Pipeline grouping (e2e)', () => {
@@ -177,7 +176,9 @@ describe('Pipeline grouping (e2e)', () => {
           })),
         },
       }),
-      line('user', { message: { role: 'user', content: 'no, use make check' } }),
+      line('user', {
+        message: { role: 'user', content: 'no, use make check' },
+      }),
     ];
   };
   const insightsOf = (nodeId: string) =>
@@ -215,7 +216,7 @@ describe('Pipeline grouping (e2e)', () => {
       const [a] = await db
         .insert(attempts)
         .values({
-          organizationId: DEFAULT_ORGANIZATION,
+          organizationId: E2E_ORGANIZATION,
           repo,
           branch: `feat/${i}`,
           outcome: bad(i) ? 'closed' : 'merged',
@@ -257,7 +258,7 @@ describe('Pipeline grouping (e2e)', () => {
     }
     // An insight of the older synthesis, which extraction must leave alone.
     await db.insert(insights).values({
-      organizationId: DEFAULT_ORGANIZATION,
+      organizationId: E2E_ORGANIZATION,
       repo,
       category: 'ux',
       kind: 'repo',
@@ -349,7 +350,12 @@ describe('Pipeline grouping (e2e)', () => {
 
   it('rebuilds with the same node ids, a new version, and no new embeddings or names', async () => {
     const ids = async () =>
-      (await db.select({ id: groups.id }).from(groups).where(eq(groups.repo, repo)))
+      (
+        await db
+          .select({ id: groups.id })
+          .from(groups)
+          .where(eq(groups.repo, repo))
+      )
         .map((g) => g.id)
         .sort();
     const before = await ids();
@@ -475,7 +481,7 @@ describe('Pipeline grouping (e2e)', () => {
       const [f] = await db
         .insert(features)
         .values({
-          organizationId: DEFAULT_ORGANIZATION,
+          organizationId: E2E_ORGANIZATION,
           repo: repo2,
           prNumber: i + 1,
           title: `PR ${i + 1}`,
@@ -487,7 +493,7 @@ describe('Pipeline grouping (e2e)', () => {
       const [a] = await db
         .insert(attempts)
         .values({
-          organizationId: DEFAULT_ORGANIZATION,
+          organizationId: E2E_ORGANIZATION,
           repo: repo2,
           featureId: f.id,
           branch: `feat/${i}`,

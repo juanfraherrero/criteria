@@ -17,12 +17,13 @@
 #   --open                no domain: listen on 0.0.0.0:3000 over plain HTTP
 #                         (private networks only: records hold prompts and secrets)
 #   --port PORT           the API's port (default 3000)
+#   --db-port PORT        Postgres on 127.0.0.1 (default 5432; another if one runs here)
 # Requires Docker with Compose. Run it again any time: it keeps deploy/.env and
 # the data, applies new migrations, and reuses the organization.
 set -eu
 cd "$(dirname "$0")/.."
 
-org="" owner="" domain="" open="" port=3000 owners=""
+org="" owner="" domain="" open="" port=3000 dbport=5432 owners=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --org) org=$2; shift 2 ;;
@@ -31,6 +32,7 @@ while [ $# -gt 0 ]; do
     --domain) domain=$2; shift 2 ;;
     --open) open=1; shift ;;
     --port) port=$2; shift 2 ;;
+    --db-port) dbport=$2; shift 2 ;;
     -h|--help) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option: $1 (see --help)" >&2; exit 2 ;;
   esac
@@ -47,9 +49,18 @@ secret() {
   else LC_ALL=C tr -dc 'a-f0-9' </dev/urandom | head -c 48; fi
 }
 
+# A port another program holds makes Compose fail with a cryptic error.
+in_use() { command -v nc >/dev/null 2>&1 && nc -z 127.0.0.1 "$1" >/dev/null 2>&1; }
+
 if [ -f deploy/.env ]; then
   echo "keeping deploy/.env"
 else
+  if in_use "$dbport"; then
+    echo "port $dbport is taken (another Postgres?): pass --db-port 5433" >&2; exit 1
+  fi
+  if [ -z "$domain" ] && in_use "$port"; then
+    echo "port $port is taken: pass --port 3001" >&2; exit 1
+  fi
   if [ -n "$domain" ]; then
     public="https://$domain" bind=127.0.0.1 trust=1
   elif [ -n "$open" ]; then
@@ -64,7 +75,7 @@ else
 CRITERIA_ADMIN_PASSWORD=$(secret)
 CRITERIA_WRITER_PASSWORD=$(secret)
 CRITERIA_READER_PASSWORD=$(secret)
-CRITERIA_DB_PORT=5432
+CRITERIA_DB_PORT=$dbport
 CRITERIA_DOMAIN=$domain
 CRITERIA_PUBLIC_URL=$public
 CRITERIA_TRUST_PROXY=$trust
@@ -74,7 +85,6 @@ CRITERIA_UI_SESSION_SECRET=$(secret)
 CRITERIA_UI_PASSWORD_HASH=
 CRITERIA_GITHUB_CLIENT_ID=
 CRITERIA_GITHUB_CLIENT_SECRET=
-CRITERIA_INGEST_TOKEN=
 CRITERIA_ANTHROPIC_API_KEY=
 CRITERIA_VOYAGE_API_KEY=
 CRITERIA_GITHUB_TOKEN=

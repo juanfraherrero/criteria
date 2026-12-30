@@ -177,9 +177,8 @@ make install AGENT=codex   # go install + criteria install --agent $(AGENT)
 
 - CI must be green on Linux, macOS and Windows before merging.
 - Release: `git tag vX.Y.Z && git push origin vX.Y.Z` → goreleaser publishes.
-  **No release has been published yet; publishing one needs the team's explicit OK.**
-- The repo is private: `install.sh` / `install.ps1` can't download releases
-  without auth until it's public (`go install` or `gh release download` meanwhile).
+  **Publishing one needs the team's explicit OK.**
+- The repo is public: `install.sh` / `install.ps1` download the latest release.
 
 ## How we work
 
@@ -200,8 +199,8 @@ make install AGENT=codex   # go install + criteria install --agent $(AGENT)
 - **Organizations** (docs/organizations.md): every session, repository and
   derived row belongs to one organization; `criteria` authenticates with a
   personal token from `criteria login`; the UI signs in with GitHub, a token
-  or the master password and scopes every query to the organization. The
-  legacy `INGEST_TOKEN` still works, as the `default` organization.
+  or the master password and scopes every query to the organization. No
+  shared token: a server that sets `INGEST_TOKEN` refuses to start.
   `deploy/setup.sh` self-hosts in one step (Caddy for HTTPS).
 
 - `main` has the whole pipeline: hooks → spool (seq per record) → detached

@@ -6,14 +6,13 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { createHash, timingSafeEqual } from 'node:crypto';
 import { ENV, type Env } from '../env/env.js';
 import {
   AuthRepository,
   type Organization,
   type User,
 } from './auth.repository.js';
-import { DEFAULT_ORGANIZATION, type Principal } from './principal.js';
+import type { Principal } from './principal.js';
 import {
   autoJoin,
   canManage,
@@ -39,8 +38,6 @@ const DEVICE_POLL_INTERVAL_S = 3;
 const TOUCH_EVERY_MS = 5 * 60 * 1000;
 const ORGS_CACHE_MS = 30 * 1000;
 
-const sha = (v: string) => createHash('sha256').update(v, 'utf8').digest();
-
 export type DevicePoll =
   | { status: 'pending' | 'denied' | 'expired' }
   | {
@@ -62,53 +59,36 @@ export interface GithubIdentity {
 // device codes, GitHub sign-in. docs/organizations.md.
 @Injectable()
 export class AuthService {
-  private readonly legacy: Buffer | null;
   private orgsCache: { at: number; orgs: Organization[] } | null = null;
 
   constructor(
     private readonly repo: AuthRepository,
     @Inject(ENV) private readonly env: Env,
-  ) {
-    this.legacy = env.INGEST_TOKEN ? sha(env.INGEST_TOKEN) : null;
-  }
+  ) {}
 
   // ── bearer tokens ──────────────────────────────────────────────────────
 
   // The principal behind an `Authorization: Bearer` value, or null.
   async principalForToken(token: string): Promise<Principal | null> {
-    if (looksLikeApiToken(token)) {
-      const owner = await this.repo.tokenOwner(hashSecret(token));
-      if (!owner) return null;
-      if (
-        !owner.lastUsedAt ||
-        Date.now() - owner.lastUsedAt.getTime() > TOUCH_EVERY_MS
-      ) {
-        void this.repo.touchToken(owner.tokenId).catch(() => undefined);
-      }
-      return {
-        organizationId: owner.organizationId,
-        organizationSlug: owner.organizationSlug,
-        userId: owner.userId,
-        login: owner.login,
-        role: owner.role,
-        via: 'token',
-        superadmin: false,
-        tokenId: owner.tokenId,
-      };
+    if (!looksLikeApiToken(token)) return null;
+    const owner = await this.repo.tokenOwner(hashSecret(token));
+    if (!owner) return null;
+    if (
+      !owner.lastUsedAt ||
+      Date.now() - owner.lastUsedAt.getTime() > TOUCH_EVERY_MS
+    ) {
+      void this.repo.touchToken(owner.tokenId).catch(() => undefined);
     }
-    // The shared token from before organizations: the default organization.
-    if (this.legacy && timingSafeEqual(sha(token), this.legacy)) {
-      return {
-        organizationId: DEFAULT_ORGANIZATION,
-        organizationSlug: 'default',
-        userId: null,
-        login: null,
-        role: 'owner',
-        via: 'legacy-token',
-        superadmin: false,
-      };
-    }
-    return null;
+    return {
+      organizationId: owner.organizationId,
+      organizationSlug: owner.organizationSlug,
+      userId: owner.userId,
+      login: owner.login,
+      role: owner.role,
+      via: 'token',
+      superadmin: false,
+      tokenId: owner.tokenId,
+    };
   }
 
   async issueToken(

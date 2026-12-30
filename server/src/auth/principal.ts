@@ -11,16 +11,14 @@ import type { Role } from './rules.js';
 export interface Principal {
   organizationId: string;
   organizationSlug: string;
-  userId: string | null; // null: the legacy INGEST_TOKEN or the master password
+  userId: string | null; // null: the master password (the server's administrator)
   login: string | null;
   role: Role;
-  via: 'token' | 'legacy-token' | 'ui';
+  via: 'token' | 'ui';
   // Signed in with the master password: may open any organization.
   superadmin: boolean;
   tokenId?: string;
 }
-
-export const DEFAULT_ORGANIZATION = '00000000-0000-0000-0000-000000000000';
 
 type WithPrincipal = Request & { principal?: Principal };
 

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Checks a migrated database: tables, the default organization, and that the writer
+# Checks a migrated database: tables, and that the writer
 # can append (idempotently) but not update or delete. Leaves no rows behind.
 #   ADMIN_URL=postgres://criteria_admin:…@host/criteria WRITER_URL=postgres://criteria_writer:…@host/criteria sh deploy/smoke.sh
 # Locally, inside the db container (it has psql):
@@ -13,7 +13,7 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 inst=11111111-1111-4111-8111-111111111111
 sess=22222222-2222-4222-8222-222222222222
 cleanup() {
-  q "$ADMIN_URL" "delete from events where installation_id='$inst'; delete from sessions where id='$sess'; delete from installations where id='$inst'; delete from embeddings where subject_type='smoke'; delete from organizations where slug='smoke-test';" >/dev/null 2>&1 || true
+  q "$ADMIN_URL" "delete from events where installation_id='$inst'; delete from sessions where id='$sess'; delete from installations where id='$inst'; delete from embeddings where subject_type='smoke'; delete from organizations where slug in ('smoke-test', 'smoke-installs');" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 cleanup
@@ -22,8 +22,10 @@ tables=$(q "$ADMIN_URL" "select string_agg(tablename, ',' order by tablename) fr
 [ "$tables" = "advice_log,api_tokens,attempt_analyses,attempt_sessions,attempts,category_models,channel_sessions,channels,device_codes,embeddings,events,features,group_members,groups,insights,installations,memberships,organizations,replay_runs,repositories,session_refs,sessions,users" ] || fail "tables: $tables"
 echo "ok   tables: $tables"
 
-[ "$(q "$ADMIN_URL" "select slug from organizations where id='00000000-0000-0000-0000-000000000000'")" = default ] || fail "no default organization"
-echo "ok   default organization"
+# The seeded 'default' survives only where it holds data (servers that
+# recorded before organizations); a fresh database has no organization.
+[ "$(q "$ADMIN_URL" "select count(*) from organizations o where id='00000000-0000-0000-0000-000000000000' and not exists (select 1 from installations i where i.organization_id = o.id)")" = 0 ] || fail "an empty seeded default organization"
+echo "ok   no empty seeded organization"
 
 [ "$(q "$ADMIN_URL" "select has_table_privilege('criteria_reader', 'events', 'SELECT')
                        and not has_table_privilege('criteria_reader', 'events', 'INSERT,UPDATE,DELETE')")" = t ] || fail "reader grants"
@@ -32,7 +34,9 @@ echo "ok   reader can read events but cannot write them"
 [ "$(q "$ADMIN_URL" "select attcompression from pg_attribute where attrelid='events'::regclass and attname='data'")" = l ] || fail "events.data is not lz4"
 echo "ok   events.data compressed with lz4"
 
-q "$WRITER_URL" "insert into installations (id, organization_id, data) values ('$inst', '00000000-0000-0000-0000-000000000000', '{\"host\":\"smoke\"}')"
+sorg=55555555-5555-4555-8555-555555555555
+q "$ADMIN_URL" "insert into organizations (id, name, slug) values ('$sorg', 'smoke', 'smoke-installs') on conflict do nothing"
+q "$WRITER_URL" "insert into installations (id, organization_id, data) values ('$inst', '$sorg', '{\"host\":\"smoke\"}')"
 q "$WRITER_URL" "insert into sessions (id, installation_id, agent, external_id, started_at) values ('$sess', '$inst', 'claude', 'smoke-session', now())"
 for i in 1 2; do
   q "$WRITER_URL" "insert into events (installation_id, seq, session_id, source, type, version, captured_at, data)

@@ -14,9 +14,10 @@ organization ──< membership >── user ──< api_token
 ```
 
 - **Organization**: the tenant. Every session, event, repository, insight
-  and replay belongs to exactly one. A server starts with `default` (the
-  all-zero id), which owns everything recorded before organizations existed
-  and whatever the legacy `INGEST_TOKEN` sends.
+  and replay belongs to exactly one. A new server has none until
+  `deploy/setup.sh` (or `admin.js init`) creates the first. Servers that
+  recorded before organizations keep that data in one named `default`, an
+  organization like any other.
 - **User**: a person or a bot. `login` is their GitHub login, so an owner can
   add someone before they first sign in with GitHub, and the two link up.
 - **Membership**: user × organization × role. `owner` and `admin` manage
@@ -60,7 +61,6 @@ caller learns nothing about other tenants.
 | CI or a bot | an API token an admin created for a bot user | the same |
 | A person in the browser | session cookie (HMAC-signed: expiry, organization, user) from GitHub sign-in, a personal token, or the master password | `/ui`, in the cookie's organization; membership is re-checked on every request |
 | Server administrator | master password (`UI_PASSWORD_HASH`), or the admin CLI on the host | every organization; creates organizations |
-| Old installs | legacy `INGEST_TOKEN` | the `/v1` API as owner of `default`. Optional; leave it unset on new servers |
 
 ### `criteria login` (device flow)
 
@@ -149,8 +149,7 @@ GitHub organization restricts OAuth Apps, an owner must approve the app there.
 - Day to day: `/ui/settings` (members, roles, repositories, GitHub owners,
   tokens). The admin CLI (`node dist/admin.js help`) does the same from the
   host, plus `user disable`.
-- Leaving the legacy token: create organizations and tokens, run
-  `criteria login` on each machine (a new installation in the new
-  organization), then unset `INGEST_TOKEN`. Data recorded before stays in
-  `default`; an owner of the new organization can't see it unless the
-  master password adds them to `default`.
+- No old behaviour is kept. The shared `INGEST_TOKEN` of earlier servers is
+  gone: a server that still sets it refuses to start, and a `criteria` older
+  than 0.3 (or one still holding a shared token) gets 401 and keeps its
+  records in the spool until `criteria login`.

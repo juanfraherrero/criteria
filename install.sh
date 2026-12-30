@@ -64,5 +64,11 @@ fi
 
 case ":$PATH:" in
   *":$dir:"*) ;;
-  *) echo "add $dir to your PATH to run criteria yourself, e.g.: echo 'export PATH=\"$dir:\$PATH\"' >> ~/.profile" ;;
+  *)
+    case "${SHELL:-}" in
+      */zsh) rc="~/.zshrc" ;;
+      */bash) rc="~/.bashrc" ;;
+      *) rc="~/.profile" ;;
+    esac
+    echo "add $dir to your PATH to run criteria yourself, e.g.: echo 'export PATH=\"$dir:\$PATH\"' >> $rc" ;;
 esac

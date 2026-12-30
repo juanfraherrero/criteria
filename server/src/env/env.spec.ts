@@ -2,7 +2,6 @@ import { loadEnv } from './env.js';
 
 const valid = {
   DATABASE_URL: 'postgres://u:p@localhost:5432/criteria',
-  INGEST_TOKEN: 'x'.repeat(32),
 };
 
 describe('loadEnv', () => {
@@ -10,16 +9,15 @@ describe('loadEnv', () => {
     expect(loadEnv(valid)).toMatchObject({ ...valid, PORT: 3000 });
   });
 
-  it('stops on a short token or a non-Postgres URL, saying which', () => {
-    expect(() => loadEnv({ ...valid, INGEST_TOKEN: 'short' })).toThrow(
-      /INGEST_TOKEN/,
+  it('stops on a non-Postgres or missing URL, or the removed INGEST_TOKEN, saying which', () => {
+    expect(() => loadEnv({ ...valid, INGEST_TOKEN: 'x'.repeat(32) })).toThrow(
+      /INGEST_TOKEN is no longer supported/,
     );
+    expect(loadEnv({ ...valid, INGEST_TOKEN: '' })).toMatchObject(valid);
     expect(() => loadEnv({ ...valid, DATABASE_URL: 'mysql://x' })).toThrow(
       /DATABASE_URL/,
     );
-    expect(() => loadEnv({ INGEST_TOKEN: valid.INGEST_TOKEN })).toThrow(
-      /DATABASE_URL/,
-    );
+    expect(() => loadEnv({})).toThrow(/DATABASE_URL/);
   });
 });
 
