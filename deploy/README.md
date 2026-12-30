@@ -3,7 +3,7 @@
 A self-hosted Criteria server: Postgres, the API (which serves the UI) and,
 optionally, Caddy with automatic HTTPS. The quick path is
 [the README's self-host section](../README.md#self-host-in-5-minutes):
-`./deploy/setup.sh --org NAME --owner GITHUB_LOGIN [--domain DOMAIN | --open]`.
+`./deploy/setup.sh --org NAME --owner GITHUB_LOGIN [--domain DOMAIN | --open] [--port 3000] [--db-port 5432]`.
 The schema and why it looks like this: [docs/storage-design.md](../docs/storage-design.md);
 organizations and access: [docs/organizations.md](../docs/organizations.md).
 
@@ -18,7 +18,7 @@ organizations and access: [docs/organizations.md](../docs/organizations.md).
   files grant permissions under the original role names. The `criteria_roles`
   change renames the same roles to `criteria_writer` and `criteria_reader`.
   Use SCRAM passwords. PostgreSQL clears MD5 passwords on a role rename.
-- `smoke.sh`: checks a migrated database (tables, default organization, lz4, the
+- `smoke.sh`: checks a migrated database (tables, no empty seeded organization, lz4, the
   writer appends but can't update or delete events). CI runs it.
 - `.env.example`: every setting, explained. The real `.env` is never committed.
 
@@ -58,7 +58,7 @@ Connect as the writer, e.g. for the server's e2e test:
 ```sh
 . deploy/.env
 cd server && DATABASE_URL="postgres://criteria_writer:$CRITERIA_WRITER_PASSWORD@127.0.0.1:${CRITERIA_DB_PORT:-5432}/criteria" \
-  INGEST_TOKEN="$CRITERIA_INGEST_TOKEN" npm run test:e2e
+  npm run test:e2e   # creates an `e2e` organization, member and token
 ```
 
 For a disposable local database only, delete its data with
@@ -294,11 +294,12 @@ pbpaste | ssh <server> 'read -r t; umask 077; cd /opt/criteria/deploy && { grep 
 Replace `<owner>` with the account name. To keep several owners, set the whole
 line by hand instead.
 
-Then sync a repo:
+Then sync a repo, with a personal token (`crt_…`, from `criteria login` or
+Settings → Tokens) in `CRITERIA_TOKEN`:
 
 ```sh
 curl -s -X POST http://127.0.0.1:3000/v1/analysis/sync \
-  -H "Authorization: Bearer $CRITERIA_INGEST_TOKEN" -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $CRITERIA_TOKEN" -H 'Content-Type: application/json' \
   -d '{"repo":"owner/name"}'
 ```
 

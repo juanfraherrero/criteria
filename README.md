@@ -1,20 +1,41 @@
-# Criteria
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="Criteria: your team's coding agents, learning from each other" width="100%">
+</p>
 
-**Your team's coding agents, learning from each other.** Criteria records every
-Claude Code and Codex session your developers run, links them to the pull
-requests they became, finds what worked and what wasted time, and hands that
-to the next agent before it starts.
+<p align="center">
+  <a href="https://github.com/juanfraherrero/criteria/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/juanfraherrero/criteria?color=7c6cf2"></a>
+  <a href="https://github.com/juanfraherrero/criteria/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/juanfraherrero/criteria/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <img alt="Claude Code and Codex" src="https://img.shields.io/badge/agents-Claude%20Code%20%C2%B7%20Codex-0b1020">
+  <img alt="Self-hosted" src="https://img.shields.io/badge/self--hosted-docker%20compose-0b1020">
+</p>
 
-- **Records everything**: prompts, tool calls, subagents, permissions,
-  transcripts, cost. One small Go binary installs the hooks; nothing changes
-  in how people work.
-- **Self-hosted**: your traces (they hold prompts, code and secrets) stay on
-  your server. One command brings it up, with HTTPS.
-- **Organizations → repositories → sessions**: everyone in your organization
-  shares the same context per repository; other organizations on the server
-  see nothing.
-- **Advice that's measured**: insights are injected on a session's first
-  prompt, and `criteria eval` replays tasks with and without them.
+<p align="center">
+  <a href="#try-it-in-2-minutes">Try it</a> ·
+  <a href="#self-host-for-your-team">Self-host</a> ·
+  <a href="#connect-your-developers">Connect developers</a> ·
+  <a href="#configuration">Configuration</a> ·
+  <a href="#architecture">Architecture</a>
+</p>
+
+Your developers' agents solve the same problems over and over, and nobody
+sees what worked. **Criteria records every Claude Code and Codex session,
+links it to the pull request it became, finds what worked and what wasted
+time, and tells the next agent before it starts.** On your own server.
+
+## How it works
+
+1. **Record.** `criteria` installs hooks into Claude Code and Codex. Every
+   prompt, tool call, subagent and transcript line goes to your server in the
+   background. Nothing changes in how people work.
+2. **Learn.** Sessions are matched to the pull requests they produced. Each
+   attempt is analyzed (what was asked, what went wrong, what it cost) and
+   grouped by kind of task into insights per repository.
+3. **Advise.** On a session's first prompt, the agent gets the insights that
+   fit the task. `criteria eval` replays real tasks with and without them, so
+   you can measure whether the advice helps.
+
+Everyone in your organization shares that context per repository. Other
+organizations on the same server see nothing.
 
 ```mermaid
 flowchart LR
@@ -31,10 +52,22 @@ flowchart LR
   API -- "advice on first prompt" --> C
 ```
 
-## Self-host in 5 minutes
+## Try it in 2 minutes
 
-You need a Linux machine with Docker (Compose included) and, for HTTPS, a
-domain pointing at it with ports 80 and 443 open.
+On a Mac or Linux machine with Docker:
+
+```sh
+git clone https://github.com/juanfraherrero/criteria && cd criteria
+./deploy/setup.sh --org "Acme" --owner your-github-login
+```
+
+Open http://127.0.0.1:3000/ui and sign in with the token it prints. Then
+connect your own machine (next sections) and start a Claude Code session.
+Port taken? Add `--port 3001`; another Postgres running? `--db-port 5433`.
+
+## Self-host for your team
+
+On a server with Docker, a domain pointing at it and ports 80 and 443 open:
 
 ```sh
 git clone https://github.com/juanfraherrero/criteria && cd criteria
@@ -52,8 +85,7 @@ github owners acme
 token         crt_…          ← shown once: sign in to https://criteria.acme.dev/ui with it
 ```
 
-No domain yet? `--open` serves plain HTTP on port 3000 (private networks
-only); with neither flag it listens on `127.0.0.1:3000` to try it locally.
+No domain? `--open` serves plain HTTP on port 3000 (private networks only).
 Run `setup.sh` again any time: it keeps `deploy/.env` and the data, and
 applies new migrations.
 
@@ -105,7 +137,6 @@ Everything lives in `deploy/.env` (`setup.sh` writes it; template:
 | `CRITERIA_VOYAGE_API_KEY` | for insights | Embeddings for grouping and advice |
 | `CRITERIA_GITHUB_TOKEN` or `CRITERIA_GITHUB_OWNER_TOKENS` (`owner=token,…`) | for private repos | Reads pull requests to link sessions to features (public repos work without) |
 | `CRITERIA_UI_PASSWORD_HASH` | no | A server-wide administrator password (creates organizations, sees all). Hash: `printf %s "$PW" \| docker compose … run --rm api node dist/viewer/hash-password.js` |
-| `CRITERIA_INGEST_TOKEN` | no | Legacy shared token for the `default` organization. Leave empty |
 
 Recording works with only the generated values. The API keys turn on the
 analysis: `criteria analyze` (from a repository clone) syncs its pull
@@ -237,3 +268,6 @@ cd server && npm ci && npm test        # server unit tests
 Server e2e tests need a migrated Postgres: see
 [deploy/README.md](deploy/README.md#run-it-locally). Releases: push a `v*` tag;
 goreleaser builds linux, darwin and windows for amd64 and arm64.
+
+Contributions are welcome: [CONTRIBUTING.md](CONTRIBUTING.md). Found a
+security issue? Please report it privately: [SECURITY.md](SECURITY.md).
