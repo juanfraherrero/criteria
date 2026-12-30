@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"time"
 
@@ -102,11 +103,19 @@ func writeJSON(path string, v any) error {
 	if err := os.WriteFile(tmp, b, 0o600); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, path); err != nil {
-		os.Remove(tmp)
-		return err
+	// Hooks read the index without the lock; on Windows a rename over a file
+	// someone has open fails for a moment, so retry briefly.
+	for i := 0; ; i++ {
+		err = os.Rename(tmp, path)
+		if err == nil || runtime.GOOS != "windows" || i == 20 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
-	return nil
+	if err != nil {
+		os.Remove(tmp)
+	}
+	return err
 }
 
 // Add stores a new local note, filling in its id, status and expiry, and
