@@ -250,6 +250,12 @@ test by its function, a Vitest test by its `describe > it` names. The
 | `RateLimiter > allows max hits per window and key` | The unauthenticated endpoints (device codes) are limited per IP and window. |
 | `LoginLimiter > blocks an address after 5 failures, until the window passes` | Five wrong passwords lock one address out for the window; others aren't affected. |
 
+### Server unit: `server/src/viewer/pages.spec.ts` (sign-in, device and settings pages)
+
+| Test | Guarantees |
+|---|---|
+| `pages > leaves out sections that do not apply instead of printing "null"` | The pages' `show` helper drops null sections (e.g. GitHub sign-in when it's off) instead of rendering the text "null". |
+
 ### Server unit: `server/src/viewer/search.spec.ts`
 
 | Test | Guarantees |
