@@ -7,6 +7,7 @@
   <a href="https://github.com/juanfraherrero/criteria/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/juanfraherrero/criteria/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   <img alt="Claude Code and Codex" src="https://img.shields.io/badge/agents-Claude%20Code%20%C2%B7%20Codex-0b1020">
   <img alt="Self-hosted" src="https://img.shields.io/badge/self--hosted-docker%20compose-0b1020">
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-0b1020"></a>
 </p>
 
 <p align="center">
@@ -325,3 +326,7 @@ goreleaser builds linux, darwin and windows for amd64 and arm64.
 
 Contributions are welcome: [CONTRIBUTING.md](CONTRIBUTING.md). Found a
 security issue? Please report it privately: [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE).
