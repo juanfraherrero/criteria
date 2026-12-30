@@ -265,6 +265,24 @@ panes, then shows each outcome and the savings), and every pull request
 with its attempts, outcome, metrics and traces. pgvector comes with the
 database image (`pgvector/pgvector:pg18`) and is enabled by a migration.
 
+## Live notes
+
+What agents write while they work, for the agents working on the same
+repository in parallel ([live-notes.md](live-notes.md)). Short-lived by
+design: they expire in a day (two weeks with `scope: repo`).
+
+| Table | One row per | Key |
+|---|---|---|
+| `notes` | note: repo, organization, writer (installation, session, agent, user), kind, text (and its normalized form for duplicates), files, commit, branch, scope, counters (confirmations, refutations, rediscoveries), status, expiry, `rev` | `id`; `client_id` unique (the writer's id: retries are no-ops) |
+| `note_votes` | vote of one session on one note (a rewrite by another session counts as a confirmation). Insert-only | `(note_id, voter)`, voter = `installation:session` |
+| `note_deliveries` | note shown to one session: a later rewrite from a session that wasn't shown it is a rediscovery. Insert-only | `(note_id, installation_id, session_external)` |
+
+`rev` comes from the sequence `notes_rev_seq` and every update takes a new
+one, so a client pulls everything that changed (votes, refutations) with
+`since=<cursor>`. The writer may update `notes` (its counters change in one
+statement each); embeddings of notes live in `embeddings` with
+`subject_type = 'note'`.
+
 ## Roadmap
 
 | Phase | What | Done when |

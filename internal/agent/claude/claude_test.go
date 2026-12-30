@@ -192,11 +192,11 @@ func TestCommand(t *testing.T) {
 	}
 }
 
-func TestOnlyTheSessionEdgesAndThePromptAreSync(t *testing.T) {
+func TestOnlyTheSessionEdgesThePromptAndPostToolUseAreSync(t *testing.T) {
 	for _, ev := range Events {
-		wantSync := ev.Name == "SessionStart" || ev.Name == "SessionEnd" || ev.Name == "UserPromptSubmit"
+		wantSync := ev.Name == "SessionStart" || ev.Name == "SessionEnd" || ev.Name == "UserPromptSubmit" || ev.Name == "PostToolUse"
 		if ev.Async == wantSync {
-			t.Errorf("%s async %v; only SessionStart, SessionEnd and UserPromptSubmit are sync", ev.Name, ev.Async)
+			t.Errorf("%s async %v; only SessionStart, SessionEnd, UserPromptSubmit and PostToolUse (live notes) are sync", ev.Name, ev.Async)
 		}
 	}
 }

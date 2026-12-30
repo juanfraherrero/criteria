@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"github.com/juanfraherrero/criteria/internal/agent/codex"
 	"github.com/juanfraherrero/criteria/internal/config"
 	"github.com/juanfraherrero/criteria/internal/event"
+	"github.com/juanfraherrero/criteria/internal/notes"
 	"github.com/juanfraherrero/criteria/internal/sender"
 	"github.com/juanfraherrero/criteria/internal/store"
 )
@@ -89,6 +91,14 @@ func runFlush(args []string, out io.Writer) error {
 	}
 	s := sender.Sender{Home: h, Config: cfg, Version: version, Log: func(err error) { logError(h, err) }}
 	res, err := s.Flush()
+	if cfg.Sends() && !errors.Is(err, sender.ErrBusy) {
+		// Live notes: send what this machine wrote, pull what others did.
+		if inst, ierr := config.InstallationID(h); ierr == nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			logError(h, notes.Sync(ctx, nil, cfg, h, inst, time.Now(), !*quiet))
+			cancel()
+		}
+	}
 	if *quiet {
 		if err != nil && !errors.Is(err, sender.ErrBusy) {
 			logError(h, err)

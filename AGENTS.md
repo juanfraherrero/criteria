@@ -60,6 +60,12 @@ internal/gitref/           repo (owner/name of origin), branch, commit of a dire
                            SessionStart and UserPromptSubmit hooks (server: session_refs)
 internal/advise/           Claude and Codex UserPromptSubmit: asks POST /v1/advise (5 s max) what the agent
                            should know, printed as additionalContext (docs/advise-api.md)
+internal/notes/            live notes (docs/live-notes.md): local index + per-session state under
+                           $CRITERIA_HOME/notes, relevance Score, Deliver (hooks), Write/Search/Vote,
+                           Sync with /v1/notes (run by `criteria flush`)
+cmd/criteria/mcp.go        `criteria mcp`: MCP stdio server with criteria_note_write/search/vote;
+                           mcp_install.go registers it via `claude mcp add` / `codex mcp add`
+cmd/criteria/note.go       `criteria note write|search|vote|list`: the same tools from a shell
 internal/eval/             `criteria eval`: seed client, worktrees at the base commit, shadow runner
                            (injectable executor), hidden tests, upload to /v1/analysis/replays
 internal/settings/         JSON object that keeps key order (never reorder the user's files)
@@ -92,7 +98,7 @@ install.sh / install.ps1   release installers (download, checksum, install, `cri
 
 | Agent | Events | Sync/async |
 |---|---|---|
-| Claude Code | BasicEvents + PostToolUseFailure, PermissionDenied, Notification, StopFailure (15) | async (30 s) except SessionStart / SessionEnd / UserPromptSubmit (sync, 15 s) |
+| Claude Code | BasicEvents + PostToolUseFailure, PermissionDenied, Notification, StopFailure (15) | async (30 s) except SessionStart / SessionEnd / UserPromptSubmit (sync, 15 s) and PostToolUse (sync, 5 s: delivers live notes) |
 | Codex | BasicEvents (11): SessionStart, UserPromptSubmit, PreToolUse, PermissionRequest, PostToolUse, SubagentStart, SubagentStop, PreCompact, PostCompact, Stop, SessionEnd | **all sync** (timeouts 3–60 s): the turn records rely on ordered delivery |
 
 ### $CRITERIA_HOME (default ~/.criteria)
@@ -104,6 +110,8 @@ state/<hash>.offset          how far each transcript was read
 turns/<id>/prompt-submitted.v2.json        Codex: prompt, model, available skills/MCP
 turns/<id>/usage.json                      Codex: tools/skills observed during the turn
 turns/<id>/prompt-answer.v1.<id>.json      Codex: answer, parent_id = prompt's event_id
+notes/index.json             live notes: cached notes per repo, server cursors, queued votes/deliveries
+notes/sessions/<hash>.json   live notes: per session repo, first prompt, files touched, notes shown
 ```
 
 ## Rules that must not break
@@ -112,8 +120,10 @@ turns/<id>/prompt-answer.v1.<id>.json      Codex: answer, parent_id = prompt's e
   inject a SessionStart / UserPromptSubmit hook's stdout into the model's
   context, Codex rejects plain stdout on Stop, and a non-zero exit is shown to
   the user (exit 2 can block the action). Errors go to `errors.log`. The one
-  exception is the UserPromptSubmit advice of Claude and Codex
-  (`internal/advise`): one JSON object with `additionalContext`, or nothing.
+  exception is context for Claude and Codex: one JSON object with
+  `hookSpecificOutput.additionalContext`, or nothing, on SessionStart and
+  UserPromptSubmit (advice from `internal/advise`, live-note instructions)
+  and PostToolUse (live notes from `internal/notes`, docs/live-notes.md).
 - **Hooks must be fast.** Codex SessionEnd has at most 3 s. Sync hooks make the
   agent wait.
 - **Never reorder or drop the user's config.** Install/uninstall touch only
@@ -124,7 +134,9 @@ turns/<id>/prompt-answer.v1.<id>.json      Codex: answer, parent_id = prompt's e
   (docs/ingest-api.md). A hook never waits for the network, except the
   UserPromptSubmit of Claude and Codex asking `POST /v1/advise`: at most 5 s, after the record is
   spooled, and any failure means no advice (`CRITERIA_ADVISE=0` turns it off). Without
-  `--server`, records stay in the spool. A record's `seq` is its identity on
+  `--server`, records stay in the spool. Live notes never use the network in
+  a hook: hooks read the local index (`~/.criteria/notes/`) and `criteria flush`
+  syncs it (`CRITERIA_NOTES=0` turns them off). A record's `seq` is its identity on
   the server: never reuse one.
 - **Schema changes are migrations** in `server/drizzle/`, never edits to an
   applied one (see server/AGENTS.md). `events` is append-only; the derived

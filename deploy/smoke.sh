@@ -19,7 +19,7 @@ trap cleanup EXIT
 cleanup
 
 tables=$(q "$ADMIN_URL" "select string_agg(tablename, ',' order by tablename) from pg_tables where schemaname='public'")
-[ "$tables" = "advice_log,api_tokens,attempt_analyses,attempt_sessions,attempts,category_models,channel_sessions,channels,device_codes,embeddings,events,features,group_members,groups,insights,installations,memberships,organizations,replay_runs,repositories,session_refs,sessions,users" ] || fail "tables: $tables"
+[ "$tables" = "advice_log,api_tokens,attempt_analyses,attempt_sessions,attempts,category_models,channel_sessions,channels,device_codes,embeddings,events,features,group_members,groups,insights,installations,memberships,note_deliveries,note_votes,notes,organizations,replay_runs,repositories,session_refs,sessions,users" ] || fail "tables: $tables"
 echo "ok   tables: $tables"
 
 # The seeded 'default' survives only where it holds data (servers that
@@ -57,6 +57,18 @@ q "$WRITER_URL" "insert into organizations (id, name, slug) values ('$org', 'smo
 q "$WRITER_URL" "update organizations set github_owners='{smoke}' where id='$org'"
 q "$WRITER_URL" "delete from organizations where id='$org'"
 echo "ok   writer manages organizations"
+
+# Live notes: the writer inserts notes and bumps their counters (each change
+# takes a new rev); votes are append-only.
+nid=22222222-2222-4222-8222-222222222222
+q "$WRITER_URL" "insert into notes (id, organization_id, repo, client_id, installation_id, session_external, agent, kind, text, normalized, scope, expires_at)
+                 values ('$nid', '$sorg', 'smoke/notes', 'smoke-note-1', '$inst', 'smoke-session', 'claude', 'pitfall', 'x', 'x', 'swarm', now() + interval '1 day')"
+rev=$(q "$WRITER_URL" "select rev from notes where id='$nid'")
+q "$WRITER_URL" "insert into note_votes (note_id, voter, vote) values ('$nid', 'smoke', 'confirm')"
+q "$WRITER_URL" "update notes set confirmations = confirmations + 1, rev = nextval('notes_rev_seq') where id='$nid'"
+[ "$(q "$WRITER_URL" "select rev > $rev from notes where id='$nid'")" = t ] || fail "note rev did not move"
+q "$WRITER_URL" "delete from note_votes where note_id='$nid'" 2>/dev/null && fail "writer could delete a vote"
+echo "ok   writer stores notes, bumps their rev, and can't delete votes"
 
 [ "$(q "$ADMIN_URL" "select extname from pg_extension where extname='vector'")" = vector ] || fail "pgvector not installed"
 echo "ok   pgvector installed"
